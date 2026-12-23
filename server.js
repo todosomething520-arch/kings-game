@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import express from "express";
 import fs from "node:fs";
 import { createServer } from "node:http";
@@ -7,6 +8,7 @@ import { Server } from "socket.io";
 import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
+import { appBaseUrl, createOAuth, safeNext } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,6 +21,12 @@ export function createServerApp(options = {}) {
   const store = createStore();
   const tod = createTodStore();
   const auth = createAuth({ dataDir: options.dataDir, secret: options.sessionSecret });
+  const oauth = createOAuth({
+    secret: options.sessionSecret || process.env.SESSION_SECRET,
+    env: options.env || process.env,
+    fetchImpl: options.fetchImpl || fetch,
+    googleJwksUrl: options.googleJwksUrl,
+  });
   const graceTimers = new Map();
 
   app.disable("x-powered-by");
@@ -78,6 +86,164 @@ export function createServerApp(options = {}) {
       res.json({ ok: true, user: next });
     } catch (err) {
       res.status(400).json({ ok: false, error: err.message || "沒能改暱稱" });
+    }
+  });
+
+  function loginFail(res, message) {
+    res.redirect(`/login?error=${encodeURIComponent(message)}`);
+  }
+
+  function finishLogin(req, res, user, nextPath) {
+    res.setHeader("Set-Cookie", [auth.cookieFor(user.id, req), oauth.clearStateCookie(req)]);
+    res.redirect(safeNext(nextPath));
+  }
+
+  app.get("/api/auth/providers", (_req, res) => {
+    res.json({ ok: true, providers: oauth.status() });
+  });
+
+  app.post("/api/auth/google", refuseCrossSite, async (req, res) => {
+    try {
+      const payload = await oauth.verifyGoogleCredential(req.body?.credential);
+      const user = auth.findOrCreateExternalUser({
+        provider: "google",
+        subject: payload.sub,
+        nickname: payload.name || payload.email?.split("@")[0] || "Google玩家",
+        email: payload.email,
+      });
+      sendUser(res, user, req);
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "Google 登入沒完成" });
+    }
+  });
+
+  app.get("/auth/ob/start", (req, res) => {
+    if (!oauth.status().ob.enabled) {
+      loginFail(res, "OB 帳號快速登入還沒設定");
+      return;
+    }
+    const state = crypto.randomBytes(16).toString("hex");
+    const next = safeNext(req.query.next);
+    const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/ob/callback`;
+    res.setHeader("Set-Cookie", oauth.stateCookie({ state, next, kind: "ob" }, req));
+    res.redirect(`${oauth.obBase()}/sso/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&app=OB-PARTY+GAME`);
+  });
+
+  app.get("/auth/ob/callback", async (req, res) => {
+    const saved = oauth.readState(req);
+    res.setHeader("Set-Cookie", oauth.clearStateCookie(req));
+    if (req.query.error) {
+      loginFail(res, "OB 登入已取消");
+      return;
+    }
+    if (!saved || saved.kind !== "ob" || !req.query.code || req.query.state !== saved.state) {
+      loginFail(res, "登入狀態過期，請再試一次");
+      return;
+    }
+    try {
+      const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/ob/callback`;
+      const exchanged = await oauth.fetchImpl(`${oauth.obBase()}/api/auth/sso/exchange`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-OB-SSO-Secret": oauth.obSecret(),
+        },
+        body: JSON.stringify({ code: String(req.query.code), redirect_uri: redirectUri }),
+      });
+      const body = await exchanged.json();
+      if (!exchanged.ok || !body?.ok || !body.user?.id) throw new Error("OB 登入沒完成");
+      const user = auth.findOrCreateExternalUser({
+        provider: "ob",
+        subject: String(body.user.id),
+        nickname: body.user.display_name || body.user.username,
+        email: body.user.email,
+      });
+      finishLogin(req, res, user, saved.next);
+    } catch (err) {
+      console.error(err);
+      loginFail(res, "OB 登入沒完成，請再試一次");
+    }
+  });
+
+  app.get("/auth/line/start", (req, res) => {
+    if (!oauth.status().line.enabled) {
+      loginFail(res, "LINE 登入還沒設定");
+      return;
+    }
+    const state = crypto.randomBytes(16).toString("hex");
+    const nonce = crypto.randomBytes(16).toString("hex");
+    const next = safeNext(req.query.next);
+    const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/line/callback`;
+    res.setHeader("Set-Cookie", oauth.stateCookie({ state, nonce, next, kind: "line" }, req));
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: oauth.lineId(),
+      redirect_uri: redirectUri,
+      state,
+      scope: "profile openid",
+      nonce,
+    });
+    res.redirect(`https://access.line.me/oauth2/v2.1/authorize?${params}`);
+  });
+
+  app.get("/auth/line/callback", async (req, res) => {
+    const saved = oauth.readState(req);
+    res.setHeader("Set-Cookie", oauth.clearStateCookie(req));
+    if (req.query.error) {
+      loginFail(res, "LINE 登入已取消");
+      return;
+    }
+    if (!saved || saved.kind !== "line" || !req.query.code || req.query.state !== saved.state) {
+      loginFail(res, "登入狀態過期，請再試一次");
+      return;
+    }
+    try {
+      const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/line/callback`;
+      const tokenRes = await oauth.fetchImpl("https://api.line.me/oauth2/v2.1/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: String(req.query.code),
+          redirect_uri: redirectUri,
+          client_id: oauth.lineId(),
+          client_secret: oauth.lineSecret(),
+        }),
+      });
+      const token = await tokenRes.json();
+      if (!tokenRes.ok || !token.access_token) throw new Error("LINE 登入沒完成");
+      let subject = "";
+      let nickname = "";
+      if (token.id_token) {
+        const verified = await oauth.fetchImpl("https://api.line.me/oauth2/v2.1/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            id_token: token.id_token,
+            client_id: oauth.lineId(),
+            nonce: saved.nonce,
+          }),
+        });
+        const claims = await verified.json();
+        if (verified.ok && claims.sub) {
+          subject = String(claims.sub);
+          nickname = claims.name || "";
+        }
+      }
+      if (!subject) {
+        const profileRes = await oauth.fetchImpl("https://api.line.me/v2/profile", {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+        });
+        const profile = await profileRes.json();
+        if (!profileRes.ok || !profile.userId) throw new Error("LINE 登入沒完成");
+        subject = String(profile.userId);
+        nickname = profile.displayName || "";
+      }
+      const user = auth.findOrCreateExternalUser({ provider: "line", subject, nickname });
+      finishLogin(req, res, user, saved.next);
+    } catch (err) {
+      console.error(err);
+      loginFail(res, "LINE 登入沒完成，請再試一次");
     }
   });
 

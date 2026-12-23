@@ -174,6 +174,7 @@
     if (app.mode === "create") return createHtml();
     if (app.mode === "join") return joinHtml();
     if (app.mode === "login") return loginHtml();
+
     if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "boot") {
@@ -203,9 +204,23 @@
 
   function loginHtml() {
     const register = app.authTab === "register";
+    const providers = app.providers || {};
+    const next = encodeURIComponent(app.nextPath || "/");
+    const quick = [];
+    if (providers.ob?.enabled) {
+      quick.push(`<a class="btn btn-ob" data-testid="ob-login" href="/auth/ob/start?next=${next}">OB 帳號快速登入</a>`);
+    }
+    if (providers.line?.enabled) {
+      quick.push(`<a class="btn btn-line" data-testid="line-login" href="/auth/line/start?next=${next}">使用 LINE 登入</a>`);
+    }
+    if (providers.google?.enabled) {
+      quick.push(`<div id="google-btn" class="google-btn" data-testid="google-login"></div>`);
+    }
     return `<section class="screen" data-testid="login-view">
       <p class="eyebrow">OB-PARTY GAME</p>
       <h1>${register ? "註冊" : "登入"}</h1>
+      ${app.loginError ? `<p class="login-error" data-testid="login-error">${KG.esc(app.loginError)}</p>` : ""}
+      ${quick.length ? `<div class="stack quick-login">${quick.join("")}</div><p class="login-divider">或使用帳密登入</p>` : ""}
       <div class="btn-row">
         <button type="button" class="btn ${register ? "btn-ghost" : "btn-primary"}" data-action="auth-login-tab">登入</button>
         <button type="button" class="btn ${register ? "btn-primary" : "btn-ghost"}" data-action="auth-register-tab" data-testid="auth-register-tab">註冊</button>
@@ -304,6 +319,65 @@
     }
     if (resetScroll) window.scrollTo(0, 0);
     else window.scrollTo(0, scrollY);
+    if (app.mode === "login") mountGoogle();
+  }
+
+  async function loadProviders() {
+    try {
+      const res = await fetch("/api/auth/providers", { credentials: "same-origin" });
+      const data = await res.json();
+      app.providers = data.providers || {};
+    } catch {
+      app.providers = {};
+    }
+  }
+
+  function mountGoogle() {
+    const host = document.getElementById("google-btn");
+    const clientId = app.providers?.google?.clientId;
+    if (!host || !clientId) return;
+    const render = () => {
+      if (!window.google?.accounts?.id || !document.getElementById("google-btn")) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response) => {
+          const res = await fetch("/api/auth/google", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential: response.credential }),
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            KG.toast(data.error || "Google 登入沒完成");
+            return;
+          }
+          app.user = data.user;
+          const next = app.nextPath || "/";
+          if (next.startsWith("/kings")) enterKings();
+          else if (next.startsWith("/truth")) enterTruth();
+          else showLobby();
+        },
+      });
+      window.google.accounts.id.renderButton(host, {
+        theme: "filled_black",
+        size: "large",
+        width: 320,
+        text: "signin_with",
+        locale: "zh_TW",
+      });
+    };
+    if (window.google?.accounts?.id) {
+      render();
+      return;
+    }
+    if (document.getElementById("google-gsi")) return;
+    const script = document.createElement("script");
+    script.id = "google-gsi";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
   }
 
   function showHome({ resetScroll = true, clearUrl = false } = {}) {
@@ -380,6 +454,8 @@
     if (action === "go-lobby") return showLobby();
     if (action === "go-login") {
       app.mode = "login";
+      app.loginError = "";
+      await loadProviders();
       paint({ resetScroll: true });
       return;
     }
@@ -791,8 +867,9 @@
     if (app.user) return true;
     app.nextPath = next;
     app.mode = "login";
+    app.loginError = "";
     history.replaceState({}, "", `/login?next=${encodeURIComponent(next)}`);
-    paint({ resetScroll: true });
+    loadProviders().then(() => paint({ resetScroll: true }));
     return false;
   }
 
@@ -867,6 +944,8 @@
     if (path.startsWith("/login")) {
       app.mode = "login";
       app.nextPath = new URLSearchParams(location.search).get("next") || "/";
+      app.loginError = new URLSearchParams(location.search).get("error") || "";
+      await loadProviders();
       paint({ resetScroll: true });
       return;
     }

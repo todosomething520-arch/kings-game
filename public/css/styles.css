@@ -165,6 +165,20 @@ h2 { font-size: 1.05rem; }
 .btn-danger { color: white; background: linear-gradient(120deg, #ff4d6a, #ff2d55); }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn { flex: 1; }
+.btn-ob {
+  background: linear-gradient(135deg, #ff4d8d, #ffc14d);
+  color: #2a0816;
+  box-shadow: 0 0 24px rgba(255, 193, 77, 0.35);
+}
+.btn-line { background: #06c755; color: #06210f; }
+.google-btn { display: flex; justify-content: center; min-height: 44px; }
+.login-divider {
+  margin: 4px 0 0;
+  text-align: center;
+  color: var(--faint);
+  font-size: 0.9rem;
+}
+.login-error { margin: 0; color: #ffd0d6; font-weight: 700; }
 
 .glass {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));

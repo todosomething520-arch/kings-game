@@ -17,6 +17,15 @@ npm start
 
 帳號存在 `data/users.json`。若設定了 `DATA_DIR`，就改存在那個資料夾。沒設 `SESSION_SECRET` 時，這次啟動會用暫時密鑰，重開後要重新登入，帳號本身還在。
 
+登入頁本來就能用帳號密碼。快速登入要另外設定，沒設定的按鈕不會出現：
+
+- `OB_SSO_SECRET`：開啟 OB 帳號快速登入。`OB_SSO_BASE_URL` 預設 `https://ob-taiwan.com`
+- `GOOGLE_CLIENT_ID`：開啟 Google 登入
+- `LINE_CHANNEL_ID` 和 `LINE_CHANNEL_SECRET`：開啟 LINE 登入
+- `APP_URL`：對外網址，例如 `https://your-app.onrender.com`。沒設時用這次請求的網址
+
+Render 上請設 `APP_URL`，並把 OB、Google、LINE 後台的回呼網址設成 `${APP_URL}/auth/ob/callback` 與 `${APP_URL}/auth/line/callback`。
+
 改檔時可以用：
 
 ```bash
