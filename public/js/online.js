@@ -151,7 +151,7 @@
           <button type="button" class="btn btn-ghost" data-action="share">分享連結</button>
         </div>
         <div class="glass qr-wrap">
-          <img id="qr" alt="加入房間的 QR code" width="168" height="168" src="/rooms/${KG.esc(state.code)}/qr.svg" />
+          <img id="qr" alt="加入房間的 QR code" width="168" height="168" src="/rooms/${KG.esc(state.code)}/qr.svg?game=kings" />
           <p class="qr-caption">朋友用手機掃碼，或開你分享的連結</p>
         </div>
         <div class="progress-dots" aria-hidden="true">${dots}</div>

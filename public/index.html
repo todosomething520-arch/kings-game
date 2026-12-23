@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#09060f" />
     <meta name="description" content="國王遊戲：手機開局的線上派對。秘密抽牌，國王對號碼下令，再揭曉是誰。" />
-    <title>國王遊戲</title>
+    <title>國王遊戲 · 派對大廳</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,7 +20,7 @@
     </div>
     <div class="stage">
       <header class="topbar">
-        <div class="brand">
+        <div class="brand" data-action="go-lobby" role="button" tabindex="0">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 64 48"><path fill="currentColor" d="M6 40 12 16l12 12L32 6l8 22 12-12 6 24H6Z"/><path fill="currentColor" d="M8 40h48v5a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3v-5Z"/></svg>
           </span>
@@ -28,6 +28,9 @@
         </div>
         <div class="top-actions">
           <span id="round-pill" class="pill" hidden></span>
+          <button type="button" id="user-btn" class="text-btn" data-action="member" hidden></button>
+          <button type="button" id="logout-btn" class="text-btn" data-action="logout" hidden>登出</button>
+          <button type="button" id="login-btn" class="text-btn" data-action="go-login">登入</button>
           <button type="button" id="sound-btn" class="icon-btn" data-action="toggle-sound" aria-pressed="true" aria-label="音效"></button>
           <button type="button" id="leave-btn" class="text-btn" data-action="leave" hidden>離開</button>
         </div>
@@ -46,10 +49,12 @@
     <noscript><p class="noscript">請開啟 JavaScript，國王遊戲才玩得動。</p></noscript>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/deck-core.js"></script>
+    <script src="/js/tod-deck.js"></script>
     <script src="/js/commands.js"></script>
     <script src="/js/ui.js"></script>
     <script src="/js/solo.js"></script>
     <script src="/js/online.js"></script>
+    <script src="/js/tod.js"></script>
     <script src="/js/app.js"></script>
   </body>
 </html>

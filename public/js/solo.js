@@ -25,7 +25,7 @@
       this.active = true;
       this.model = {
         phase: "setup",
-        names: ["阿光", "小雨", "豆子"],
+        names: [window.App?.nickname?.() || "阿光", "小雨", "豆子"],
         round: 0,
         seats: [],
         cursor: 0,

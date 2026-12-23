@@ -7,8 +7,17 @@
     busy: false,
   };
 
-  const socket = io({ transports: ["websocket", "polling"] });
-  Online.init(socket);
+  let socket = null;
+
+  function ensureSocket() {
+    if (socket) return socket;
+    socket = io({ transports: ["websocket", "polling"] });
+    Online.init(socket);
+    Tod.init(socket);
+    socket.on("connect", onSocketConnect);
+    socket.on("disconnect", onSocketDisconnect);
+    return socket;
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -77,6 +86,13 @@
     const pill = $("round-pill");
     const leave = $("leave-btn");
     const sound = $("sound-btn");
+    const userBtn = $("user-btn");
+    const loginBtn = $("login-btn");
+    userBtn.hidden = !app.user;
+    loginBtn.hidden = Boolean(app.user);
+    userBtn.textContent = app.user ? app.user.nickname : "";
+    const logoutBtn = $("logout-btn");
+    if (logoutBtn) logoutBtn.hidden = !app.user;
     let round = 0;
     let showLeave = false;
     if (app.mode === "online" && Online.state?.round) round = Online.state.round;
@@ -157,11 +173,61 @@
     if (app.mode === "solo") return Solo.html();
     if (app.mode === "create") return createHtml();
     if (app.mode === "join") return joinHtml();
+    if (app.mode === "login") return loginHtml();
+    if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
+    if (app.mode === "kings") return homeHtml();
     if (app.mode === "boot") {
-      return `<section class="screen boot"><p class="eyebrow">手機開局</p><h1>正在連上牌桌…</h1><p class="lede">如果網路不穩，單機模式還是可以玩。</p>
-        <button type="button" class="btn btn-ghost" data-action="go-solo">先玩單機</button></section>`;
+      return `<section class="screen boot"><p class="eyebrow">派對大廳</p><h1>正在進來…</h1></section>`;
     }
-    return homeHtml();
+    return lobbyHtml();
+  }
+
+  function lobbyHtml() {
+    return `<section class="screen" data-testid="party-lobby">
+      <p class="eyebrow">今晚玩什麼</p>
+      <h1>派對大廳</h1>
+      <p class="lede">兩個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
+      <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
+      <button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
+        <span class="eyebrow">國王遊戲</span>
+        <strong>秘密抽牌，國王對號碼下令</strong>
+        <span class="fine">開房、QR、單機，Lv1 到 Lv7 都在。</span>
+      </button>
+      <button type="button" class="game-card glass" data-action="go-truth" data-testid="game-truth">
+        <span class="eyebrow">真心話大冒險</span>
+        <strong>抽人、選題、換一題或罰喝</strong>
+        <span class="fine">單機和開房都可以，題庫也分七層。</span>
+      </button>
+    </section>`;
+  }
+
+  function loginHtml() {
+    const register = app.authTab === "register";
+    return `<section class="screen" data-testid="login-view">
+      <p class="eyebrow">會員</p>
+      <h1>${register ? "註冊" : "登入"}</h1>
+      <div class="btn-row">
+        <button type="button" class="btn ${register ? "btn-ghost" : "btn-primary"}" data-action="auth-login-tab">登入</button>
+        <button type="button" class="btn ${register ? "btn-primary" : "btn-ghost"}" data-action="auth-register-tab" data-testid="auth-register-tab">註冊</button>
+      </div>
+      <form data-action="${register ? "register" : "login"}" class="stack">
+        <label class="field"><span class="field-label">帳號或 Email</span>
+          <input id="auth-user" name="username" required autocomplete="username" /></label>
+        <label class="field"><span class="field-label">密碼</span>
+          <input id="auth-pass" name="password" type="password" required minlength="8" autocomplete="${register ? "new-password" : "current-password"}" /></label>
+        ${register ? `<label class="field"><span class="field-label">暱稱</span>
+          <input id="auth-nick" name="nickname" maxlength="12" required /></label>` : ""}
+        <button type="submit" class="btn btn-primary" data-testid="${register ? "register-submit" : "login-submit"}">${register ? "建立帳號" : "登入"}</button>
+      </form>
+      <button type="button" class="text-btn" data-action="go-lobby">先回大廳看看</button>
+    </section>`;
+  }
+
+  function todHtml() {
+    if (app.mode === "tod-editor") return Tod.editorHtml(app.todEdit || TodStore.loadDeck());
+    if (app.mode === "tod-setup") return Tod.setupHtml(app.todSetup);
+    if (app.mode === "tod-solo" || app.mode === "tod-online") return Tod.html();
+    return Tod.menuHtml();
   }
 
   function homeHtml() {
@@ -191,7 +257,7 @@
       <p class="lede">朋友會看到這個名字。牌發下來之後，只有你看得到自己的那張。</p>
       <form data-action="create-room" class="stack">
         <label class="field"><span class="field-label">暱稱</span>
-          <input id="nick-input" name="nickname" maxlength="12" required placeholder="例如 小雨" autocomplete="nickname" enterkeyhint="done" />
+          <input id="nick-input" name="nickname" maxlength="12" required placeholder="例如 小雨" autocomplete="nickname" enterkeyhint="done" value="${KG.esc(app.user?.nickname || "")}" />
         </label>
         <button type="submit" class="btn btn-primary" data-testid="create-room">建立房間</button>
       </form>
@@ -210,7 +276,7 @@
           <input id="code-input" class="code-input" name="code" maxlength="6" required value="${KG.esc(app.joinCode)}" placeholder="K7MQ" autocapitalize="characters" autocomplete="off" enterkeyhint="next" />
         </label>
         <label class="field"><span class="field-label">暱稱</span>
-          <input id="nick-input" name="nickname" maxlength="12" required placeholder="例如 豆子" autocomplete="nickname" enterkeyhint="done" />
+          <input id="nick-input" name="nickname" maxlength="12" required placeholder="例如 豆子" autocomplete="nickname" enterkeyhint="done" value="${KG.esc(app.user?.nickname || "")}" />
         </label>
         <button type="submit" class="btn btn-primary" data-testid="join-room">加入房間</button>
       </form>
@@ -242,7 +308,7 @@
 
   function showHome({ resetScroll = true, clearUrl = false } = {}) {
     if (app.mode === "solo") Solo.stop();
-    app.mode = "home";
+    app.mode = "kings";
     if (clearUrl) clearRoomUrl();
     paint({ resetScroll });
   }
@@ -311,12 +377,45 @@
     if (action === "confirm-yes") return KG.closeModal(true);
     if (action === "confirm-no" || action === "close-modal") return KG.closeModal(false);
     if (action === "go-home") return showHome({ clearUrl: false });
+    if (action === "go-lobby") return showLobby();
+    if (action === "go-login") {
+      app.mode = "login";
+      paint({ resetScroll: true });
+      return;
+    }
+    if (action === "go-kings") return enterKings();
+    if (action === "go-truth") return enterTruth();
+    if (action === "auth-login-tab") { app.authTab = "login"; paint(); return; }
+    if (action === "auth-register-tab") { app.authTab = "register"; paint(); return; }
+    if (action === "member") return openMember();
+    if (action === "save-nick") return saveNick(el);
+    if (action === "logout") return logout();
+    if (action === "tod-menu") { app.mode = "tod-menu"; paint({ resetScroll: true }); return; }
+    if (action === "tod-create") { app.mode = "tod-setup"; app.todSetup = "create"; paint({ resetScroll: true }); return; }
+    if (action === "tod-join") { app.mode = "tod-setup"; app.todSetup = "join"; paint({ resetScroll: true }); return; }
+    if (action === "tod-solo") { app.mode = "tod-setup"; app.todSetup = "solo"; paint({ resetScroll: true }); return; }
+    if (action === "tod-solo-start") return startTodSolo();
+    if (action === "tod-level") return setTodLevel(el.dataset.level);
+    if (action === "tod-mode") return setTodMode(el.dataset.mode);
+    if (action === "tod-start") return todEmit("tod:start");
+    if (action === "tod-truth") return todChoose("truth");
+    if (action === "tod-dare") return todChoose("dare");
+    if (action === "tod-random") return todChoose("random");
+    if (action === "tod-redraw") return todAct("redraw");
+    if (action === "tod-done") return todAct("done");
+    if (action === "tod-skip") return todAct("skip");
+    if (action === "tod-leave") return leaveTod();
+    if (action === "tod-editor") return openTodEditor();
+    if (action === "tod-editor-back") { app.mode = Tod.mode === "online" ? "tod-online" : "tod-menu"; paint(); return; }
+    if (action === "tod-save-deck") return saveTodDeck();
+    if (action === "tod-add") return addTodEntry(el.dataset.level, el.dataset.kind);
+    if (action === "tod-delete") return deleteTodEntry(el.dataset.level, el.dataset.kind, el.dataset.id);
     if (action === "go-create") return showCreate();
     if (action === "go-join") return showJoin(urlRoom());
     if (action === "go-solo") return showSolo();
     if (action === "age-yes") {
       localStorage.setItem("kings-game-adult-ok", "yes");
-      if (app.mode === "underage") app.mode = "home";
+      if (app.mode === "underage") app.mode = "lobby";
       paint({ resetScroll: true });
       return;
     }
@@ -350,6 +449,9 @@
     if (action === "leave") return onLeave();
     if (action === "create-room") return submitCreate(el);
     if (action === "join-room") return submitJoin(el);
+    if (action === "login" || action === "register") return submitAuth(el, action);
+    if (action === "tod-create-room") return submitTodRoom(el, "create");
+    if (action === "tod-join-room") return submitTodRoom(el, "join");
     if (action === "copy-code") {
       const ok = await copyText(Online.state?.code || "");
       KG.toast(ok ? "代碼已複製" : "複製失敗，請手動選取");
@@ -550,7 +652,7 @@
   document.addEventListener("click", (event) => {
     const el = event.target.closest("[data-action]");
     if (!el || el.disabled) return;
-    if (el.tagName === "BUTTON" && el.type === "submit") return;
+    if (el.tagName === "FORM" || event.target.closest("button[type='submit']")) return;
     void route(el.dataset.action, el);
   });
 
@@ -573,6 +675,17 @@
     }
     if (target?.dataset.field === "solo-name") {
       Solo.setName(Number(target.dataset.index), target.value);
+      return;
+    }
+    if (target?.dataset.field === "tod-level-name" && app.todEdit) {
+      const level = app.todEdit.levels.find((item) => item.id === target.dataset.level);
+      if (level) level.name = target.value;
+      return;
+    }
+    if (target?.dataset.field === "tod-entry" && app.todEdit) {
+      const level = app.todEdit.levels.find((item) => item.id === target.dataset.level);
+      const entry = level?.[target.dataset.kind]?.find((item) => item.id === target.dataset.id);
+      if (entry) entry.text = target.value;
       return;
     }
     if (!app.editDeck) return;
@@ -603,12 +716,25 @@
     }
   });
 
-  socket.on("connect", () => {
+  function onSocketConnect() {
     Online.reconnecting = false;
-    if (app.mode === "solo") {
-      app.booted = true;
+    if (app.game !== "kings") {
+      const todSession = Tod.readSession();
+      if (app.game === "truth" && todSession) {
+        socket.emit("tod:reconnect", todSession, (res) => {
+          if (res?.ok) return;
+          localStorage.removeItem("tod-session");
+          Tod.active = false;
+          if (urlRoom()) {
+            app.mode = "tod-setup";
+            app.todSetup = "join";
+            paint({ resetScroll: true });
+          }
+        });
+      }
       return;
     }
+    if (app.mode === "solo") return;
     const session = Online.readSession();
     const invited = urlRoom();
     if (session && (!invited || invited === session.code)) {
@@ -620,7 +746,6 @@
         if (invited) showJoin(invited);
         else if (app.mode === "boot" || app.mode === "online") showHome();
       });
-      app.booted = true;
       return;
     }
     if (session && invited && invited !== session.code) {
@@ -629,21 +754,17 @@
         Online.clearSession();
         showJoin(invited);
       });
-      app.booted = true;
       return;
     }
-    if (!app.booted) {
-      app.booted = true;
-      if (app.mode === "boot") {
-        if (invited) showJoin(invited);
-        else showHome();
-      }
+    if (app.mode === "boot" || app.mode === "kings") {
+      if (invited) showJoin(invited);
+      else if (app.mode !== "online") showHome();
     } else if (app.mode === "online") {
       paint();
     }
-  });
+  }
 
-  socket.on("disconnect", (reason) => {
+  function onSocketDisconnect(reason) {
     if (reason === "io server disconnect") {
       if (app.mode === "online" && Online.active) {
         Online.active = false;
@@ -657,7 +778,108 @@
       Online.reconnecting = true;
       updateChrome();
     }
-  });
+  }
+
+  function showLobby() {
+    app.mode = "lobby";
+    app.game = null;
+    history.replaceState({}, "", "/");
+    paint({ resetScroll: true });
+  }
+
+  function requireLogin(next) {
+    if (app.user) return true;
+    app.nextPath = next;
+    app.mode = "login";
+    history.replaceState({}, "", `/login?next=${encodeURIComponent(next)}`);
+    paint({ resetScroll: true });
+    return false;
+  }
+
+  function enterKings() {
+    if (!requireLogin("/kings")) return;
+    app.game = "kings";
+    history.replaceState({}, "", "/kings");
+    ensureSocket();
+    if (!socket.connected) {
+      app.mode = "boot";
+      paint();
+      return;
+    }
+    onSocketConnect();
+    if (app.mode !== "online" && app.mode !== "join") showHome();
+  }
+
+  function enterTruth() {
+    if (!requireLogin("/truth")) return;
+    app.game = "truth";
+    history.replaceState({}, "", "/truth");
+    ensureSocket();
+    const invited = urlRoom();
+    if (invited) {
+      app.mode = "tod-setup";
+      app.todSetup = "join";
+      app.joinCode = invited;
+    } else {
+      app.mode = "tod-menu";
+    }
+    paint({ resetScroll: true });
+  }
+
+  async function refreshMe() {
+    const res = await fetch("/api/me", { credentials: "same-origin" });
+    const data = await res.json();
+    app.user = data.user || null;
+  }
+
+  async function submitAuth(form, kind) {
+    if (app.busy) return;
+    app.busy = true;
+    try {
+      const body = Object.fromEntries(new FormData(form).entries());
+      const res = await fetch(kind === "register" ? "/api/register" : "/api/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        KG.toast(data.error || "沒成功");
+        return;
+      }
+      app.user = data.user;
+    } catch {
+      KG.toast("連線不穩，再試一次");
+      return;
+    } finally {
+      app.busy = false;
+    }
+    const next = app.nextPath || new URLSearchParams(location.search).get("next") || "/";
+    if (next.startsWith("/kings")) enterKings();
+    else if (next.startsWith("/truth")) enterTruth();
+    else showLobby();
+  }
+
+  async function boot() {
+    await refreshMe();
+    const path = location.pathname;
+    if (path.startsWith("/login")) {
+      app.mode = "login";
+      app.nextPath = new URLSearchParams(location.search).get("next") || "/";
+      paint({ resetScroll: true });
+      return;
+    }
+    if (path.startsWith("/kings")) {
+      enterKings();
+      return;
+    }
+    if (path.startsWith("/truth")) {
+      enterTruth();
+      return;
+    }
+    showLobby();
+  }
 
   function activeCustomDeck() {
     if (app.mode === "online" || (app.mode === "editor" && app.editorFrom === "online")) {
@@ -720,7 +942,174 @@
     KG.toast("已存在這台手機");
   }
 
+  function nickname() {
+    return app.user?.nickname || "";
+  }
+
+  function joinCode() {
+    return app.joinCode || "";
+  }
+
+  function repaint() {
+    paint();
+  }
+
+  function showTodOnline() {
+    app.mode = "tod-online";
+    paint();
+  }
+
+  function openMember() {
+    if (!app.user) return;
+    KG.openModal(`<div class="modal-back"><div class="modal-card" role="dialog" aria-modal="true" data-testid="member-center">
+      <h2>會員中心</h2>
+      <p class="fine">帳號 ${KG.esc(app.user.username)}</p>
+      <form data-action="save-nick" class="stack">
+        <label class="field"><span class="field-label">暱稱</span>
+          <input id="member-nick" name="nickname" maxlength="12" required value="${KG.esc(app.user.nickname)}" /></label>
+        <button type="submit" class="btn btn-primary">儲存暱稱</button>
+      </form>
+      <button type="button" class="btn btn-ghost" data-action="close-modal">關閉</button>
+    </div></div>`);
+  }
+
+  async function saveNick(form) {
+    const nicknameValue = new FormData(form).get("nickname");
+    const res = await fetch("/api/me", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nickname: nicknameValue }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      KG.toast(data.error || "沒能改暱稱");
+      return;
+    }
+    app.user = data.user;
+    KG.closeModal(false);
+    KG.toast("暱稱改好了");
+    paint();
+  }
+
+  async function logout() {
+    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    app.user = null;
+    if (socket) socket.disconnect();
+    socket = null;
+    showLobby();
+  }
+
+  function startTodSolo() {
+    const names = String(document.getElementById("tod-names")?.value || "").split(/\n+/);
+    try {
+      Tod.startSolo(names, app.todPick || "random", app.todLevel || "lv1");
+      app.mode = "tod-solo";
+      paint({ resetScroll: true });
+    } catch (err) {
+      KG.toast(err.message || "還沒辦法開始");
+    }
+  }
+
+  async function setTodLevel(level) {
+    app.todLevel = level;
+    if (app.mode === "tod-online" && Tod.state?.you?.isHost) {
+      await Tod.emit("tod:settings", { level, pickMode: Tod.state.pickMode });
+      return;
+    }
+    paint();
+  }
+
+  async function setTodMode(mode) {
+    app.todPick = mode;
+    if (app.mode === "tod-online" && Tod.state?.you?.isHost) {
+      await Tod.emit("tod:settings", { level: Tod.state.level, pickMode: mode });
+      return;
+    }
+    paint();
+  }
+
+  async function todEmit(event, payload) {
+    const res = await Tod.emit(event, payload || {});
+    if (!res.ok) KG.toast(res.error || "沒成功");
+  }
+
+  async function todChoose(kind) {
+    if (app.mode === "tod-solo") {
+      Tod.chooseSolo(kind);
+      paint();
+      return;
+    }
+    await todEmit("tod:choose", { kind });
+  }
+
+  async function todAct(kind) {
+    if (app.mode === "tod-solo") {
+      if (kind === "redraw") Tod.chooseSolo(Tod.solo.card.kind);
+      else Tod.nextSolo();
+      paint();
+      return;
+    }
+    await todEmit(kind === "redraw" ? "tod:redraw" : kind === "skip" ? "tod:skip" : "tod:done");
+  }
+
+  async function submitTodRoom(form, kind) {
+    ensureSocket();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const res = await Tod.emit(kind === "create" ? "tod:create" : "tod:join", data);
+    if (!res.ok) KG.toast(res.error || "沒能進房");
+  }
+
+  async function leaveTod() {
+    if (Tod.mode === "online") await Tod.emit("tod:leave");
+    Tod.active = false;
+    Tod.state = null;
+    Tod.solo = null;
+    localStorage.removeItem("tod-session");
+    app.mode = "tod-menu";
+    paint({ resetScroll: true });
+  }
+
+  function openTodEditor() {
+    app.todEdit = TodStore.loadDeck();
+    app.mode = "tod-editor";
+    paint({ resetScroll: true });
+  }
+
+  function addTodEntry(levelId, kind) {
+    const input = document.getElementById(`tod-new-${levelId}-${kind}`);
+    const text = String(input?.value || "").trim();
+    if (!text) {
+      KG.toast("先寫一題");
+      return;
+    }
+    const level = app.todEdit.levels.find((item) => item.id === levelId);
+    level[kind].push({ id: `n${Date.now()}`, text });
+    paint();
+  }
+
+  function deleteTodEntry(levelId, kind, id) {
+    const level = app.todEdit.levels.find((item) => item.id === levelId);
+    level[kind] = level[kind].filter((entry) => entry.id !== id);
+    paint();
+  }
+
+  async function saveTodDeck() {
+    const clean = TodStore.saveDeck(app.todEdit);
+    app.todEdit = clean;
+    if (Tod.mode === "online" && Tod.state?.you?.isHost) {
+      const res = await Tod.emit("tod:deck", clean);
+      KG.toast(res.ok ? "已同步給這一房" : (res.error || "沒同步成功"));
+      return;
+    }
+    KG.toast("已存在這台手機");
+  }
+
   Deck.getCustom = activeCustomDeck;
-  window.App = { showHome, enterOnline, roomLink, blip };
-  updateChrome();
+  window.App = {
+    showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
+    todPick: () => app.todPick || "random",
+    todLevel: () => app.todLevel || "lv1",
+  };
+  boot();
 })();

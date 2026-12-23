@@ -6,19 +6,80 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Server } from "socket.io";
 import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
+import { createAuth } from "./lib/auth.js";
+import { createTodStore, TodError } from "./lib/tod.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
 
-export function createServerApp() {
+export function createServerApp(options = {}) {
   const app = express();
   const httpServer = createServer(app);
   const io = new Server(httpServer, { maxHttpBufferSize: 100_000 });
   const store = createStore();
+  const tod = createTodStore();
+  const auth = createAuth({ dataDir: options.dataDir, secret: options.sessionSecret });
   const graceTimers = new Map();
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use(express.json({ limit: "32kb" }));
+
+  function refuseCrossSite(req, res, next) {
+    const site = req.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") {
+      res.status(403).json({ ok: false, error: "這個請求不是從本站送出的" });
+      return;
+    }
+    next();
+  }
+
+  function sendUser(res, user, req) {
+    res.setHeader("Set-Cookie", auth.cookieFor(user.id, req));
+    res.json({ ok: true, user });
+  }
+
+  app.get("/api/me", (req, res) => {
+    const user = auth.userFromCookie(req.headers.cookie);
+    res.json({ ok: true, user });
+  });
+
+  app.post("/api/register", refuseCrossSite, (req, res) => {
+    try {
+      const user = auth.register(req.body || {});
+      sendUser(res, user, req);
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "註冊失敗" });
+    }
+  });
+
+  app.post("/api/login", refuseCrossSite, (req, res) => {
+    try {
+      const user = auth.login(req.body || {});
+      sendUser(res, user, req);
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "登入失敗" });
+    }
+  });
+
+  app.post("/api/logout", refuseCrossSite, (req, res) => {
+    res.setHeader("Set-Cookie", auth.clearCookie(req));
+    res.json({ ok: true });
+  });
+
+  app.patch("/api/me", refuseCrossSite, (req, res) => {
+    const user = auth.userFromCookie(req.headers.cookie);
+    if (!user) {
+      res.status(401).json({ ok: false, error: "請先登入" });
+      return;
+    }
+    try {
+      const next = auth.updateNickname(user.id, req.body?.nickname);
+      res.json({ ok: true, user: next });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "沒能改暱稱" });
+    }
+  });
 
   app.get("/health", (_req, res) => {
     res.status(200).type("text/plain").send("ok");
@@ -30,7 +91,8 @@ export function createServerApp() {
       res.status(404).type("text/plain").send("找不到");
       return;
     }
-    const url = `${req.protocol}://${req.get("host")}/?room=${code}`;
+    const game = req.query.game === "truth" ? "truth" : "kings";
+    const url = `${req.protocol}://${req.get("host")}/${game}?room=${code}`;
     try {
       const svg = await QRCode.toString(url, {
         type: "svg",
@@ -52,6 +114,12 @@ export function createServerApp() {
     res.type("application/javascript").send(`(() => {\n${source}\nwindow.DeckCore = {\n  LEVELS, BUILTIN, defaultCustomDeck, normalizeCustomDeck, canonicalDeck,\n  addEntry, updateEntry, deleteEntry, renameLevel, commandsFor, slotsOf,\n  fillTemplate, rollNumbers, labelFor, levelMeta\n};\n})();\n`);
   });
 
+  app.get("/js/tod-deck.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "tod-deck.js"), "utf8").replace(/^export /gm, "");
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send(`(() => {\n${source}\nwindow.TodDeck = {\n  TOD_LEVELS, TRUTH, DARE, defaultTodDeck, normalizeTodDeck, canonicalTodDeck, todPrompts, todLevelMeta\n};\n})();\n`);
+  });
+
   const publicDir = path.join(__dirname, "public");
   app.use(
     express.static(publicDir, {
@@ -61,6 +129,21 @@ export function createServerApp() {
       },
     }),
   );
+
+  app.get(["/login", "/kings", "/truth"], (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.join(publicDir, "index.html"));
+  });
+
+  io.use((socket, next) => {
+    const user = auth.userFromCookie(socket.handshake.headers.cookie);
+    if (!user) {
+      next(new Error("請先登入"));
+      return;
+    }
+    socket.data.user = user;
+    next();
+  });
 
   function broadcast(room) {
     if (!room) return;
@@ -226,12 +309,114 @@ export function createServerApp() {
     socket.on("game:redeal", (_payload = {}, ack) => hostAction("redeal", undefined, ack));
     socket.on("deck:update", (payload = {}, ack) => hostAction("setCustomDeck", payload, ack));
 
+    function todBroadcast(room) {
+      if (!room) return;
+      for (const player of room.players.values()) {
+        if (!player.socketId) continue;
+        io.to(player.socketId).emit("tod:state", tod.view(room, player.id));
+      }
+    }
+
+    function todGuard(ack, fn) {
+      try {
+        return fn();
+      } catch (err) {
+        const error = err instanceof TodError ? err.message : "發生了一點問題，再試一次";
+        if (!(err instanceof TodError)) console.error(err);
+        if (typeof ack === "function") ack({ ok: false, error });
+        return null;
+      }
+    }
+
+    function todActor() {
+      const binding = tod.bindingFor(socket.id);
+      if (!binding) throw new TodError("你不在這間真心話房間裡");
+      return binding;
+    }
+
+    function todAccept(session) {
+      const bound = tod.bind({ code: session.code, playerId: session.playerId, socketId: socket.id });
+      if (bound.previousSocketId) {
+        const other = io.sockets.sockets.get(bound.previousSocketId);
+        if (other) {
+          other.data.replaced = true;
+          other.disconnect(true);
+        }
+      }
+      socket.emit("tod:session", session);
+      todBroadcast(bound.room);
+      return bound.room;
+    }
+
+    socket.on("tod:create", (payload = {}, ack) => {
+      const created = todGuard(ack, () => tod.create({ nickname: payload.nickname || socket.data.user.nickname }));
+      if (!created) return;
+      const room = todGuard(ack, () => todAccept(created.session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session: created.session });
+    });
+
+    socket.on("tod:join", (payload = {}, ack) => {
+      const joined = todGuard(ack, () => tod.join({ code: payload.code, nickname: payload.nickname || socket.data.user.nickname }));
+      if (!joined) return;
+      const room = todGuard(ack, () => todAccept(joined.session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session: joined.session });
+    });
+
+    socket.on("tod:reconnect", (payload = {}, ack) => {
+      const found = todGuard(ack, () => tod.reconnect(payload));
+      if (!found) return;
+      const session = {
+        code: found.room.code,
+        playerId: found.player.id,
+        token: found.player.token,
+        nickname: found.player.nickname,
+      };
+      const room = todGuard(ack, () => todAccept(session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session });
+    });
+
+    socket.on("tod:leave", (_payload = {}, ack) => {
+      const binding = tod.bindingFor(socket.id);
+      if (!binding) {
+        if (typeof ack === "function") ack({ ok: true });
+        return;
+      }
+      const result = todGuard(ack, () => tod.leave(binding.code, binding.playerId));
+      if (!result) return;
+      if (result.room) todBroadcast(result.room);
+      if (typeof ack === "function") ack({ ok: true });
+    });
+
+    function todAction(method, payload, ack) {
+      const room = todGuard(ack, () => {
+        const { code, playerId } = todActor();
+        return tod[method](code, playerId, payload);
+      });
+      if (!room) return;
+      todBroadcast(room);
+      if (typeof ack === "function") ack({ ok: true });
+    }
+
+    socket.on("tod:settings", (payload = {}, ack) => todAction("setSettings", payload, ack));
+    socket.on("tod:deck", (payload = {}, ack) => todAction("setCustomDeck", payload, ack));
+    socket.on("tod:start", (_payload = {}, ack) => todAction("start", undefined, ack));
+    socket.on("tod:choose", (payload = {}, ack) => todAction("choose", payload.kind, ack));
+    socket.on("tod:redraw", (_payload = {}, ack) => todAction("redraw", undefined, ack));
+    socket.on("tod:done", (_payload = {}, ack) => todAction("next", undefined, ack));
+    socket.on("tod:skip", (_payload = {}, ack) => todAction("next", undefined, ack));
+
     socket.on("disconnect", () => {
       if (socket.data.replaced) return;
       const result = store.markDisconnected(socket.id);
-      if (!result) return;
-      broadcast(result.room);
-      scheduleGrace(result.grace);
+      if (result) {
+        broadcast(result.room);
+        scheduleGrace(result.grace);
+      }
+      const todGone = tod.markDisconnected(socket.id);
+      if (todGone) todBroadcast(todGone.room);
     });
   });
 

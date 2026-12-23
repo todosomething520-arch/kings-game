@@ -1,11 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createServerApp } from "../server.js";
 import { io as ioClient } from "socket.io-client";
 
-function connect(url) {
+async function register(url, username) {
+  const res = await fetch(`${url}/api/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password: "password1", nickname: username.slice(0, 8) }),
+  });
+  assert.equal(res.status, 200);
+  return res.headers.get("set-cookie").split(";")[0];
+}
+
+function connect(url, cookie) {
   return new Promise((resolve, reject) => {
-    const socket = ioClient(url, { transports: ["websocket"], forceNew: true });
+    const socket = ioClient(url, { transports: ["websocket"], forceNew: true, extraHeaders: { cookie } });
     const bag = { socket, state: null, session: null, kicked: null };
     socket.on("state", (state) => {
       bag.state = state;
@@ -57,7 +70,8 @@ function hiddenCards(state) {
 }
 
 test("three clients play a full round and can reconnect", async () => {
-  const runtime = createServerApp();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kg-auth-"));
+  const runtime = createServerApp({ dataDir, sessionSecret: "test-secret" });
   const bags = [];
   try {
     await new Promise((resolve) => runtime.httpServer.listen(0, "127.0.0.1", resolve));
@@ -70,9 +84,9 @@ test("three clients play a full round and can reconnect", async () => {
     assert.match(await page.text(), /國王遊戲/);
 
     const url = `http://127.0.0.1:${port}`;
-    const host = await connect(url);
-    const rain = await connect(url);
-    const bean = await connect(url);
+    const host = await connect(url, await register(url, "hostuser"));
+    const rain = await connect(url, await register(url, "rainuser"));
+    const bean = await connect(url, await register(url, "beanuser"));
     bags.push(host, rain, bean);
 
     const created = await emit(host, "room:create", { nickname: "阿光" });
@@ -141,7 +155,7 @@ test("three clients play a full round and can reconnect", async () => {
     const previousCard = king.state.you.card;
     const kingWasHost = king.state.you.isHost;
     king.socket.disconnect();
-    const returned = await connect(url);
+    const returned = await connect(url, await register(url, "kingback"));
     bags.push(returned);
     const again = await emit(returned, "room:reconnect", kingSession);
     assert.equal(again.ok, true);

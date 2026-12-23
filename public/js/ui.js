@@ -264,6 +264,7 @@
     roster,
     toast,
     confirm,
+    openModal,
     closeModal,
     rules,
     intensityName,
