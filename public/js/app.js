@@ -118,7 +118,7 @@
   function ageGateHtml() {
     return `<section class="screen age-gate" data-testid="age-gate">
       <p class="eyebrow">18+</p>
-      <h1>成人局</h1>
+      <h1>OB-PARTY GAME</h1>
       <p class="lede">這是給滿 18 歲、彼此同意的派對。懲罰裡有曖昧、肢體靠近、親暱，以及可以選擇的喝酒。</p>
       <p class="fine">任何人都可以跳過，也可以喝酒代替。不願意被碰或被親，直接說就好。</p>
       <div class="stack">
@@ -177,7 +177,7 @@
     if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "boot") {
-      return `<section class="screen boot"><p class="eyebrow">派對大廳</p><h1>正在進來…</h1></section>`;
+      return `<section class="screen boot"><p class="eyebrow">OB-PARTY GAME</p><h1>正在進來…</h1></section>`;
     }
     return lobbyHtml();
   }
@@ -185,7 +185,7 @@
   function lobbyHtml() {
     return `<section class="screen" data-testid="party-lobby">
       <p class="eyebrow">今晚玩什麼</p>
-      <h1>派對大廳</h1>
+      <h1>OB-PARTY GAME</h1>
       <p class="lede">兩個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
       <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
       <button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
@@ -204,7 +204,7 @@
   function loginHtml() {
     const register = app.authTab === "register";
     return `<section class="screen" data-testid="login-view">
-      <p class="eyebrow">會員</p>
+      <p class="eyebrow">OB-PARTY GAME</p>
       <h1>${register ? "註冊" : "登入"}</h1>
       <div class="btn-row">
         <button type="button" class="btn ${register ? "btn-ghost" : "btn-primary"}" data-action="auth-login-tab">登入</button>

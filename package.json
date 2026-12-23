@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "國王遊戲 — 手機開局的線上派對遊戲",
+  "description": "OB-PARTY GAME — 手機開局的派對大廳",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",

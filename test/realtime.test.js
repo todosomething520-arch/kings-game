@@ -81,7 +81,7 @@ test("three clients play a full round and can reconnect", async () => {
     assert.equal(await health.text(), "ok");
     const page = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /國王遊戲/);
+    assert.match(await page.text(), /OB-PARTY GAME/);
 
     const url = `http://127.0.0.1:${port}`;
     const host = await connect(url, await register(url, "hostuser"));

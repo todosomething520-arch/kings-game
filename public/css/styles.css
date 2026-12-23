@@ -76,7 +76,21 @@ button { cursor: pointer; }
   box-shadow: 0 0 24px rgba(255, 77, 141, 0.45);
 }
 .brand-mark svg { width: 22px; height: 16px; }
-.brand-name { font-family: var(--display); font-weight: 800; font-size: 1.25rem; letter-spacing: 0.02em; }
+.brand-name {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 0.84rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.site-footer {
+  margin-top: auto;
+  padding: 18px 0 8px;
+  text-align: center;
+  color: var(--faint);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
 .top-actions { display: flex; align-items: center; gap: 8px; }
 .icon-btn, .text-btn {
   border: 0; background: transparent; color: var(--ink);
@@ -88,7 +102,7 @@ button { cursor: pointer; }
   border: 1px solid var(--stroke);
 }
 .icon { width: 20px; height: 20px; display: block; }
-.text-btn { padding: 0 10px; color: var(--muted); font-weight: 700; }
+.text-btn { padding: 0 8px; color: var(--muted); font-weight: 700; white-space: nowrap; }
 .text-btn.danger { color: #ffd0d6; }
 
 .pill {

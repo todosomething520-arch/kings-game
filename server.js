@@ -441,7 +441,7 @@ if (import.meta.url === entry) {
   const { httpServer } = createServerApp();
   const port = Number(process.env.PORT) || 4721;
   httpServer.listen(port, "0.0.0.0", () => {
-    console.log(`國王遊戲 http://0.0.0.0:${port}`);
+    console.log(`OB-PARTY GAME http://0.0.0.0:${port}`);
   });
   const shutdown = () => {
     httpServer.close(() => process.exit(0));
