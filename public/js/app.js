@@ -485,11 +485,25 @@
     if (action === "fly-mode") return setFlyMode(el.dataset.mode);
     if (action === "fly-start") return flyEmit("fly:start");
     if (action === "fly-roll") return flyRoll();
-    if (action === "fly-done" || action === "fly-skip") return flyResolve(action);
+    if (action === "fly-done") return flyResolve(action);
+    if (action === "fly-skip") return flySkip();
     if (action === "fly-leave") return leaveFly();
     if (action === "fly-editor") return openFlyEditor();
     if (action === "fly-editor-back") { app.mode = Fly.mode === "online" ? "fly-online" : "fly-menu"; paint(); return; }
     if (action === "fly-save-tasks") return saveFlyTasks();
+    if (action === "fly-play") return startFlyMode(el.dataset.mode);
+    if (action === "fly-back") return leaveFly();
+    if (action === "fly-restart") return restartFly();
+    if (action === "fly-settings") return flySettings();
+    if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; paint(); return; }
+    if (action === "fly-cell") return tapFlyCell(Number(el.dataset.cell));
+    if (action === "fly-cell-save") return saveFlyCell(false);
+    if (action === "fly-cell-reset") return saveFlyCell(true);
+    if (action === "fly-cell-cancel") { Fly.editCell = null; paint(); return; }
+    if (action === "fly-plane") return moveFlyPlane(Number(el.dataset.plane));
+    if (action === "fly-skip-task") return flyResolve("fly-done");
+    if (action === "fly-zoom-in") { Fly.zoom = Math.min(1.4, Fly.zoom + 0.1); paint(); return; }
+    if (action === "fly-zoom-out") { Fly.zoom = Math.max(0.7, Fly.zoom - 0.1); paint(); return; }
     if (action === "auth-login-tab") { app.authTab = "login"; paint(); return; }
     if (action === "auth-register-tab") { app.authTab = "register"; paint(); return; }
     if (action === "member") return openMember();
@@ -1109,15 +1123,59 @@
     return res;
   }
 
-  function startFlySolo() {
-    const names = String(document.getElementById("fly-names")?.value || "").split(/\n+/);
-    try {
-      Fly.startSolo(names, app.flyMode || "classic");
-      app.mode = "fly-solo";
-      paint({ resetScroll: true });
-    } catch (err) {
-      KG.toast(err.message || "還沒辦法開始");
+  function startFlyMode(mode) {
+    Fly.startLocal(mode);
+    app.mode = "fly-solo";
+    paint({ resetScroll: true });
+  }
+
+  function restartFly() {
+    if (app.mode !== "fly-solo" || !Fly.solo) return;
+    Fly.startLocal(Fly.solo.mode);
+    paint({ resetScroll: true });
+  }
+
+  function flySettings() {
+    Fly.soundOn = !Fly.soundOn;
+    localStorage.setItem("flychess-sound", Fly.soundOn ? "on" : "off");
+    KG.toast(Fly.soundOn ? "音效開" : "音效關");
+  }
+
+  function tapFlyCell(cell) {
+    if (!Fly.editing) return;
+    Fly.editCell = cell;
+    paint();
+  }
+
+  async function saveFlyCell(reset) {
+    const game = Fly.game();
+    if (!game || Fly.editCell == null) return;
+    const fallback = FlyRules.defaultBoard(game.mode)[Fly.editCell];
+    const text = reset ? fallback.text : (document.getElementById("fly-cell-text")?.value || fallback.text);
+    const label = reset ? fallback.label : (document.getElementById("fly-cell-label")?.value || "");
+    game.board[Fly.editCell] = { text, label: [...label].slice(0, 8).join("") };
+    const boards = FlyStore.loadBoards();
+    boards[game.mode] = game.board;
+    FlyStore.saveBoards(boards);
+    if (Fly.mode === "online") await flyEmit("fly:cell", { mode: game.mode, cell: Fly.editCell, text, label });
+    Fly.editCell = null;
+    paint();
+  }
+
+  async function moveFlyPlane(planeId) {
+    if (app.mode === "fly-solo") {
+      try { FlyRules.moveClassic(Fly.solo.game, planeId); paint(); } catch (err) { KG.toast(err.message); }
+      return;
     }
+    await flyEmit("fly:move", { planeId });
+  }
+
+  async function flySkip() {
+    if (app.mode === "fly-solo") {
+      try { FlyRules.skipClassic(Fly.solo.game); paint(); } catch (err) { KG.toast(err.message); }
+      return;
+    }
+    await flyEmit("fly:skip");
   }
 
   async function setFlyMode(mode) {
@@ -1132,8 +1190,12 @@
   async function flyRoll() {
     if (app.mode === "fly-solo") {
       try {
-        FlyRules.applyRoll(Fly.solo.game, 1 + Math.floor(Math.random() * 6));
-        Fly.animateRoll(Fly.solo.game);
+        const dice = 1 + Math.floor(Math.random() * 6);
+        if (Fly.solo.game.kind === "classic") FlyRules.rollClassic(Fly.solo.game, dice);
+        else FlyRules.rollSpiral(Fly.solo.game, dice);
+        Fly.shownDice = dice;
+        Fly.beep(640);
+        paint();
       } catch (err) {
         KG.toast(err.message || "現在不能擲");
       }
@@ -1144,8 +1206,8 @@
 
   async function flyResolve(action) {
     if (app.mode === "fly-solo") {
-      FlyRules.resolveTask(Fly.solo.game);
-      if (Fly.solo.game.status === "won") Fly.solo.status = "won";
+      if (Fly.solo.game.status === "celebrate") FlyRules.finishCelebration(Fly.solo.game);
+      else FlyRules.resolveSpiral(Fly.solo.game);
       paint();
       return;
     }

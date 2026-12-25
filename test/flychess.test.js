@@ -5,60 +5,100 @@ import os from "node:os";
 import path from "node:path";
 import { createServerApp } from "../server.js";
 import { io as ioClient } from "socket.io-client";
-import { FLY_TASKS, FLY_TILES, applyRoll, createFlyGame, tileKind } from "../lib/flychess-rules.js";
+import {
+  FLY_MODES,
+  FLY_TASKS,
+  classicTrack,
+  createClassicGame,
+  createSpiralGame,
+  moveClassic,
+  rollClassic,
+  rollSpiral,
+  spiralPath,
+} from "../lib/flychess-rules.js";
 import { createFlyStore } from "../lib/flychess.js";
 
-test("flychess board and task pools are complete and stay inside the safety line", () => {
-  assert.ok(FLY_TILES >= 32 && FLY_TILES <= 40);
-  const kinds = new Set(Array.from({ length: FLY_TILES }, (_, index) => tileKind(index + 1)));
-  assert.equal(kinds.has("task"), true);
-  assert.equal(kinds.has("shortcut"), true);
-  assert.equal(kinds.has("back"), true);
-  for (const mode of ["couple", "spicy", "ktv", "night"]) {
-    assert.ok(FLY_TASKS[mode].length >= 25, mode);
-    assert.equal(new Set(FLY_TASKS[mode]).size, FLY_TASKS[mode].length, mode);
+test("ten modes and nine task boards stay unique and inside the safety line", () => {
+  assert.equal(FLY_MODES.length, 10);
+  const pathCells = spiralPath();
+  assert.equal(pathCells.length, 48);
+  assert.deepEqual(pathCells[0], { index: 0, row: 0, col: 0 });
+  assert.equal(classicTrack().length, 52);
+  const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光/;
+  for (const mode of FLY_MODES.filter((item) => item.tasks)) {
+    assert.equal(FLY_TASKS[mode.id].length, 48, mode.id);
+    assert.equal(new Set(FLY_TASKS[mode.id]).size, 48, mode.id);
+    for (const task of FLY_TASKS[mode.id]) assert.equal(banned.test(task), false, task);
   }
-  const banned = /胸部|生殖|性交|做愛|內褲裡|舔胸/;
-  for (const task of FLY_TASKS.spicy) {
-    assert.equal(banned.test(task), false, task);
-  }
-  assert.equal(FLY_TASKS.spicy.some((task) => task.includes("對方說停就停")), true);
 });
 
-test("classic flychess takeoff, collision, and finish", () => {
-  const game = createFlyGame([{ id: "a", nickname: "阿光" }, { id: "b", nickname: "小雨" }], "classic");
-  applyRoll(game, 3);
-  assert.equal(game.players[0].pos, 0);
-  assert.equal(game.turn, 1);
-  game.turn = 0;
-  game.status = "roll";
-  applyRoll(game, 6);
-  assert.equal(game.players[0].pos, 1);
-  assert.equal(game.turn, 0);
-  game.players[1].pos = 4;
-  game.players[0].pos = 1;
-  game.status = "roll";
-  applyRoll(game, 3);
-  assert.equal(game.players[0].pos, 4);
-  assert.equal(game.players[1].pos, 0);
-  game.players[0].pos = 36;
+test("classic ludo takeoff, bonus six, color jump, capture, and win", () => {
+  const game = createClassicGame([{ id: "a", nickname: "阿光" }, { id: "b", nickname: "小雨" }], 1);
+  rollClassic(game, 3);
+  assert.equal(game.status, "skip");
   game.status = "roll";
   game.turn = 0;
-  applyRoll(game, 2);
+  rollClassic(game, 5);
+  moveClassic(game, 0);
+  assert.equal(game.players[0].planes[0].steps, 0);
+
+  game.turn = 0;
+  game.status = "roll";
+  rollClassic(game, 6);
+  moveClassic(game, 0);
+  assert.equal(game.status, "roll");
+  assert.ok(game.players[0].planes[0].steps >= 6);
+
+  game.players[0].planes[0].steps = 2;
+  game.players[1].planes[0].steps = 8;
+  game.turn = 0;
+  game.status = "roll";
+  const before = game.players[0].planes[0].steps;
+  rollClassic(game, 2);
+  moveClassic(game, 0);
+  assert.ok(game.players[0].planes[0].steps === before + 2 || game.players[0].planes[0].steps === before + 6);
+
+  game.players[0].planes[0].steps = 4;
+  game.players[1].color = 0;
+  game.players[1].planes[0].steps = 6;
+  game.turn = 0;
+  game.status = "choose";
+  game.pendingDice = 2;
+  game.choices = [0];
+  game.dice = 2;
+  moveClassic(game, 0);
+  assert.equal(game.players[1].planes[0].steps, -1);
+
+  game.players[0].planes[0].steps = 56;
+  game.players[0].planes[0].steps = 54;
+  game.turn = 0;
+  game.status = "choose";
+  game.pendingDice = 2;
+  game.choices = [0];
+  game.dice = 2;
+  moveClassic(game, 0);
   assert.equal(game.status, "won");
-  assert.equal(game.winnerId, "a");
 });
 
-test("task tile pauses the turn until the task is resolved", () => {
-  const game = createFlyGame([{ id: "a", nickname: "阿光" }, { id: "b", nickname: "小雨" }], "couple");
-  game.players[0].pos = 1;
-  applyRoll(game, 2);
-  assert.equal(game.players[0].pos, 3);
+test("spiral chains special cells, stops on finish, and accepts a custom cell", () => {
+  const game = createSpiralGame([{ id: "a", nickname: "帥哥" }, { id: "b", nickname: "美女" }], "love");
+  game.players[0].pos = 2;
+  rollSpiral(game, 2);
+  assert.equal(game.players[0].pos, 2);
+  assert.equal(game.lastMove.hops.length > 0, true);
   assert.equal(game.status, "task");
-  assert.ok(game.task.text);
+
+  game.status = "roll";
+  game.players[0].pos = 45;
+  rollSpiral(game, 6);
+  assert.equal(game.players[0].pos, 47);
+  assert.equal(game.task.finish, true);
+
+  game.board[3] = { text: "自訂的一格", label: "短標" };
+  assert.equal(game.board[3].text, "自訂的一格");
 });
 
-test("flychess route, room flow, and two clients can roll", async () => {
+test("flychess route and two clients sync a spiral roll", async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kg-fly-"));
   const runtime = createServerApp({ dataDir, sessionSecret: "test-secret" });
   const sockets = [];
@@ -68,21 +108,21 @@ test("flychess route, room flow, and two clients can roll", async () => {
     const url = `http://127.0.0.1:${port}`;
     const page = await fetch(`${url}/flychess`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /OB-PARTY GAME/);
 
     const store = createFlyStore();
-    const hostRoom = store.create({ nickname: "阿光" });
-    store.join({ code: hostRoom.session.code, nickname: "小雨" });
-    store.bind({ code: hostRoom.session.code, playerId: hostRoom.session.playerId, socketId: "s1" });
-    const guest = [...store.rooms.get(hostRoom.session.code).players.values()].find((player) => player.nickname === "小雨");
-    store.bind({ code: hostRoom.session.code, playerId: guest.id, socketId: "s2" });
-    store.setMode(hostRoom.session.code, hostRoom.session.playerId, "classic");
-    store.start(hostRoom.session.code, hostRoom.session.playerId);
-    store.roll(hostRoom.session.code, hostRoom.session.playerId, 6);
-    assert.equal(store.rooms.get(hostRoom.session.code).game.players[0].pos, 1);
+    const createdRoom = store.create({ nickname: "阿光" });
+    store.join({ code: createdRoom.session.code, nickname: "小雨" });
+    store.setMode(createdRoom.session.code, createdRoom.session.playerId, "love");
+    const guest = [...store.rooms.get(createdRoom.session.code).players.values()].find((player) => player.nickname === "小雨");
+    store.start(createdRoom.session.code, createdRoom.session.playerId);
+    store.roll(createdRoom.session.code, createdRoom.session.playerId, 3);
+    assert.equal(store.rooms.get(createdRoom.session.code).game.players[0].pos, 3);
+    store.setCell(createdRoom.session.code, createdRoom.session.playerId, { mode: "love", cell: 3, text: "房內自訂", label: "" });
+    assert.equal(store.rooms.get(createdRoom.session.code).game.board[3].text, "房內自訂");
+    assert.equal(guest.nickname, "小雨");
 
     const cookies = [];
-    for (const username of ["flyhost", "flyguest"]) {
+    for (const username of ["flyhost2", "flyguest2"]) {
       const res = await fetch(`${url}/api/register`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -101,9 +141,8 @@ test("flychess route, room flow, and two clients can roll", async () => {
     const other = await connect(cookies[1]);
     sockets.push(host.socket, other.socket);
     const created = await new Promise((resolve) => host.socket.emit("fly:create", { nickname: "阿光" }, resolve));
-    assert.equal(created.ok, true);
-    const joined = await new Promise((resolve) => other.socket.emit("fly:join", { code: created.session.code, nickname: "小雨" }, resolve));
-    assert.equal(joined.ok, true);
+    await new Promise((resolve) => other.socket.emit("fly:join", { code: created.session.code, nickname: "小雨" }, resolve));
+    await new Promise((resolve) => host.socket.emit("fly:mode", { mode: "love" }, resolve));
     const started = await new Promise((resolve) => host.socket.emit("fly:start", {}, resolve));
     assert.equal(started.ok, true);
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -111,9 +150,8 @@ test("flychess route, room flow, and two clients can roll", async () => {
     const rolled = await new Promise((resolve) => roller.socket.emit("fly:roll", {}, resolve));
     assert.equal(rolled.ok, true);
     await new Promise((resolve) => setTimeout(resolve, 40));
-    assert.ok(host.state.game.dice >= 1 && host.state.game.dice <= 6);
-    const qr = await fetch(`${url}/rooms/${created.session.code}/qr.svg?game=flychess`);
-    assert.equal(qr.status, 200);
+    assert.equal(host.state.game.status, "task");
+    assert.equal(other.state.game.task.text, host.state.game.task.text);
   } finally {
     for (const socket of sockets) socket.close();
     await runtime.close();

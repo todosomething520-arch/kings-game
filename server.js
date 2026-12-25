@@ -289,9 +289,12 @@ export function createServerApp(options = {}) {
   });
 
   app.get("/js/flychess-rules.js", (_req, res) => {
-    const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8").replace(/^export /gm, "");
+    const tasks = fs.readFileSync(path.join(__dirname, "lib", "flychess-tasks.js"), "utf8").replace(/^export /gm, "");
+    const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8")
+      .replace(/^import .*$/gm, "")
+      .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${source}\nwindow.FlyRules = {\n  FLY_FINISH, FLY_TILES, FLY_MODES, FLY_TASKS, modeById, tileKind, defaultCustomTasks, normalizeTasks,\n  createFlyGame, applyRoll, resolveTask, publicFlyGame\n};\n})();\n`);
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
   const publicDir = path.join(__dirname, "public");
@@ -676,8 +679,11 @@ export function createServerApp(options = {}) {
     socket.on("fly:tasks", (payload = {}, ack) => flyAction("setTasks", payload.tasks, ack));
     socket.on("fly:start", (_payload = {}, ack) => flyAction("start", undefined, ack));
     socket.on("fly:roll", (_payload = {}, ack) => flyAction("roll", undefined, ack));
+    socket.on("fly:move", (payload = {}, ack) => flyAction("move", payload.planeId, ack));
+    socket.on("fly:skip", (_payload = {}, ack) => flyAction("skip", undefined, ack));
     socket.on("fly:done", (_payload = {}, ack) => flyAction("resolve", undefined, ack));
-    socket.on("fly:skip", (_payload = {}, ack) => flyAction("resolve", undefined, ack));
+    socket.on("fly:cell", (payload = {}, ack) => flyAction("setCell", payload, ack));
+    socket.on("fly:settings", (payload = {}, ack) => flyAction("setSettings", payload, ack));
 
     socket.on("disconnect", () => {
       if (socket.data.replaced) return;

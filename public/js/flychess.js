@@ -1,30 +1,17 @@
 (() => {
-  const TASK_KEY = "flychess-custom-tasks";
+  const BOARD_KEY = "flychess-boards-v2";
   const SESSION_KEY = "flychess-session";
-  const COLORS = ["#ff4d8d", "#3ee0ff", "#ffc14d", "#3dffb0"];
+  const COLORS = ["#ffc14d", "#6aa4ff", "#3dffb0", "#ff4d8d"];
 
-  function loadTasks() {
-    try {
-      return FlyRules.normalizeTasks(JSON.parse(localStorage.getItem(TASK_KEY) || "null"));
-    } catch {
-      return FlyRules.defaultCustomTasks();
-    }
+  function loadBoards() {
+    try { return JSON.parse(localStorage.getItem(BOARD_KEY) || "{}"); } catch { return {}; }
   }
-
-  function saveTasks(tasks) {
-    const clean = FlyRules.normalizeTasks(tasks);
-    localStorage.setItem(TASK_KEY, JSON.stringify(clean));
-    return clean;
+  function saveBoards(boards) {
+    localStorage.setItem(BOARD_KEY, JSON.stringify(boards));
   }
-
-  function tileOrder() {
-    const cells = [];
-    for (let row = 0; row < 6; row += 1) {
-      const cols = [0, 1, 2, 3, 4, 5];
-      if (row % 2 === 1) cols.reverse();
-      for (const col of cols) cells.push({ row, col, index: cells.length + 1 });
-    }
-    return cells;
+  function boardFor(mode) {
+    const saved = loadBoards()[mode];
+    return FlyRules.normalizeBoard(mode, saved);
   }
 
   const Fly = {
@@ -33,9 +20,12 @@
     solo: null,
     state: null,
     active: false,
+    zoom: 1,
+    editing: false,
+    editCell: null,
+    soundOn: localStorage.getItem("flychess-sound") !== "off",
     spinning: false,
     shownDice: 1,
-    animPos: {},
 
     init(socket) {
       this.socket = socket;
@@ -43,239 +33,199 @@
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         this.active = true;
       });
-      socket.on("fly:state", (state) => this.onState(state));
+      socket.on("fly:state", (state) => {
+        if (!this.active) return;
+        this.state = state;
+        this.mode = "online";
+        window.App.showFlyOnline();
+      });
     },
-
     readSession() {
       try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; }
     },
-
     emit(event, payload = {}) {
       return new Promise((resolve) => {
         this.socket.emit(event, payload, (res) => resolve(res || { ok: false, error: "沒有回應" }));
       });
     },
-
-    onState(state) {
-      if (!this.active) return;
-      const prevDice = this.state?.game?.dice;
-      const prevMove = this.state?.game?.lastMove;
-      this.state = state;
-      this.mode = "online";
-      window.App.showFlyOnline();
-      if (state.game?.lastMove && state.game.lastMove !== prevMove && state.game.dice && state.game.dice !== prevDice) {
-        this.animateRoll(state.game);
-      }
+    beep(freq = 520) {
+      if (!this.soundOn || !window.App) return;
+      window.App.blip(freq, 0.08);
     },
-
-    animateRoll(game) {
-      this.spinning = true;
-      let ticks = 0;
-      const timer = setInterval(() => {
-        this.shownDice = (ticks % 6) + 1;
-        ticks += 1;
-        window.App.repaint();
-        if (ticks > 8) {
-          clearInterval(timer);
-          this.shownDice = game.dice;
-          this.spinning = false;
-          this.walk(game);
-        }
-      }, 70);
-    },
-
-    walk(game) {
-      const move = game.lastMove;
-      if (!move || move.to === move.from) {
-        window.App.repaint();
-        return;
-      }
-      let pos = move.from;
-      const step = () => {
-        if (pos < move.to) pos += 1;
-        this.animPos[move.playerId] = pos;
-        window.App.repaint();
-        if (pos < move.to) setTimeout(step, 160);
-        else {
-          delete this.animPos[move.playerId];
-          window.App.repaint();
-        }
-      };
-      step();
-    },
-
-    startSolo(names, modeId) {
-      const clean = names.map((name) => name.trim()).filter(Boolean).slice(0, 4);
+    startLocal(modeId) {
       const mode = FlyRules.modeById(modeId);
-      if (clean.length < mode.min || clean.length > mode.max) {
-        throw new Error(`${mode.name}需要 ${mode.min === mode.max ? mode.min : `${mode.min} 到 ${mode.max}`} 人`);
-      }
-      const players = clean.map((nickname, index) => ({ id: `p${index}`, nickname }));
+      const names = mode.defaults.slice(0, mode.id === "ktv" || mode.id === "classic" ? 4 : mode.max);
+      const count = mode.id === "classic" || mode.id === "ktv" ? Math.min(mode.max, Math.max(mode.min, names.length)) : mode.min;
+      const players = names.slice(0, count).map((nickname, index) => ({ id: `p${index}`, nickname }));
       this.solo = {
+        game: FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4),
         mode: mode.id,
-        players,
-        customTasks: loadTasks(),
-        game: FlyRules.createFlyGame(players, mode.id, loadTasks()),
-        status: "play",
       };
       this.mode = "solo";
+      this.editing = false;
+      this.editCell = null;
     },
-
-    view() {
-      if (this.mode === "solo" && this.solo) {
-        const game = this.solo.game;
-        return {
-          status: this.solo.status,
-          mode: this.solo.mode,
-          game: FlyRules.publicFlyGame(game),
-          currentId: game.players[game.turn].id,
-          you: { id: game.players[game.turn].id, isHost: true },
-          players: this.solo.players.map((player) => ({ ...player, connected: true })),
-          customTasks: this.solo.customTasks,
-        };
-      }
-      return this.state;
+    game() {
+      return this.mode === "solo" ? this.solo?.game : this.state?.game;
     },
-
     menuHtml() {
-      return `<section class="screen" data-testid="fly-menu">
+      return `<section class="screen fly-home" data-testid="fly-menu">
         <p class="eyebrow">飛行棋</p>
-        <h1>擲骰、走棋、踩任務</h1>
-        <p class="lede">經典對戰，或情侶、KTV、深夜派對。先到終點的人贏。</p>
+        <h1>選擇遊戲模式</h1>
         <p class="fine">僅限 18 歲以上。對方說停就停。不想做可以略過或罰喝一杯。</p>
-        <div class="stack">
-          <button type="button" class="btn btn-primary" data-action="fly-create">開一間房</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-join">我有房間代碼</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-solo" data-testid="fly-solo">單機同玩</button>
+        <div class="fly-mode-list">
+          ${FlyRules.FLY_MODES.map((mode) => `
+            <button type="button" class="fly-mode-card" data-action="fly-play" data-mode="${mode.id}" data-testid="fly-mode-${mode.id}">
+              <span class="fly-mode-icon">${mode.icon}</span>
+              <span><b>${KG.esc(mode.name)}</b><small>${KG.esc(mode.hint)}</small></span>
+              <em>${KG.esc(mode.tag)}</em>
+            </button>`).join("")}
         </div>
-        <button type="button" class="btn btn-ghost" data-action="fly-editor" data-testid="fly-open-editor">編輯自訂任務</button>
+        <div class="stack">
+          <button type="button" class="btn btn-primary" data-action="fly-create" data-testid="fly-create">線上開房</button>
+          <button type="button" class="btn btn-ghost" data-action="fly-join">用房間代碼加入</button>
+        </div>
         <button type="button" class="text-btn" data-action="go-lobby">回派對大廳</button>
       </section>`;
     },
-
-    modeButtons(selected) {
-      return `<div class="fly-modes">${FlyRules.FLY_MODES.map((mode) => `
-        <button type="button" class="fly-mode ${selected === mode.id ? "is-on" : ""}" data-action="fly-mode" data-mode="${mode.id}" data-testid="fly-mode-${mode.id}">
-          <b>${mode.icon} ${KG.esc(mode.name)}</b><span>${KG.esc(mode.hint)}</span>
-        </button>`).join("")}</div>`;
-    },
-
     setupHtml(kind) {
-      const nick = window.App.nickname() || "玩家一";
-      if (kind === "solo") {
-        const mode = window.App.flyMode();
-        const extras = mode === "couple" || mode === "spicy" ? ["玩家二"] : mode === "night" ? ["玩家二", "玩家三"] : ["玩家二", "玩家三"];
-        return `<section class="screen" data-testid="fly-solo-setup">
-          <p class="eyebrow">單機同玩</p>
-          <h1>一支手機輪流擲</h1>
-          ${this.modeButtons(mode)}
-          <label class="field"><span class="field-label">玩家，一行一個</span>
-            <textarea id="fly-names" rows="4">${[nick, ...extras].map((name) => KG.esc(name)).join("\n")}</textarea></label>
-          <button type="button" class="btn btn-primary" data-action="fly-solo-start" data-testid="fly-solo-start">開始</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-menu">返回</button>
-        </section>`;
-      }
+      const nick = KG.esc(window.App.nickname() || "");
       return `<section class="screen">
-        <p class="eyebrow">${kind === "create" ? "開房間" : "加入房間"}</p>
-        <h1>飛行棋開局</h1>
+        <p class="eyebrow">${kind === "create" ? "線上開房" : "加入房間"}</p>
+        <h1>飛行棋</h1>
         <form data-action="${kind === "create" ? "fly-create-room" : "fly-join-room"}" class="stack">
-          ${kind === "join" ? `<label class="field"><span class="field-label">房間代碼</span>
-            <input id="fly-code" class="code-input" name="code" maxlength="6" required value="${KG.esc(window.App.joinCode())}" /></label>` : ""}
-          <label class="field"><span class="field-label">暱稱</span>
-            <input id="nick-input" name="nickname" maxlength="12" required value="${KG.esc(window.App.nickname() || "")}" /></label>
-          <button type="submit" class="btn btn-primary" data-testid="${kind === "create" ? "fly-create-room" : "fly-join-room"}">${kind === "create" ? "建立房間" : "加入房間"}</button>
+          ${kind === "join" ? `<label class="field"><span class="field-label">房間代碼</span><input id="fly-code" class="code-input" name="code" maxlength="6" required value="${KG.esc(window.App.joinCode())}" /></label>` : ""}
+          <label class="field"><span class="field-label">暱稱</span><input id="nick-input" name="nickname" maxlength="12" required value="${nick}" /></label>
+          <button type="submit" class="btn btn-primary">${kind === "create" ? "建立房間" : "加入房間"}</button>
         </form>
         <button type="button" class="btn btn-ghost" data-action="fly-menu">返回</button>
       </section>`;
     },
-
     lobbyHtml() {
       const state = this.state;
-      const chars = [...state.code];
       return `<section class="screen" data-testid="fly-lobby">
         <p class="eyebrow">飛行棋房間</p>
-        <div class="code-row">${chars.map((ch) => `<span>${KG.esc(ch)}</span>`).join("")}</div>
-        <div class="glass qr-wrap">
-          <img alt="加入房間的 QR code" width="168" height="168" src="/rooms/${KG.esc(state.code)}/qr.svg?game=flychess" />
-        </div>
-        ${state.you?.isHost ? this.modeButtons(state.mode) : `<p class="fine">主持人選好模式後就會開始。目前是 ${KG.esc(state.modeName)}。</p>`}
+        <div class="code-row">${[...state.code].map((ch) => `<span>${ch}</span>`).join("")}</div>
+        <div class="glass qr-wrap"><img alt="加入房間的 QR code" width="168" height="168" src="/rooms/${KG.esc(state.code)}/qr.svg?game=flychess" /></div>
+        ${state.you?.isHost ? `<div class="fly-mode-list">${FlyRules.FLY_MODES.map((mode) => `
+          <button type="button" class="fly-mode-card ${state.mode === mode.id ? "is-on" : ""}" data-action="fly-mode" data-mode="${mode.id}">
+            <span>${mode.icon}</span><span><b>${KG.esc(mode.name)}</b></span><em>${KG.esc(mode.tag)}</em>
+          </button>`).join("")}</div>` : `<p class="fine">主持人選的是 ${KG.esc(state.modeName)}</p>`}
         ${KG.roster(state.players, { hostControls: false })}
-        <p class="fine">現在 ${state.players.length} 人 · ${KG.esc(state.modeName)} 需要 ${state.minPlayers === state.maxPlayers ? state.minPlayers : `${state.minPlayers}–${state.maxPlayers}`} 人</p>
-        ${state.you?.isHost ? `<button type="button" class="btn btn-primary" data-action="fly-start" data-testid="fly-start">開始</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-editor">編輯自訂任務</button>` : ""}
+        ${state.you?.isHost ? `<button type="button" class="btn btn-primary" data-action="fly-start" data-testid="fly-start">開始</button>` : ""}
         <button type="button" class="text-btn" data-action="fly-leave">離開房間</button>
       </section>`;
     },
-
-    boardHtml(game) {
-      const cells = tileOrder().map((cell) => {
-        const kind = game.tiles[cell.index - 1].kind;
-        const tokens = game.players.map((player, index) => {
-          const pos = this.animPos[player.id] ?? player.pos;
-          if (pos !== cell.index) return "";
-          return `<i class="fly-token" style="background:${COLORS[index % COLORS.length]}" title="${KG.esc(player.nickname)}"></i>`;
-        }).join("");
-        return `<div class="fly-cell kind-${kind}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-tile="${cell.index}">
-          <span>${cell.index}</span>${tokens}
-        </div>`;
+    topbar(game) {
+      const mode = FlyRules.modeById(game.mode);
+      return `<div class="fly-top">
+        <button type="button" class="text-btn" data-action="fly-back">返回</button>
+        <b>${KG.esc(mode.name)}</b>
+        <span>
+          ${mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : ""}
+          <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
+          <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
+        </span>
+      </div>`;
+    },
+    spiralHtml(game) {
+      const path = FlyRules.spiralPath();
+      const cells = path.map((cell) => {
+        const kind = FlyRules.specialKind(game.mode, cell.index);
+        const info = game.board[cell.index];
+        const label = info.label || info.text;
+        const tokens = game.players.filter((player) => player.pos === cell.index)
+          .map((player) => `<i class="fly-token" style="background:${COLORS[player.color % 4]}"></i>`).join("");
+        return `<button type="button" class="spiral-cell kind-${kind} ${game.mode === "sm" && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
+          <span>${KG.esc(label)}</span>${tokens}
+        </button>`;
       }).join("");
-      const waiting = game.players.filter((player) => (this.animPos[player.id] ?? player.pos) === 0)
-        .map((player) => `<i class="fly-token" style="background:${COLORS[player.color % COLORS.length]}"></i><em>${KG.esc(player.nickname)}</em>`).join("");
-      return `<div class="fly-board" data-testid="fly-board">${cells}</div>
-        <div class="fly-hangar"><span>起飛區</span>${waiting || "<em>都已起飛</em>"}</div>`;
+      return `<div class="spiral-wrap" style="transform:scale(${this.zoom})">
+        <div class="spiral-board" data-testid="fly-spiral">${cells}
+          <button type="button" class="dice-3d" data-action="fly-roll" data-testid="fly-dice" aria-label="擲骰">${this.shownDice}</button>
+        </div>
+      </div>`;
     },
-
-    playHtml() {
-      const state = this.view();
-      const game = state.game;
-      if (!game) return "";
-      const current = game.players[game.turn];
-      const mine = state.you?.id === state.currentId || state.you?.isHost || this.mode === "solo";
-      const winner = game.players.find((player) => player.id === game.winnerId);
-      const dice = this.spinning ? this.shownDice : (game.dice || "•");
-      let action = "";
+    classicHtml(game) {
+      const track = FlyRules.classicTrack();
+      const cells = track.map((cell) => `<div class="ludo-cell color-${cell.color}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}"></div>`).join("");
+      const planes = game.players.flatMap((player) => player.planes.map((plane) => {
+        const at = FlyRules.classicCoord(game, player.id, plane.id);
+        if (!at) return "";
+        const mine = game.status === "choose" && game.players[game.turn].id === player.id && game.choices?.includes(plane.id);
+        return `<button type="button" class="ludo-plane ${mine ? "can-move" : ""}" style="grid-row:${at[0] + 1};grid-column:${at[1] + 1};background:${COLORS[player.color]}" data-action="fly-plane" data-plane="${plane.id}" data-testid="fly-plane-${player.id}-${plane.id}">✈</button>`;
+      })).join("");
+      const homes = game.players.flatMap((player) => (FlyRules.classicHome?.(player.color) || []).map((at, index) => `<div class="ludo-cell color-${player.color}" style="grid-row:${at[0] + 1};grid-column:${at[1] + 1}" data-home="${index}"></div>`)).join("");
+      const hangars = game.players.map((player) => {
+        const waiting = player.planes.filter((plane) => plane.steps < 0).map((plane) => `<button type="button" class="hangar-plane" data-action="fly-plane" data-plane="${plane.id}" style="background:${COLORS[player.color]}">✈</button>`).join("");
+        return `<div class="hangar hangar-${player.color}"><b>${KG.esc(player.nickname)}</b><span>${player.planes.filter((plane) => plane.steps >= 56).length}/${player.planes.length}</span><div>${waiting}</div></div>`;
+      }).join("");
+      return `<div class="ludo-wrap" style="transform:scale(${this.zoom})"><div class="ludo-board" data-testid="fly-classic">${hangars}${cells}${homes}${planes}<div class="ludo-center">終點</div></div></div>`;
+    },
+    bannerHtml(game) {
       if (game.status === "won") {
-        action = `<section class="glass fly-win" data-testid="fly-win"><p class="eyebrow">抵達終點</p><h2>${KG.esc(winner?.nickname || "")} 贏了</h2></section>`;
-      } else if (game.status === "task" && game.task) {
-        action = `<section class="glass fly-task" data-testid="fly-task">
-          <p class="eyebrow">任務格 ${game.task.tile}</p>
-          <p class="command-text">${KG.esc(game.task.text)}</p>
-          <p class="fine">對方說停就停。不想做可以略過或罰喝一杯。</p>
-          <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-skip" data-testid="fly-skip">略過／罰喝一杯</button>
-        </section>`;
-      } else {
-        action = `<button type="button" class="btn btn-primary fly-dice" data-action="fly-roll" data-testid="fly-roll" ${mine && !this.spinning ? "" : "disabled"}>擲骰 ${dice}</button>`;
+        const winner = game.players.find((player) => player.id === game.winnerId);
+        return `<section class="glass fly-win" data-testid="fly-win"><h2>${KG.esc(winner?.nickname || "")} 贏了</h2></section>`;
       }
+      if (game.status === "celebrate") {
+        return `<section class="glass fly-win" data-testid="fly-celebrate"><h2>抵達終點</h2><button type="button" class="btn btn-primary" data-action="fly-done">看慶祝</button></section>`;
+      }
+      if (game.status !== "task" || !game.task) return "";
+      const mode = FlyRules.modeById(game.mode);
+      return `<section class="fly-banner" data-testid="fly-banner">
+        <p class="eyebrow">${KG.esc(mode.banner || "任務")} · ${KG.esc(game.task.playerName)}</p>
+        <p class="command-text">${KG.esc(game.task.text)}</p>
+        <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
+        <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
+        <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
+      </section>`;
+    },
+    editHtml() {
+      if (this.editCell == null) return "";
+      const game = this.game();
+      const cell = game.board[this.editCell];
+      return `<div class="fly-modal" data-testid="fly-edit-modal">
+        <div class="modal-card">
+          <h2>修改第${this.editCell}格任務</h2>
+          <label class="field"><span class="field-label">任務文案</span><textarea id="fly-cell-text" rows="3">${KG.esc(cell.text)}</textarea></label>
+          <label class="field"><span class="field-label">格子短標，最多 8 字</span><input id="fly-cell-label" maxlength="8" value="${KG.esc(cell.label || "")}" /></label>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" data-action="fly-cell-save" data-testid="fly-cell-save">確定</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-cell-reset">重置</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-cell-cancel">取消</button>
+          </div>
+        </div>
+      </div>`;
+    },
+    playHtml() {
+      const game = this.game();
+      if (!game) return this.menuHtml();
+      const current = game.players[game.turn];
       return `<section class="screen fly-play" data-testid="fly-play">
-        <p class="eyebrow">${KG.esc(FlyRules.modeById(game.mode).name)}</p>
-        <h1>${game.status === "won" ? "這一局結束" : `輪到 ${KG.esc(current.nickname)}`}</h1>
+        ${this.topbar(game)}
+        <div class="fly-players">${game.players.map((player) => `<span class="${game.turn === game.players.indexOf(player) ? "is-on" : ""}">${KG.esc(player.nickname)}</span>`).join("")}</div>
         <p class="fine" data-testid="fly-log">${KG.esc(game.log || "")}</p>
-        ${this.boardHtml(game)}
-        ${action}
-        <button type="button" class="text-btn" data-action="${this.mode === "solo" ? "fly-menu" : "fly-leave"}">${this.mode === "solo" ? "結束單機" : "離開房間"}</button>
+        ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
+        <p class="fine fly-turn">${game.status === "roll" ? `請${KG.esc(current.nickname)}擲骰` : ""}</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
+          ${game.kind === "classic" ? `<button type="button" class="btn btn-ghost" data-action="fly-skip" data-testid="fly-skip">跳過</button>` : ""}
+        </div>
+        <div class="fly-zoom">
+          <button type="button" class="icon-btn" data-action="fly-zoom-out" aria-label="縮小">−</button>
+          <button type="button" class="icon-btn" data-action="fly-zoom-in" aria-label="放大">+</button>
+        </div>
+        ${this.bannerHtml(game)}
+        ${this.editHtml()}
       </section>`;
     },
-
-    editorHtml(tasks) {
-      return `<section class="screen" data-testid="fly-editor">
-        <p class="eyebrow">自訂任務版</p>
-        <h1>每一格要做什麼</h1>
-        <p class="lede">一行一則。存在這台手機，開房時同步給這一房。</p>
-        <textarea id="fly-task-text" rows="12">${KG.esc(tasks.join("\n"))}</textarea>
-        <button type="button" class="btn btn-primary" data-action="fly-save-tasks" data-testid="fly-save-tasks">儲存並同步</button>
-        <button type="button" class="btn btn-ghost" data-action="fly-editor-back">返回</button>
-      </section>`;
-    },
-
     html() {
-      if (this.mode === "solo" && this.solo) return this.playHtml();
       if (this.mode === "online" && this.state?.status === "lobby") return this.lobbyHtml();
-      if (this.mode === "online" && this.state?.game) return this.playHtml();
+      if ((this.mode === "solo" || this.mode === "online") && this.game()) return this.playHtml();
       return this.menuHtml();
     },
   };
 
   window.Fly = Fly;
-  window.FlyStore = { loadTasks, saveTasks };
+  window.FlyStore = { loadBoards, saveBoards, boardFor };
 })();
