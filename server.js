@@ -10,6 +10,7 @@ import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
 import { appBaseUrl, createOAuth, safeNext } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
+import { createFlyStore, FlyError } from "./lib/flychess.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
@@ -20,6 +21,7 @@ export function createServerApp(options = {}) {
   const io = new Server(httpServer, { maxHttpBufferSize: 100_000 });
   const store = createStore();
   const tod = createTodStore();
+  const fly = createFlyStore();
   const auth = createAuth({ dataDir: options.dataDir, secret: options.sessionSecret });
   const oauth = createOAuth({
     secret: options.sessionSecret || process.env.SESSION_SECRET,
@@ -257,7 +259,7 @@ export function createServerApp(options = {}) {
       res.status(404).type("text/plain").send("找不到");
       return;
     }
-    const game = req.query.game === "truth" ? "truth" : "kings";
+    const game = req.query.game === "truth" ? "truth" : req.query.game === "flychess" ? "flychess" : "kings";
     const url = `${req.protocol}://${req.get("host")}/${game}?room=${code}`;
     try {
       const svg = await QRCode.toString(url, {
@@ -286,6 +288,12 @@ export function createServerApp(options = {}) {
     res.type("application/javascript").send(`(() => {\n${source}\nwindow.TodDeck = {\n  TOD_LEVELS, TRUTH, DARE, defaultTodDeck, normalizeTodDeck, canonicalTodDeck, todPrompts, todLevelMeta\n};\n})();\n`);
   });
 
+  app.get("/js/flychess-rules.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8").replace(/^export /gm, "");
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send(`(() => {\n${source}\nwindow.FlyRules = {\n  FLY_FINISH, FLY_TILES, FLY_MODES, FLY_TASKS, modeById, tileKind, defaultCustomTasks, normalizeTasks,\n  createFlyGame, applyRoll, resolveTask, publicFlyGame\n};\n})();\n`);
+  });
+
   const publicDir = path.join(__dirname, "public");
   app.use(
     express.static(publicDir, {
@@ -296,7 +304,7 @@ export function createServerApp(options = {}) {
     }),
   );
 
-  app.get(["/login", "/kings", "/truth"], (_req, res) => {
+  app.get(["/login", "/kings", "/truth", "/flychess"], (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.join(publicDir, "index.html"));
   });
@@ -574,6 +582,103 @@ export function createServerApp(options = {}) {
     socket.on("tod:done", (_payload = {}, ack) => todAction("next", undefined, ack));
     socket.on("tod:skip", (_payload = {}, ack) => todAction("next", undefined, ack));
 
+    function flyBroadcast(room) {
+      if (!room) return;
+      for (const player of room.players.values()) {
+        if (!player.socketId) continue;
+        io.to(player.socketId).emit("fly:state", fly.view(room, player.id));
+      }
+    }
+
+    function flyGuard(ack, fn) {
+      try {
+        return fn();
+      } catch (err) {
+        const error = err instanceof FlyError ? err.message : "發生了一點問題，再試一次";
+        if (!(err instanceof FlyError)) console.error(err);
+        if (typeof ack === "function") ack({ ok: false, error });
+        return null;
+      }
+    }
+
+    function flyActor() {
+      const binding = fly.bindingFor(socket.id);
+      if (!binding) throw new FlyError("你不在這間飛行棋房間裡");
+      return binding;
+    }
+
+    function flyAccept(session) {
+      const bound = fly.bind({ code: session.code, playerId: session.playerId, socketId: socket.id });
+      if (bound.previousSocketId) {
+        const other = io.sockets.sockets.get(bound.previousSocketId);
+        if (other) {
+          other.data.replaced = true;
+          other.disconnect(true);
+        }
+      }
+      socket.emit("fly:session", session);
+      flyBroadcast(bound.room);
+      return bound.room;
+    }
+
+    socket.on("fly:create", (payload = {}, ack) => {
+      const created = flyGuard(ack, () => fly.create({ nickname: payload.nickname || socket.data.user.nickname }));
+      if (!created) return;
+      const room = flyGuard(ack, () => flyAccept(created.session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session: created.session });
+    });
+
+    socket.on("fly:join", (payload = {}, ack) => {
+      const joined = flyGuard(ack, () => fly.join({ code: payload.code, nickname: payload.nickname || socket.data.user.nickname }));
+      if (!joined) return;
+      const room = flyGuard(ack, () => flyAccept(joined.session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session: joined.session });
+    });
+
+    socket.on("fly:reconnect", (payload = {}, ack) => {
+      const found = flyGuard(ack, () => fly.reconnect(payload));
+      if (!found) return;
+      const session = {
+        code: found.room.code,
+        playerId: found.player.id,
+        token: found.player.token,
+        nickname: found.player.nickname,
+      };
+      const room = flyGuard(ack, () => flyAccept(session));
+      if (!room) return;
+      if (typeof ack === "function") ack({ ok: true, session });
+    });
+
+    socket.on("fly:leave", (_payload = {}, ack) => {
+      const binding = fly.bindingFor(socket.id);
+      if (!binding) {
+        if (typeof ack === "function") ack({ ok: true });
+        return;
+      }
+      const result = flyGuard(ack, () => fly.leave(binding.code, binding.playerId));
+      if (result?.room) flyBroadcast(result.room);
+      if (typeof ack === "function") ack({ ok: true });
+    });
+
+    function flyAction(method, payload, ack) {
+      const room = flyGuard(ack, () => {
+        const { code, playerId } = flyActor();
+        return fly[method](code, playerId, payload);
+      });
+      if (!room) return;
+      flyBroadcast(room);
+      if (typeof ack === "function") ack({ ok: true });
+    }
+
+    socket.on("fly:mode", (payload = {}, ack) => flyAction("setMode", payload.mode, ack));
+    socket.on("fly:tasks", (payload = {}, ack) => flyAction("setTasks", payload.tasks, ack));
+    socket.on("fly:start", (_payload = {}, ack) => flyAction("start", undefined, ack));
+    socket.on("fly:roll", (_payload = {}, ack) => flyAction("roll", undefined, ack));
+    socket.on("fly:done", (_payload = {}, ack) => flyAction("resolve", undefined, ack));
+    socket.on("fly:skip", (_payload = {}, ack) => flyAction("resolve", undefined, ack));
+
     socket.on("disconnect", () => {
       if (socket.data.replaced) return;
       const result = store.markDisconnected(socket.id);
@@ -583,6 +688,8 @@ export function createServerApp(options = {}) {
       }
       const todGone = tod.markDisconnected(socket.id);
       if (todGone) todBroadcast(todGone.room);
+      const flyGone = fly.markDisconnected(socket.id);
+      if (flyGone) flyBroadcast(flyGone.room);
     });
   });
 

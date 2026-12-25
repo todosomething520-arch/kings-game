@@ -14,6 +14,7 @@
     socket = io({ transports: ["websocket", "polling"] });
     Online.init(socket);
     Tod.init(socket);
+    Fly.init(socket);
     socket.on("connect", onSocketConnect);
     socket.on("disconnect", onSocketDisconnect);
     return socket;
@@ -176,6 +177,7 @@
     if (app.mode === "login") return loginHtml();
 
     if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
+    if (String(app.mode).startsWith("fly")) return flyHtml();
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "boot") {
       return `<section class="screen boot"><p class="eyebrow">OB-PARTY GAME</p><h1>正在進來…</h1></section>`;
@@ -187,7 +189,7 @@
     return `<section class="screen" data-testid="party-lobby">
       <p class="eyebrow">今晚玩什麼</p>
       <h1>OB-PARTY GAME</h1>
-      <p class="lede">兩個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
+      <p class="lede">三個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
       <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
       <button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
         <span class="eyebrow">國王遊戲</span>
@@ -198,6 +200,11 @@
         <span class="eyebrow">真心話大冒險</span>
         <strong>抽人、選題、換一題或罰喝</strong>
         <span class="fine">單機和開房都可以，題庫也分七層。</span>
+      </button>
+      <button type="button" class="game-card glass" data-action="go-fly" data-testid="game-fly">
+        <span class="eyebrow">飛行棋</span>
+        <strong>擲骰走棋，踩到任務就挑戰</strong>
+        <span class="fine">經典、情侶、KTV、深夜和自訂，單機或開房。</span>
       </button>
     </section>`;
   }
@@ -236,6 +243,13 @@
       </form>
       <button type="button" class="text-btn" data-action="go-lobby">先回大廳看看</button>
     </section>`;
+  }
+
+  function flyHtml() {
+    if (app.mode === "fly-editor") return Fly.editorHtml(app.flyEdit || FlyStore.loadTasks());
+    if (app.mode === "fly-setup") return Fly.setupHtml(app.flySetup);
+    if (app.mode === "fly-solo" || app.mode === "fly-online") return Fly.html();
+    return Fly.menuHtml();
   }
 
   function todHtml() {
@@ -356,6 +370,7 @@
           const next = app.nextPath || "/";
           if (next.startsWith("/kings")) enterKings();
           else if (next.startsWith("/truth")) enterTruth();
+          else if (next.startsWith("/flychess")) enterFly();
           else showLobby();
         },
       });
@@ -461,6 +476,20 @@
     }
     if (action === "go-kings") return enterKings();
     if (action === "go-truth") return enterTruth();
+    if (action === "go-fly") return enterFly();
+    if (action === "fly-menu") { app.mode = "fly-menu"; paint({ resetScroll: true }); return; }
+    if (action === "fly-create") { app.mode = "fly-setup"; app.flySetup = "create"; paint({ resetScroll: true }); return; }
+    if (action === "fly-join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
+    if (action === "fly-solo") { app.mode = "fly-setup"; app.flySetup = "solo"; paint({ resetScroll: true }); return; }
+    if (action === "fly-solo-start") return startFlySolo();
+    if (action === "fly-mode") return setFlyMode(el.dataset.mode);
+    if (action === "fly-start") return flyEmit("fly:start");
+    if (action === "fly-roll") return flyRoll();
+    if (action === "fly-done" || action === "fly-skip") return flyResolve(action);
+    if (action === "fly-leave") return leaveFly();
+    if (action === "fly-editor") return openFlyEditor();
+    if (action === "fly-editor-back") { app.mode = Fly.mode === "online" ? "fly-online" : "fly-menu"; paint(); return; }
+    if (action === "fly-save-tasks") return saveFlyTasks();
     if (action === "auth-login-tab") { app.authTab = "login"; paint(); return; }
     if (action === "auth-register-tab") { app.authTab = "register"; paint(); return; }
     if (action === "member") return openMember();
@@ -528,6 +557,8 @@
     if (action === "login" || action === "register") return submitAuth(el, action);
     if (action === "tod-create-room") return submitTodRoom(el, "create");
     if (action === "tod-join-room") return submitTodRoom(el, "join");
+    if (action === "fly-create-room") return submitFlyRoom(el, "create");
+    if (action === "fly-join-room") return submitFlyRoom(el, "join");
     if (action === "copy-code") {
       const ok = await copyText(Online.state?.code || "");
       KG.toast(ok ? "代碼已複製" : "複製失敗，請手動選取");
@@ -795,6 +826,14 @@
   function onSocketConnect() {
     Online.reconnecting = false;
     if (app.game !== "kings") {
+      const flySession = Fly.readSession();
+      if (app.game === "flychess" && flySession) {
+        socket.emit("fly:reconnect", flySession, (res) => {
+          if (res?.ok) return;
+          localStorage.removeItem("flychess-session");
+          Fly.active = false;
+        });
+      }
       const todSession = Tod.readSession();
       if (app.game === "truth" && todSession) {
         socket.emit("tod:reconnect", todSession, (res) => {
@@ -887,6 +926,22 @@
     if (app.mode !== "online" && app.mode !== "join") showHome();
   }
 
+  function enterFly() {
+    if (!requireLogin("/flychess")) return;
+    app.game = "flychess";
+    history.replaceState({}, "", "/flychess");
+    ensureSocket();
+    const invited = urlRoom();
+    if (invited) {
+      app.mode = "fly-setup";
+      app.flySetup = "join";
+      app.joinCode = invited;
+    } else {
+      app.mode = "fly-menu";
+    }
+    paint({ resetScroll: true });
+  }
+
   function enterTruth() {
     if (!requireLogin("/truth")) return;
     app.game = "truth";
@@ -935,6 +990,7 @@
     const next = app.nextPath || new URLSearchParams(location.search).get("next") || "/";
     if (next.startsWith("/kings")) enterKings();
     else if (next.startsWith("/truth")) enterTruth();
+    else if (next.startsWith("/flychess")) enterFly();
     else showLobby();
   }
 
@@ -955,6 +1011,10 @@
     }
     if (path.startsWith("/truth")) {
       enterTruth();
+      return;
+    }
+    if (path.startsWith("/flychess")) {
+      enterFly();
       return;
     }
     showLobby();
@@ -1036,6 +1096,96 @@
   function showTodOnline() {
     app.mode = "tod-online";
     paint();
+  }
+
+  function showFlyOnline() {
+    app.mode = "fly-online";
+    paint();
+  }
+
+  async function flyEmit(event, payload) {
+    const res = await Fly.emit(event, payload || {});
+    if (!res.ok) KG.toast(res.error || "沒成功");
+    return res;
+  }
+
+  function startFlySolo() {
+    const names = String(document.getElementById("fly-names")?.value || "").split(/\n+/);
+    try {
+      Fly.startSolo(names, app.flyMode || "classic");
+      app.mode = "fly-solo";
+      paint({ resetScroll: true });
+    } catch (err) {
+      KG.toast(err.message || "還沒辦法開始");
+    }
+  }
+
+  async function setFlyMode(mode) {
+    app.flyMode = mode;
+    if (app.mode === "fly-online" && Fly.state?.you?.isHost) {
+      await flyEmit("fly:mode", { mode });
+      return;
+    }
+    paint();
+  }
+
+  async function flyRoll() {
+    if (app.mode === "fly-solo") {
+      try {
+        FlyRules.applyRoll(Fly.solo.game, 1 + Math.floor(Math.random() * 6));
+        Fly.animateRoll(Fly.solo.game);
+      } catch (err) {
+        KG.toast(err.message || "現在不能擲");
+      }
+      return;
+    }
+    await flyEmit("fly:roll");
+  }
+
+  async function flyResolve(action) {
+    if (app.mode === "fly-solo") {
+      FlyRules.resolveTask(Fly.solo.game);
+      if (Fly.solo.game.status === "won") Fly.solo.status = "won";
+      paint();
+      return;
+    }
+    await flyEmit(action === "fly-skip" ? "fly:skip" : "fly:done");
+  }
+
+  async function submitFlyRoom(form, kind) {
+    ensureSocket();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const res = await Fly.emit(kind === "create" ? "fly:create" : "fly:join", data);
+    if (!res.ok) KG.toast(res.error || "沒能進房");
+  }
+
+  async function leaveFly() {
+    if (Fly.mode === "online") await Fly.emit("fly:leave");
+    Fly.active = false;
+    Fly.state = null;
+    Fly.solo = null;
+    Fly.mode = null;
+    localStorage.removeItem("flychess-session");
+    app.mode = "fly-menu";
+    paint({ resetScroll: true });
+  }
+
+  function openFlyEditor() {
+    app.flyEdit = FlyStore.loadTasks();
+    app.mode = "fly-editor";
+    paint({ resetScroll: true });
+  }
+
+  async function saveFlyTasks() {
+    const text = document.getElementById("fly-task-text")?.value || "";
+    const clean = FlyStore.saveTasks(text.split(/\n+/));
+    app.flyEdit = clean;
+    if (Fly.mode === "online" && Fly.state?.you?.isHost) {
+      const res = await Fly.emit("fly:tasks", { tasks: clean });
+      KG.toast(res.ok ? "已同步給這一房" : (res.error || "沒同步成功"));
+      return;
+    }
+    KG.toast("已存在這台手機");
   }
 
   function openMember() {
@@ -1189,6 +1339,8 @@
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     todPick: () => app.todPick || "random",
     todLevel: () => app.todLevel || "lv1",
+    showFlyOnline,
+    flyMode: () => app.flyMode || "classic",
   };
   boot();
 })();
