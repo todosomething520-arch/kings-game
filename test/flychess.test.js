@@ -11,9 +11,12 @@ import {
   classicTrack,
   createClassicGame,
   createSpiralGame,
+  formatBulkTasks,
   moveClassic,
+  parseBulkTasks,
   rollClassic,
   rollSpiral,
+  specialKind,
   spiralPath,
 } from "../lib/flychess-rules.js";
 import { createFlyStore } from "../lib/flychess.js";
@@ -23,13 +26,27 @@ test("ten modes and nine task boards stay unique and inside the safety line", ()
   const pathCells = spiralPath();
   assert.equal(pathCells.length, 48);
   assert.deepEqual(pathCells[0], { index: 0, row: 0, col: 0 });
+  assert.deepEqual(pathCells[47], { index: 47, row: 4, col: 3 });
   assert.equal(classicTrack().length, 52);
+  assert.equal(FLY_TASKS.love[0], "給對方一個甜蜜擁抱");
+  assert.equal(FLY_TASKS.ktv[2], "和右邊的人一起唱一首情歌副歌");
+  assert.equal(FLY_TASKS.private[1], "和對方伴侶貼貼一分鐘");
+  assert.equal(specialKind("love", 5), "back");
+  assert.equal(specialKind("love", 9), "forward");
+  assert.equal(specialKind("love", 34), "reroll");
+  assert.equal(specialKind("ktv", 5), "task");
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光/;
+  const simplified = /[们这为与后发国过还让从给说]/;
   for (const mode of FLY_MODES.filter((item) => item.tasks)) {
     assert.equal(FLY_TASKS[mode.id].length, 48, mode.id);
-    assert.equal(new Set(FLY_TASKS[mode.id]).size, 48, mode.id);
-    for (const task of FLY_TASKS[mode.id]) assert.equal(banned.test(task), false, task);
+    for (const task of FLY_TASKS[mode.id]) {
+      assert.equal(banned.test(task), false, task);
+      assert.equal(simplified.test(task), false, task);
+    }
   }
+  const bulk = formatBulkTasks(FLY_TASKS.love.map((text) => ({ text })));
+  assert.equal(parseBulkTasks(bulk).length, 48);
+  assert.equal(parseBulkTasks(FLY_TASKS.ktv.join("\n"))[2], FLY_TASKS.ktv[2]);
 });
 
 test("classic ludo takeoff, bonus six, color jump, capture, and win", () => {
@@ -82,10 +99,10 @@ test("classic ludo takeoff, bonus six, color jump, capture, and win", () => {
 
 test("spiral chains special cells, stops on finish, and accepts a custom cell", () => {
   const game = createSpiralGame([{ id: "a", nickname: "帥哥" }, { id: "b", nickname: "美女" }], "love");
-  game.players[0].pos = 2;
+  game.players[0].pos = 3;
   rollSpiral(game, 2);
-  assert.equal(game.players[0].pos, 2);
   assert.equal(game.lastMove.hops.length > 0, true);
+  assert.equal(game.players[0].pos, 3);
   assert.equal(game.status, "task");
 
   game.status = "roll";

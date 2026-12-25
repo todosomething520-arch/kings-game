@@ -475,6 +475,8 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .spiral-cell.kind-back { background: rgba(255, 77, 141, 0.38); }
 .spiral-cell.kind-purple { background: rgba(168, 85, 247, 0.42); }
 .spiral-cell.kind-forward { background: rgba(255, 193, 77, 0.38); color: #2a1a04; }
+.spiral-cell.kind-reroll { background: rgba(62, 224, 255, 0.28); }
+.fly-modal textarea { width: 100%; min-height: 220px; }
 .dice-3d {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
   width: 54px; height: 54px; border-radius: 12px; border: 0; font-size: 1.4rem; font-weight: 900;

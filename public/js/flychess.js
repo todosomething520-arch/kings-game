@@ -123,6 +123,7 @@
         <b>${KG.esc(mode.name)}</b>
         <span>
           ${mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : ""}
+          ${mode.tasks && this.editing ? `<button type="button" class="text-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
           <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
         </span>
@@ -180,6 +181,24 @@
         <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
       </section>`;
     },
+    bulkHtml() {
+      if (!this.bulkOpen) return "";
+      const game = this.game();
+      const text = FlyRules.formatBulkTasks(game.board);
+      return `<div class="fly-modal" data-testid="fly-bulk-modal">
+        <div class="modal-card">
+          <h2>批次編輯 48 格</h2>
+          <p class="fine">一行一格，可寫 1. 開頭，也可以只貼 48 行。</p>
+          <textarea id="fly-bulk-text" rows="12">${KG.esc(text)}</textarea>
+          <div class="stack">
+            <button type="button" class="btn btn-primary" data-action="fly-bulk-apply" data-testid="fly-bulk-apply">套用整盤</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-bulk-copy" data-testid="fly-bulk-copy">複製全部</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-bulk-reset">還原預設</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-bulk-close">取消</button>
+          </div>
+        </div>
+      </div>`;
+    },
     editHtml() {
       if (this.editCell == null) return "";
       const game = this.game();
@@ -217,6 +236,7 @@
         </div>
         ${this.bannerHtml(game)}
         ${this.editHtml()}
+        ${this.bulkHtml()}
       </section>`;
     },
     html() {

@@ -290,11 +290,12 @@ export function createServerApp(options = {}) {
 
   app.get("/js/flychess-rules.js", (_req, res) => {
     const tasks = fs.readFileSync(path.join(__dirname, "lib", "flychess-tasks.js"), "utf8").replace(/^export /gm, "");
+    const boards = fs.readFileSync(path.join(__dirname, "lib", "flychess-boards.js"), "utf8").replace(/^export /gm, "");
     const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8")
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
   const publicDir = path.join(__dirname, "public");
@@ -683,6 +684,7 @@ export function createServerApp(options = {}) {
     socket.on("fly:skip", (_payload = {}, ack) => flyAction("skip", undefined, ack));
     socket.on("fly:done", (_payload = {}, ack) => flyAction("resolve", undefined, ack));
     socket.on("fly:cell", (payload = {}, ack) => flyAction("setCell", payload, ack));
+    socket.on("fly:board", (payload = {}, ack) => flyAction("setBoard", payload, ack));
     socket.on("fly:settings", (payload = {}, ack) => flyAction("setSettings", payload, ack));
 
     socket.on("disconnect", () => {

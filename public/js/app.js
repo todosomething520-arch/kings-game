@@ -495,7 +495,12 @@
     if (action === "fly-back") return leaveFly();
     if (action === "fly-restart") return restartFly();
     if (action === "fly-settings") return flySettings();
-    if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; paint(); return; }
+    if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; Fly.bulkOpen = false; paint(); return; }
+    if (action === "fly-bulk") { Fly.bulkOpen = true; paint(); return; }
+    if (action === "fly-bulk-close") { Fly.bulkOpen = false; paint(); return; }
+    if (action === "fly-bulk-apply") return applyFlyBulk(false);
+    if (action === "fly-bulk-reset") return applyFlyBulk(true);
+    if (action === "fly-bulk-copy") return copyFlyBulk();
     if (action === "fly-cell") return tapFlyCell(Number(el.dataset.cell));
     if (action === "fly-cell-save") return saveFlyCell(false);
     if (action === "fly-cell-reset") return saveFlyCell(true);
@@ -1139,6 +1144,35 @@
     Fly.soundOn = !Fly.soundOn;
     localStorage.setItem("flychess-sound", Fly.soundOn ? "on" : "off");
     KG.toast(Fly.soundOn ? "音效開" : "音效關");
+  }
+
+  async function applyFlyBulk(reset) {
+    const game = Fly.game();
+    if (!game) return;
+    try {
+      const texts = reset ? FlyRules.defaultBoard(game.mode).map((cell) => cell.text) : FlyRules.parseBulkTasks(document.getElementById("fly-bulk-text")?.value || "");
+      const fallback = FlyRules.defaultBoard(game.mode);
+      game.board = texts.map((text, index) => ({ text, label: reset ? fallback[index].label : (game.board[index]?.label || "") }));
+      const boards = FlyStore.loadBoards();
+      boards[game.mode] = game.board;
+      FlyStore.saveBoards(boards);
+      if (Fly.mode === "online") await flyEmit("fly:board", { mode: game.mode, board: game.board });
+      Fly.bulkOpen = false;
+      KG.toast(reset ? "已還原預設" : "已套用整盤");
+      paint();
+    } catch (err) {
+      KG.toast(err.message || "這 48 行套用不了");
+    }
+  }
+
+  async function copyFlyBulk() {
+    const text = document.getElementById("fly-bulk-text")?.value || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      KG.toast("已複製 48 格");
+    } catch {
+      KG.toast("複製失敗，請手動選取");
+    }
   }
 
   function tapFlyCell(cell) {
