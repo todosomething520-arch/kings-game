@@ -1201,9 +1201,12 @@
     const game = Fly.game();
     if (!game || game.mode !== "trio") return;
     if (Fly.mode === "solo") {
-      FlyRules.rollPartner(game);
-      Fly.beep(720);
-      paint();
+      Fly.partnerSpin = true;
+      Fly.playRoll(1 + Math.floor(Math.random() * 6), () => {
+        Fly.partnerSpin = false;
+        FlyRules.rollPartner(game);
+        paint();
+      });
       return;
     }
     await flyEmit("fly:partner");
@@ -1256,14 +1259,15 @@
   }
 
   async function flyRoll() {
+    if (Fly.spinning) return;
     if (app.mode === "fly-solo") {
       try {
         const dice = 1 + Math.floor(Math.random() * 6);
-        if (Fly.solo.game.kind === "classic") FlyRules.rollClassic(Fly.solo.game, dice);
-        else FlyRules.rollSpiral(Fly.solo.game, dice);
-        Fly.shownDice = dice;
-        Fly.beep(640);
-        paint();
+        Fly.playRoll(dice, () => {
+          if (Fly.solo.game.kind === "classic") FlyRules.rollClassic(Fly.solo.game, dice);
+          else FlyRules.rollSpiral(Fly.solo.game, dice);
+          paint();
+        });
       } catch (err) {
         KG.toast(err.message || "現在不能擲");
       }

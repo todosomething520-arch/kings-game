@@ -40,6 +40,8 @@
     soundOn: localStorage.getItem("flychess-sound") !== "off",
     spinning: false,
     shownDice: 1,
+    diceLanded: false,
+    partnerSpin: false,
 
     init(socket) {
       this.socket = socket;
@@ -65,6 +67,44 @@
     beep(freq = 520) {
       if (!this.soundOn || !window.App) return;
       window.App.blip(freq, 0.08);
+    },
+    diceHtml(face, rolling, landed, action, testid) {
+      const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+      const dots = Array.from({ length: 9 }, (_, index) => `<i class="${(pips[face] || pips[1]).includes(index) ? "on" : ""}"></i>`).join("");
+      return `<button type="button" class="dice-3d ${rolling ? "is-rolling" : ""} ${landed ? "is-landed" : ""}" data-action="${action}" data-testid="${testid}" aria-label="擲骰"><span class="dice-face">${dots}</span></button>`;
+    },
+    playRoll(face, done) {
+      if (this.spinning) return;
+      this.spinning = true;
+      this.diceLanded = false;
+      let ticks = 0;
+      const timer = setInterval(() => {
+        this.shownDice = (ticks % 6) + 1;
+        ticks += 1;
+        this.beep(420 + ticks * 18);
+        window.App.repaint();
+        if (ticks > 9) {
+          clearInterval(timer);
+          this.shownDice = face;
+          this.spinning = false;
+          this.diceLanded = true;
+          this.beep(760);
+          window.App.repaint();
+          setTimeout(() => {
+            this.diceLanded = false;
+            window.App.repaint();
+          }, 650);
+          done?.();
+        }
+      }, 70);
+    },
+    tokenHtml(player, active) {
+      const mark = [...(player.nickname || "?")][0];
+      return `<i class="fly-token ${active ? "is-active" : ""}" style="background:${COLORS[player.color % 4]}">${KG.esc(mark)}</i>`;
+    },
+    activeIndex(game) {
+      if (game.status === "task" && Number.isInteger(game.lastMoverIndex)) return game.lastMoverIndex;
+      return game.turn;
     },
     startLocal(modeId) {
       const mode = FlyRules.modeById(modeId);
@@ -151,15 +191,17 @@
         const kind = FlyRules.specialKind(game.mode, cell.index);
         const info = game.board[cell.index];
         const label = info.label || info.text;
-        const tokens = game.players.filter((player) => player.pos === cell.index)
-          .map((player) => `<i class="fly-token" style="background:${COLORS[player.color % 4]}"></i>`).join("");
-        return `<button type="button" class="spiral-cell kind-${kind} ${game.mode === "sm" && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
+        const active = this.activeIndex(game);
+        const here = game.players.filter((player) => player.pos === cell.index);
+        const tokens = here.map((player) => this.tokenHtml(player, game.players.indexOf(player) === active)).join("");
+        const activeHere = here.some((player) => game.players.indexOf(player) === active);
+        return `<button type="button" class="spiral-cell kind-${kind} ${activeHere ? "is-active-cell" : ""} ${game.mode === "sm" && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
           <span>${KG.esc(label)}</span>${tokens}
         </button>`;
       }).join("");
       return `<div class="spiral-wrap" style="transform:scale(${this.zoom})">
         <div class="spiral-board" data-testid="fly-spiral">${cells}
-          <button type="button" class="dice-3d" data-action="fly-roll" data-testid="fly-dice" aria-label="擲骰">${this.shownDice}</button>
+          ${this.diceHtml(this.shownDice, this.spinning, this.diceLanded, "fly-roll", "fly-dice")}
         </div>
       </div>`;
     },
@@ -170,14 +212,15 @@
         const at = FlyRules.classicCoord(game, player.id, plane.id);
         if (!at) return "";
         const mine = game.status === "choose" && game.players[game.turn].id === player.id && game.choices?.includes(plane.id);
-        return `<button type="button" class="ludo-plane ${mine ? "can-move" : ""}" style="grid-row:${at[0] + 1};grid-column:${at[1] + 1};background:${COLORS[player.color]}" data-action="fly-plane" data-plane="${plane.id}" data-testid="fly-plane-${player.id}-${plane.id}">✈</button>`;
+        const active = game.players[game.turn].id === player.id;
+        return `<button type="button" class="ludo-plane ${mine ? "can-move" : ""} ${active ? "is-active" : ""}" style="grid-row:${at[0] + 1};grid-column:${at[1] + 1};background:${COLORS[player.color]}" data-action="fly-plane" data-plane="${plane.id}" data-testid="fly-plane-${player.id}-${plane.id}">✈</button>`;
       })).join("");
       const homes = game.players.flatMap((player) => (FlyRules.classicHome?.(player.color) || []).map((at, index) => `<div class="ludo-cell color-${player.color}" style="grid-row:${at[0] + 1};grid-column:${at[1] + 1}" data-home="${index}"></div>`)).join("");
       const hangars = game.players.map((player) => {
         const waiting = player.planes.filter((plane) => plane.steps < 0).map((plane) => `<button type="button" class="hangar-plane" data-action="fly-plane" data-plane="${plane.id}" style="background:${COLORS[player.color]}">✈</button>`).join("");
         return `<div class="hangar hangar-${player.color}"><b>${KG.esc(player.nickname)}</b><span>${player.planes.filter((plane) => plane.steps >= 56).length}/${player.planes.length}</span><div>${waiting}</div></div>`;
       }).join("");
-      return `<div class="ludo-wrap" style="transform:scale(${this.zoom})"><div class="ludo-board" data-testid="fly-classic">${hangars}${cells}${homes}${planes}<div class="ludo-center">終點</div></div></div>`;
+      return `<div class="ludo-wrap" style="transform:scale(${this.zoom})"><div class="ludo-board" data-testid="fly-classic">${hangars}${cells}${homes}${planes}<div class="ludo-center">${this.diceHtml(this.shownDice, this.spinning, this.diceLanded, "fly-roll", "fly-dice")}</div></div></div>`;
     },
     bannerHtml(game) {
       if (game.status === "won") {
@@ -190,7 +233,8 @@
       if (game.status !== "task" || !game.task) return "";
       const mode = FlyRules.modeById(game.mode);
       return `<section class="fly-banner" data-testid="fly-banner">
-        <p class="eyebrow">${KG.esc(mode.banner || "任務")} · ${KG.esc(game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName)}</p>
+        <p class="eyebrow">${KG.esc(mode.banner || "任務")}</p>
+        <p class="task-who" data-testid="fly-task-who">${KG.esc(game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName)}</p>
         <p class="command-text">${KG.esc(game.task.text)}</p>
         ${game.mode === "trio" ? this.partnerHtml(game, true) : ""}
         <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
@@ -235,8 +279,9 @@
     },
     partnerHtml(game, inBanner) {
       const result = game.partner?.name ? `🎯 互動對象：${KG.esc(game.partner.name)}` : "還沒抽";
+      const face = this.partnerSpin ? this.shownDice : (game.partner?.face || 1);
       return `<div class="partner-dice ${inBanner ? "in-banner" : ""}" data-testid="${inBanner ? "fly-partner-banner" : "fly-partner"}">
-        <button type="button" class="btn btn-ghost" data-action="fly-partner" data-testid="${inBanner ? "fly-partner-banner-roll" : "fly-partner-roll"}">🎲 ${inBanner ? "抽執行對象" : "互動對象骰子"}</button>
+        ${this.diceHtml(face, this.partnerSpin, false, "fly-partner", inBanner ? "fly-partner-banner-roll" : "fly-partner-roll")}
         <b data-testid="${inBanner ? "fly-partner-banner-result" : "fly-partner-result"}">${result}</b>
       </div>`;
     },
@@ -258,6 +303,12 @@
         </div>
       </div>`;
     },
+    logHtml(game) {
+      const text = game.log || "";
+      const hit = game.players.find((player) => text.startsWith(player.nickname));
+      if (!hit) return KG.esc(text);
+      return `<b>${KG.esc(hit.nickname)}</b>${KG.esc(text.slice(hit.nickname.length))}`;
+    },
     playHtml() {
       const game = this.game();
       if (!game) return this.menuHtml();
@@ -265,10 +316,10 @@
       return `<section class="screen fly-play" data-testid="fly-play">
         ${this.topbar(game)}
         <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 4]}"></i>${KG.esc(player.nickname)}</button>`).join("")}</div>
-        <p class="fine" data-testid="fly-log">${KG.esc(game.log || "")}</p>
+        <p class="fly-log" data-testid="fly-log">${this.logHtml(game)}</p>
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
         ${game.mode === "trio" ? this.partnerHtml(game, false) : ""}
-        <p class="fine fly-turn">${game.status === "roll" ? `請${KG.esc(current.nickname)}擲骰` : ""}</p>
+        <p class="fly-turn">${game.status === "roll" ? `請 <b>${KG.esc(current.nickname)}</b> 擲骰` : ""}</p>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
           ${game.kind === "classic" ? `<button type="button" class="btn btn-ghost" data-action="fly-skip" data-testid="fly-skip">跳過</button>` : ""}
