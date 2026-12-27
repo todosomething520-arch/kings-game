@@ -801,3 +801,95 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .ludo-cell.color-2 { --lb: 45, 212, 191; }
 .ludo-cell.color-3 { --lb: 255, 79, 163; }
 .hangar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 14px rgba(168, 85, 247, 0.18); }
+
+/* ===== FlyChess: single-screen mobile layout + lightweight rendering ===== */
+/* Lightweight tiles: gradient + 1px rim + one soft shadow, no backdrop-filter */
+.spiral-cell {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.ludo-cell { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+/* Active cell: static highlight + GPU-only opacity pulse on ::after */
+.spiral-cell.is-active-cell {
+  animation: none;
+  filter: none;
+  border-color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.8);
+}
+.spiral-cell.is-active-cell::after {
+  content: ""; position: absolute; inset: -2px; border-radius: 10px;
+  border: 2px solid rgba(255, 214, 120, 0.95);
+  pointer-events: none;
+  animation: lb-pulse 1.2s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes lb-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+/* Pawns: opacity-only blink, static glow, radar uses transform/opacity already */
+.fly-token { animation: none; box-shadow: 0 0 6px rgba(255, 255, 255, 0.45); }
+.fly-token.is-active { animation: pawn-fade 0.8s ease-in-out infinite; }
+@keyframes pawn-fade { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.ludo-plane.is-active, .ludo-plane.can-move { animation: pawn-fade 0.8s ease-in-out infinite; box-shadow: none; outline: 2px solid #fff; }
+/* Dice: no continuous breathing, no drop-shadow filter; transforms only */
+.dice-3d { animation: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.dice-3d.is-landed { filter: none; }
+.dice-shadow { filter: none; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0)); }
+.dice-3d:active .cube { scale: 0.94; }
+button, .btn, .text-btn, .icon-btn, .spiral-cell, .fly-chip, .fly-mode-card { touch-action: manipulation; }
+
+/* Center dice inside the spiral board's hollow middle */
+.fly-center-dice {
+  position: absolute;
+  left: 25%; right: 25%;
+  top: 30%; bottom: 30%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px;
+  z-index: 4;
+  pointer-events: none;
+}
+.fly-center-dice .dice-3d { position: relative; transform: none; width: 76px; height: 80px; pointer-events: auto; }
+.fly-center-dice .cube { width: 62px; height: 62px; --size: 62px; }
+.fly-center-dice .cube-face { border-radius: 11px; }
+.fly-center-dice .dice-face i { width: 8px; height: 8px; }
+.fly-center-dice .dice-shadow { width: 44px; margin-top: 4px; }
+.fly-center-roll {
+  pointer-events: auto;
+  border: 0; border-radius: 999px;
+  padding: 6px 18px; min-height: 32px;
+  font: inherit; font-weight: 900; font-size: 15px;
+  color: #2a0814;
+  background: linear-gradient(120deg, #ff4d8d 0%, #ff8a4a 55%, #ffc14d 100%);
+  cursor: pointer;
+}
+.fly-center-roll:active { transform: scale(0.96); }
+
+/* Single screen while playing */
+body:has(.fly-play) { overflow: hidden; }
+body:has(.fly-play) .stage { height: 100dvh; min-height: 0; padding-bottom: 6px; overflow: hidden; }
+body:has(.fly-play) .site-footer { display: none; }
+body:has(.fly-play) .topbar { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 4px; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(9, 6, 15, 0.85); }
+body:has(.fly-play) .ambient .orb { animation: none; filter: none; opacity: 0.35; background: radial-gradient(closest-side, currentColor, transparent); }
+body:has(.fly-play) .orb-pink { color: rgba(255, 77, 141, 0.45); }
+body:has(.fly-play) .orb-blue { color: rgba(62, 140, 255, 0.32); }
+body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
+.fly-play { gap: 6px; min-height: 0; overflow: hidden; }
+.fly-play .fly-top { font-size: 0.9rem; }
+.fly-play .fly-top .text-btn { padding: 4px 6px; }
+.fly-play .fly-chip { padding: 4px 9px; font-size: 15px; }
+.fly-play .fly-log { font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fly-play .fly-turn { font-size: 14px; }
+.fly-play .spiral-wrap, .fly-play .ludo-wrap { margin: 2px 0 0; }
+.fly-play .spiral-board { grid-template-rows: repeat(10, minmax(0, 1fr)); flex: 1; }
+.fly-play .partner-dice { margin: 4px 0 0; padding: 3px 10px; border-radius: 12px; }
+.fly-play .partner-dice .dice-3d { width: 52px; height: 54px; }
+.fly-play .partner-dice .cube { width: 42px; height: 42px; --size: 42px; }
+.fly-play .partner-dice .dice-shadow { display: none; }
+.fly-play .partner-dice b { font-size: 15px; }
+.fly-play .partner-dice .dice-face i { width: 6px; height: 6px; }
+.fly-zoom-inline { display: none; }
+.fly-banner { top: 50%; transform: translate(-50%, -50%); max-height: 88dvh; overflow: auto; }
+@keyframes task-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.fly-banner { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(16, 10, 26, 0.96); }

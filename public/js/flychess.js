@@ -90,26 +90,41 @@
         <span class="dice-shadow"></span>
       </button>`;
     },
+    spinTargets() {
+      const all = [...document.querySelectorAll(".dice-3d")];
+      if (this.partnerSpin) return all.filter((el) => el.dataset.action === "fly-partner");
+      return all.filter((el) => el.dataset.action !== "fly-partner");
+    },
+    paintDice() {
+      const targets = this.spinTargets();
+      if (!targets.length) { window.App.repaint(); return; }
+      for (const el of targets) {
+        el.classList.toggle("is-rolling", this.spinning);
+        el.classList.toggle("is-landed", this.diceLanded && !this.partnerSpin);
+        el.dataset.face = String(this.shownDice);
+        const cube = el.querySelector(".cube");
+        if (cube && !this.spinning) cube.style.transform = this.faceTurn(this.shownDice);
+      }
+    },
     playRoll(face, done) {
       if (this.spinning) return;
       this.spinning = true;
       this.diceLanded = false;
       let ticks = 0;
+      this.paintDice();
       const timer = setInterval(() => {
-        this.shownDice = (ticks % 6) + 1;
         ticks += 1;
         this.beep(420 + ticks * 18);
-        window.App.repaint();
         if (ticks > 9) {
           clearInterval(timer);
           this.shownDice = face;
           this.spinning = false;
           this.diceLanded = true;
           this.beep(760);
-          window.App.repaint();
+          this.paintDice();
           setTimeout(() => {
             this.diceLanded = false;
-            window.App.repaint();
+            for (const el of document.querySelectorAll(".dice-3d.is-landed")) el.classList.remove("is-landed");
           }, 650);
           done?.();
         }
@@ -217,9 +232,11 @@
         </button>`;
       }).join("");
       return `<div class="spiral-wrap" style="transform:scale(${this.zoom})">
-        <div class="spiral-board" data-testid="fly-spiral">${cells}</div>
-        <div class="dice-stage">
-          ${this.diceHtml(this.shownDice, this.spinning, this.diceLanded, "fly-roll", "fly-dice")}
+        <div class="spiral-board" data-testid="fly-spiral">${cells}
+          <div class="fly-center-dice" data-testid="fly-center-dice">
+            ${this.diceHtml(this.shownDice, this.spinning && !this.partnerSpin, this.diceLanded && !this.partnerSpin, "fly-roll", "fly-dice")}
+            <button type="button" class="fly-center-roll" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
+          </div>
         </div>
       </div>`;
     },
@@ -338,11 +355,11 @@
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
         ${game.mode === "trio" ? this.partnerHtml(game, false) : ""}
         <p class="fly-turn">${game.status === "roll" ? `請 <b>${KG.esc(current.nickname)}</b> 擲骰` : ""}</p>
-        <div class="btn-row">
+        ${game.kind === "classic" ? `<div class="btn-row">
           <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
-          ${game.kind === "classic" ? `<button type="button" class="btn btn-ghost" data-action="fly-skip" data-testid="fly-skip">跳過</button>` : ""}
-        </div>
-        <div class="fly-zoom">
+          <button type="button" class="btn btn-ghost" data-action="fly-skip" data-testid="fly-skip">跳過</button>
+        </div>` : ""}
+        <div class="fly-zoom fly-zoom-inline">
           <button type="button" class="icon-btn" data-action="fly-zoom-out" aria-label="縮小">−</button>
           <button type="button" class="icon-btn" data-action="fly-zoom-in" aria-label="放大">+</button>
         </div>
