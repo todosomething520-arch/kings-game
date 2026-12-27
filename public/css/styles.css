@@ -718,3 +718,86 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
     transition: none !important;
   }
 }
+
+/* ===== FlyChess ambient lightbox tiles (氛圍燈箱) ===== */
+.spiral-board { gap: 4px; }
+.spiral-cell {
+  --lb: 255, 79, 163;
+  --lb-deep: 120, 18, 70;
+  border: 1px solid rgba(var(--lb), 0.78);
+  border-radius: 9px;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 6px rgba(0, 0, 0, 0.45);
+  font-weight: 700;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.30) 0%, rgba(var(--lb), 0.55) 38%, rgba(var(--lb), 0.30) 70%, rgba(var(--lb-deep), 0.62) 100%),
+    linear-gradient(180deg, rgba(var(--lb), 0.42), rgba(var(--lb-deep), 0.70));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 12px rgba(var(--lb), 0.45),
+    0 0 8px rgba(var(--lb), 0.38),
+    0 1px 3px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+.spiral-cell span { position: relative; z-index: 1; }
+/* Regular task tiles: harmonized jewel / pastel cycle */
+.spiral-cell.kind-task:nth-child(5n+1) { --lb: 255, 79, 163; --lb-deep: 122, 16, 72; }
+.spiral-cell.kind-task:nth-child(5n+2) { --lb: 168, 85, 247; --lb-deep: 70, 24, 130; }
+.spiral-cell.kind-task:nth-child(5n+3) { --lb: 56, 189, 248; --lb-deep: 12, 64, 110; }
+.spiral-cell.kind-task:nth-child(5n+4) { --lb: 251, 146, 60; --lb-deep: 120, 50, 14; }
+.spiral-cell.kind-task:nth-child(5n+5) { --lb: 45, 212, 191; --lb-deep: 10, 84, 78; }
+/* Forward / bonus: champagne gold */
+.spiral-cell.kind-forward {
+  --lb: 251, 191, 36; --lb-deep: 130, 76, 8;
+  color: #fff;
+}
+/* Backward / penalty: ruby crimson */
+.spiral-cell.kind-back { --lb: 244, 63, 94; --lb-deep: 120, 12, 40; }
+.spiral-cell.kind-purple, .spiral-cell.kind-back.kind-purple { --lb: 192, 132, 252; --lb-deep: 76, 22, 128; }
+/* Reroll: electric cyan */
+.spiral-cell.kind-reroll { --lb: 56, 189, 248; --lb-deep: 10, 70, 112; }
+/* Start & finish: aurora gradient lightbox */
+.spiral-cell[data-cell="0"],
+.spiral-cell[data-cell="47"] {
+  --lb: 255, 193, 77;
+  border-color: rgba(255, 255, 255, 0.85);
+  background:
+    radial-gradient(120% 100% at 20% 0%, rgba(255, 255, 255, 0.38), transparent 55%),
+    linear-gradient(135deg, rgba(56, 189, 248, 0.70) 0%, rgba(168, 85, 247, 0.70) 50%, rgba(255, 79, 163, 0.72) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 14px rgba(255, 255, 255, 0.28),
+    0 0 12px rgba(168, 85, 247, 0.55),
+    0 0 4px rgba(56, 189, 248, 0.55);
+}
+/* Active cell: intensified breathing halo */
+.spiral-cell.is-active-cell {
+  border-color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 16px rgba(255, 255, 255, 0.35),
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 0 14px rgba(var(--lb), 0.85),
+    0 0 22px rgba(255, 193, 77, 0.55);
+  animation: lb-breathe 1.2s ease-in-out infinite;
+}
+@keyframes lb-breathe {
+  0%, 100% { filter: brightness(1.05); }
+  50% { filter: brightness(1.35); }
+}
+
+/* Classic Ludo board: tasteful lightbox cells */
+.ludo-board { background: rgba(255, 255, 255, 0.02); border-radius: 10px; }
+.ludo-cell {
+  --lb: 190, 170, 230;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--lb), 0.45);
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.22), rgba(var(--lb), 0.30) 55%, rgba(var(--lb), 0.14) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 6px rgba(var(--lb), 0.30), 0 0 4px rgba(var(--lb), 0.25);
+}
+.ludo-cell.color-0 { --lb: 251, 191, 36; }
+.ludo-cell.color-1 { --lb: 96, 165, 250; }
+.ludo-cell.color-2 { --lb: 45, 212, 191; }
+.ludo-cell.color-3 { --lb: 255, 79, 163; }
+.hangar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 14px rgba(168, 85, 247, 0.18); }
