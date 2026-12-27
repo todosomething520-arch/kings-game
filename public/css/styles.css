@@ -461,8 +461,14 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .fly-mode-card.is-on { border-color: var(--pink); }
 .fly-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .fly-players { display: flex; gap: 6px; flex-wrap: wrap; }
-.fly-players span { border: 1px solid var(--stroke); border-radius: 999px; padding: 4px 8px; font-size: 0.82rem; }
-.fly-players span.is-on { border-color: var(--amber); color: var(--amber); }
+.fly-chip { border: 1px solid var(--stroke); border-radius: 999px; padding: 4px 8px; font-size: 0.82rem; background: transparent; color: inherit; display: inline-flex; align-items: center; gap: 6px; }
+.fly-chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.fly-chip.is-on { border-color: var(--amber); color: var(--amber); }
+.partner-dice { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 14px; }
+.partner-dice.in-banner { margin: 0; }
+.partner-dice .btn { min-height: 42px; }
+.fly-name-row { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 8px; }
+.fly-name-badge { width: 14px; height: 14px; border-radius: 50%; }
 .spiral-wrap, .ludo-wrap { transform-origin: top center; margin: 8px 0 28px; }
 .spiral-board {
   position: relative; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(10, 54px); gap: 3px;

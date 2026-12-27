@@ -495,6 +495,11 @@
     if (action === "fly-back") return leaveFly();
     if (action === "fly-restart") return restartFly();
     if (action === "fly-settings") return flySettings();
+    if (action === "fly-names") { Fly.namesOpen = true; paint(); return; }
+    if (action === "fly-names-close") { Fly.namesOpen = false; paint(); return; }
+    if (action === "fly-names-save") return saveFlyNames(false);
+    if (action === "fly-names-reset") return saveFlyNames(true);
+    if (action === "fly-partner") return rollFlyPartner();
     if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; Fly.bulkOpen = false; paint(); return; }
     if (action === "fly-bulk") { Fly.bulkOpen = true; paint(); return; }
     if (action === "fly-bulk-close") { Fly.bulkOpen = false; paint(); return; }
@@ -1173,6 +1178,35 @@
     } catch {
       KG.toast("複製失敗，請手動選取");
     }
+  }
+
+  async function saveFlyNames(reset) {
+    const game = Fly.game();
+    if (!game) return;
+    const mode = FlyRules.modeById(game.mode);
+    const names = game.players.map((_, index) => reset ? mode.defaults[index] : (document.getElementById(`fly-name-${index}`)?.value || mode.defaults[index]));
+    FlyRules.renamePlayers(game, names);
+    if (Fly.mode === "solo") {
+      if (reset) FlyStore.clearNames(game.mode);
+      else FlyStore.saveNames(game.mode, game.players.map((player) => player.nickname));
+    } else {
+      const res = await flyEmit("fly:rename", { names: game.players.map((player) => player.nickname) });
+      if (!res.ok) return;
+    }
+    Fly.namesOpen = false;
+    paint();
+  }
+
+  async function rollFlyPartner() {
+    const game = Fly.game();
+    if (!game || game.mode !== "trio") return;
+    if (Fly.mode === "solo") {
+      FlyRules.rollPartner(game);
+      Fly.beep(720);
+      paint();
+      return;
+    }
+    await flyEmit("fly:partner");
   }
 
   function tapFlyCell(cell) {

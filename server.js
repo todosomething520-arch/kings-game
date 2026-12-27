@@ -295,7 +295,8 @@ export function createServerApp(options = {}) {
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+  renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
   const publicDir = path.join(__dirname, "public");
@@ -686,6 +687,8 @@ export function createServerApp(options = {}) {
     socket.on("fly:cell", (payload = {}, ack) => flyAction("setCell", payload, ack));
     socket.on("fly:board", (payload = {}, ack) => flyAction("setBoard", payload, ack));
     socket.on("fly:settings", (payload = {}, ack) => flyAction("setSettings", payload, ack));
+    socket.on("fly:rename", (payload = {}, ack) => flyAction("rename", payload.names, ack));
+    socket.on("fly:partner", (_payload = {}, ack) => flyAction("partner", undefined, ack));
 
     socket.on("disconnect", () => {
       if (socket.data.replaced) return;

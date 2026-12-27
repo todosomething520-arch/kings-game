@@ -13,6 +13,20 @@
     const saved = loadBoards()[mode];
     return FlyRules.normalizeBoard(mode, saved);
   }
+  const NAME_KEY = "flychess-names-v1";
+  function loadNames(mode) {
+    try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}")[mode] || null; } catch { return null; }
+  }
+  function saveNames(mode, names) {
+    const all = (() => { try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch { return {}; } })();
+    all[mode] = names;
+    localStorage.setItem(NAME_KEY, JSON.stringify(all));
+  }
+  function clearNames(mode) {
+    const all = (() => { try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch { return {}; } })();
+    delete all[mode];
+    localStorage.setItem(NAME_KEY, JSON.stringify(all));
+  }
 
   const Fly = {
     socket: null,
@@ -56,7 +70,8 @@
       const mode = FlyRules.modeById(modeId);
       const names = mode.defaults.slice(0, mode.id === "ktv" || mode.id === "classic" ? 4 : mode.max);
       const count = mode.id === "classic" || mode.id === "ktv" ? Math.min(mode.max, Math.max(mode.min, names.length)) : mode.min;
-      const players = names.slice(0, count).map((nickname, index) => ({ id: `p${index}`, nickname }));
+      const saved = loadNames(mode.id);
+      const players = names.slice(0, count).map((nickname, index) => ({ id: `p${index}`, nickname: saved?.[index] || nickname }));
       this.solo = {
         game: FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4),
         mode: mode.id,
@@ -124,6 +139,7 @@
         <span>
           ${mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : ""}
           ${mode.tasks && this.editing ? `<button type="button" class="text-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
+          <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">改名</button>
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
           <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
         </span>
@@ -174,8 +190,9 @@
       if (game.status !== "task" || !game.task) return "";
       const mode = FlyRules.modeById(game.mode);
       return `<section class="fly-banner" data-testid="fly-banner">
-        <p class="eyebrow">${KG.esc(mode.banner || "任務")} · ${KG.esc(game.task.playerName)}</p>
+        <p class="eyebrow">${KG.esc(mode.banner || "任務")} · ${KG.esc(game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName)}</p>
         <p class="command-text">${KG.esc(game.task.text)}</p>
+        ${game.mode === "trio" ? this.partnerHtml(game, true) : ""}
         <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
         <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
         <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
@@ -216,15 +233,41 @@
         </div>
       </div>`;
     },
+    partnerHtml(game, inBanner) {
+      const result = game.partner?.name ? `🎯 互動對象：${KG.esc(game.partner.name)}` : "還沒抽";
+      return `<div class="partner-dice ${inBanner ? "in-banner" : ""}" data-testid="${inBanner ? "fly-partner-banner" : "fly-partner"}">
+        <button type="button" class="btn btn-ghost" data-action="fly-partner" data-testid="${inBanner ? "fly-partner-banner-roll" : "fly-partner-roll"}">🎲 ${inBanner ? "抽執行對象" : "互動對象骰子"}</button>
+        <b data-testid="${inBanner ? "fly-partner-banner-result" : "fly-partner-result"}">${result}</b>
+      </div>`;
+    },
+    namesHtml(game) {
+      if (!this.namesOpen) return "";
+      return `<div class="fly-modal" data-testid="fly-names-modal">
+        <div class="modal-card">
+          <h2>改名字</h2>
+          <p class="fine">改完立刻套用，不會重開這一局。</p>
+          ${game.players.map((player, index) => `<label class="field fly-name-row">
+            <span class="fly-name-badge" style="background:${COLORS[player.color % 4]}"></span>
+            <input id="fly-name-${index}" maxlength="12" value="${KG.esc(player.nickname)}" />
+          </label>`).join("")}
+          <div class="stack">
+            <button type="button" class="btn btn-primary" data-action="fly-names-save" data-testid="fly-names-save">儲存名字</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-names-reset" data-testid="fly-names-reset">還原預設名字</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-names-close">取消</button>
+          </div>
+        </div>
+      </div>`;
+    },
     playHtml() {
       const game = this.game();
       if (!game) return this.menuHtml();
       const current = game.players[game.turn];
       return `<section class="screen fly-play" data-testid="fly-play">
         ${this.topbar(game)}
-        <div class="fly-players">${game.players.map((player) => `<span class="${game.turn === game.players.indexOf(player) ? "is-on" : ""}">${KG.esc(player.nickname)}</span>`).join("")}</div>
+        <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 4]}"></i>${KG.esc(player.nickname)}</button>`).join("")}</div>
         <p class="fine" data-testid="fly-log">${KG.esc(game.log || "")}</p>
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
+        ${game.mode === "trio" ? this.partnerHtml(game, false) : ""}
         <p class="fine fly-turn">${game.status === "roll" ? `請${KG.esc(current.nickname)}擲骰` : ""}</p>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
@@ -237,6 +280,7 @@
         ${this.bannerHtml(game)}
         ${this.editHtml()}
         ${this.bulkHtml()}
+        ${this.namesHtml(game)}
       </section>`;
     },
     html() {
@@ -247,5 +291,5 @@
   };
 
   window.Fly = Fly;
-  window.FlyStore = { loadBoards, saveBoards, boardFor };
+  window.FlyStore = { loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames };
 })();

@@ -14,7 +14,10 @@ import {
   formatBulkTasks,
   moveClassic,
   parseBulkTasks,
+  partnerPool,
+  renamePlayers,
   rollClassic,
+  rollPartner,
   rollSpiral,
   specialKind,
   spiralPath,
@@ -115,6 +118,27 @@ test("spiral chains special cells, stops on finish, and accepts a custom cell", 
   assert.equal(game.board[3].text, "自訂的一格");
 });
 
+test("custom names update live state and 3P partner dice never picks the mover", () => {
+  const game = createSpiralGame([
+    { id: "a", nickname: "彥祖" },
+    { id: "b", nickname: "美女" },
+    { id: "c", nickname: "于晏" },
+  ], "trio");
+  rollSpiral(game, 2);
+  assert.equal(game.lastMoverIndex, 0);
+  renamePlayers(game, ["阿哲", "小美", "阿晏"]);
+  assert.equal(game.players[0].nickname, "阿哲");
+  assert.equal(game.task.playerName, "阿哲");
+  game.turn = 1;
+  for (let i = 0; i < 80; i += 1) {
+    const picked = rollPartner(game, i);
+    assert.notEqual(picked.index, 0);
+    assert.equal(partnerPool(game).includes(picked.index), true);
+    assert.equal(picked.name, game.players[picked.index].nickname);
+    assert.notEqual(picked.name, "阿哲");
+  }
+});
+
 test("flychess route and two clients sync a spiral roll", async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kg-fly-"));
   const runtime = createServerApp({ dataDir, sessionSecret: "test-secret" });
@@ -137,6 +161,9 @@ test("flychess route and two clients sync a spiral roll", async () => {
     store.setCell(createdRoom.session.code, createdRoom.session.playerId, { mode: "love", cell: 3, text: "房內自訂", label: "" });
     assert.equal(store.rooms.get(createdRoom.session.code).game.board[3].text, "房內自訂");
     assert.equal(guest.nickname, "小雨");
+    store.rename(createdRoom.session.code, createdRoom.session.playerId, ["阿哲", "小美"]);
+    assert.equal(store.rooms.get(createdRoom.session.code).game.players[0].nickname, "阿哲");
+    assert.equal(store.view(store.rooms.get(createdRoom.session.code), guest.id).players[1].nickname, "小美");
 
     const cookies = [];
     for (const username of ["flyhost2", "flyguest2"]) {
@@ -169,6 +196,11 @@ test("flychess route and two clients sync a spiral roll", async () => {
     await new Promise((resolve) => setTimeout(resolve, 40));
     assert.equal(host.state.game.status, "task");
     assert.equal(other.state.game.task.text, host.state.game.task.text);
+    const renamed = await new Promise((resolve) => host.socket.emit("fly:rename", { names: ["阿哲", "小美"] }, resolve));
+    assert.equal(renamed.ok, true);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(other.state.game.players[0].nickname, "阿哲");
+    assert.equal(other.state.players[1].nickname, "小美");
   } finally {
     for (const socket of sockets) socket.close();
     await runtime.close();
