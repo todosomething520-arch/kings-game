@@ -467,7 +467,9 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .partner-dice { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--stroke); border-radius: 14px; }
 .partner-dice.in-banner { margin: 0; }
 .partner-dice b { font-size: 18px; font-weight: 900; color: #fff; }
-.partner-dice .dice-3d { position: relative; left: auto; top: auto; transform: none; width: 46px; height: 46px; }
+.partner-dice .dice-3d { position: relative; left: auto; top: auto; transform: none; width: 78px; height: 92px; animation: none; }
+.partner-dice .cube { width: 64px; height: 64px; }
+.partner-dice .face-1, .partner-dice .face-2, .partner-dice .face-3, .partner-dice .face-4, .partner-dice .face-5, .partner-dice .face-6 { --z: 32px; }
 .fly-name-row { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 8px; }
 .fly-name-badge { width: 14px; height: 14px; border-radius: 50%; }
 .spiral-wrap, .ludo-wrap { transform-origin: top center; margin: 8px 0 28px; }
@@ -490,17 +492,42 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .spiral-cell.kind-reroll { background: rgba(62, 224, 255, 0.28); }
 .fly-modal textarea { width: 100%; min-height: 220px; }
 .dice-3d {
-  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
-  width: 58px; height: 58px; border-radius: 14px; border: 0; padding: 8px;
-  background: linear-gradient(145deg, #fff, #d5ddff 55%, #9eb0ff);
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.9), inset 0 -4px 0 rgba(40,50,110,0.25), 0 10px 18px rgba(0,0,0,0.4);
+  position: relative; left: auto; top: auto;
+  width: 92px; height: 108px; border: 0; padding: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  perspective: 520px;
   animation: dice-breathe 1.8s ease-in-out infinite;
 }
-.dice-face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 100%; height: 100%; }
-.dice-face i { width: 8px; height: 8px; border-radius: 50%; margin: auto; background: transparent; }
-.dice-face i.on { background: #1a1030; box-shadow: 0 1px 0 rgba(255,255,255,0.4); }
-.dice-3d.is-rolling { animation: dice-tumble 0.7s ease-in-out infinite; }
-.dice-3d.is-landed { animation: dice-land 0.55s ease-out; box-shadow: 0 0 0 6px rgba(255, 77, 141, 0.45), 0 0 22px rgba(62, 224, 255, 0.7); }
+.cube {
+  position: relative; display: block;
+  width: 76px; height: 76px; margin: 4px auto 0;
+  transform-style: preserve-3d;
+}
+.cube-face {
+  position: absolute; inset: 0;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fffef9 0%, #f4efe4 48%, #e4dccb 100%);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.95), inset 0 -5px 8px rgba(90, 70, 40, 0.18), 0 0 0 1px rgba(255,255,255,0.35);
+  display: grid; place-items: center;
+}
+.face-1 { transform: rotateY(0deg) translateZ(38px); }
+.face-6 { transform: rotateY(180deg) translateZ(38px); background: linear-gradient(145deg, #f7f1e6, #ddd2bf); }
+.face-2 { transform: rotateY(90deg) translateZ(38px); background: linear-gradient(160deg, #fffaf2, #ebe3d4); }
+.face-5 { transform: rotateY(-90deg) translateZ(38px); background: linear-gradient(200deg, #f8f3ea, #e7dece); }
+.face-3 { transform: rotateX(90deg) translateZ(38px); background: linear-gradient(180deg, #ffffff, #f0e8da); }
+.face-4 { transform: rotateX(-90deg) translateZ(38px); background: linear-gradient(0deg, #efe6d6, #d9cfbe); }
+.dice-face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 72%; height: 72%; }
+.dice-face i { width: 10px; height: 10px; border-radius: 50%; margin: auto; background: transparent; }
+.dice-face i.on { background: #24180f; box-shadow: inset 0 1px 1px rgba(255,255,255,0.25), 0 1px 0 rgba(255,255,255,0.35); }
+.cube-face.is-one .dice-face i.on { background: #d7263d; }
+.dice-shadow {
+  display: block; width: 54px; height: 12px; margin: 8px auto 0;
+  border-radius: 50%; background: rgba(0,0,0,0.38); filter: blur(3px);
+}
+.dice-3d.is-rolling .cube { animation: dice-tumble 0.72s linear infinite; }
+.dice-3d.is-landed .cube { animation: dice-land 0.55s ease-out; }
+.dice-3d.is-landed { filter: drop-shadow(0 0 12px rgba(255, 77, 141, 0.75)); }
 .fly-token {
   position: absolute; right: -2px; bottom: -2px; z-index: 3;
   width: 20px; height: 20px; border-radius: 50%;
@@ -526,16 +553,23 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 }
 .ludo-plane, .hangar-plane { width: 20px; height: 20px; border: 2px solid #fff; }
 .ludo-plane.is-active, .ludo-plane.can-move { animation: pawn-blink 0.7s ease-in-out infinite; box-shadow: 0 0 12px #fff; }
-@keyframes dice-breathe { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, calc(-50% - 4px)); } }
+.dice-stage { display: flex; justify-content: center; margin-top: 8px; }
+.dice-stage .dice-3d { transform: none; }
+@keyframes dice-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 @keyframes dice-tumble {
-  0% { transform: translate(-50%, -50%) rotateX(0) rotateZ(0) scale(1); }
-  40% { transform: translate(-50%, calc(-50% - 22px)) rotateX(55deg) rotateZ(140deg) scale(1.12); }
-  100% { transform: translate(-50%, -50%) rotateX(0) rotateZ(280deg) scale(0.96); }
+  0% { transform: translateY(0) rotateX(-22deg) rotateY(-32deg) rotateZ(0deg); }
+  35% { transform: translateY(-28px) rotateX(140deg) rotateY(160deg) rotateZ(40deg); }
+  70% { transform: translateY(-8px) rotateX(260deg) rotateY(300deg) rotateZ(-20deg); }
+  100% { transform: translateY(0) rotateX(380deg) rotateY(420deg) rotateZ(12deg); }
 }
 @keyframes dice-land {
-  0% { transform: translate(-50%, -70%) scale(1.15, 0.82); }
-  55% { transform: translate(-50%, -42%) scale(0.92, 1.12); }
-  100% { transform: translate(-50%, -50%) scale(1); }
+  0% { transform: translateY(-16px) scale(1.08, 0.86); }
+  55% { transform: translateY(4px) scale(0.94, 1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes task-pop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.82); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); }
 }
 @keyframes pawn-blink { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.12); filter: brightness(1.35); } }
 @keyframes pawn-glow { 0%, 100% { box-shadow: 0 0 8px rgba(255,255,255,0.4); } 50% { box-shadow: 0 0 14px rgba(255,255,255,0.8); } }
@@ -555,9 +589,26 @@ input::placeholder, textarea::placeholder { color: #b9a6c8; }
 .ludo-plane, .hangar-plane { border: 0; border-radius: 50%; color: #1a1030; font-size: 0.7rem; min-width: 16px; min-height: 16px; }
 .ludo-plane { z-index: 2; }
 .ludo-plane.can-move { outline: 2px solid white; }
-.ludo-center { grid-row: 7 / span 3; grid-column: 7 / span 3; display: grid; place-items: center; color: var(--amber); font-size: 0.7rem; }
+.ludo-center { grid-row: 6 / span 5; grid-column: 6 / span 5; display: grid; place-items: center; position: relative; z-index: 3; }
+.ludo-center .dice-3d { position: relative; left: auto; top: auto; transform: none; }
 .hangar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 0.78rem; }
-.fly-banner { position: sticky; bottom: 8px; background: rgba(18,10,28,0.94); border: 1px solid var(--stroke); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.fly-banner {
+  position: fixed; left: 50%; top: 12%;
+  transform: translateX(-50%);
+  width: min(360px, 86vw);
+  z-index: 14;
+  background: rgba(16, 10, 26, 0.88);
+  border: 1px solid rgba(255, 193, 77, 0.45);
+  border-radius: 22px;
+  padding: 18px 16px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.45), 0 0 28px rgba(255, 77, 141, 0.22);
+  backdrop-filter: blur(16px);
+  animation: task-pop 0.42s cubic-bezier(.2, 1.35, .3, 1);
+}
+.fly-banner .command-text { margin: 0; font-size: 22px; line-height: 1.35; font-weight: 800; color: #fff; }
+.fly-banner .fine { font-size: 14px; }
+.fly-win, .fly-celebrate { position: fixed; left: 50%; top: 28%; transform: translateX(-50%); width: min(360px, 86vw); z-index: 14; }
 .fly-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: grid; place-items: center; z-index: 20; padding: 16px; }
 .fly-zoom { display: flex; justify-content: space-between; }
 #user-btn { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

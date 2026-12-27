@@ -68,10 +68,27 @@
       if (!this.soundOn || !window.App) return;
       window.App.blip(freq, 0.08);
     },
-    diceHtml(face, rolling, landed, action, testid) {
+    facePips(face) {
       const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-      const dots = Array.from({ length: 9 }, (_, index) => `<i class="${(pips[face] || pips[1]).includes(index) ? "on" : ""}"></i>`).join("");
-      return `<button type="button" class="dice-3d ${rolling ? "is-rolling" : ""} ${landed ? "is-landed" : ""}" data-action="${action}" data-testid="${testid}" aria-label="擲骰"><span class="dice-face">${dots}</span></button>`;
+      return Array.from({ length: 9 }, (_, index) => `<i class="${(pips[face] || pips[1]).includes(index) ? "on" : ""}"></i>`).join("");
+    },
+    faceTurn(face) {
+      const turns = {
+        1: "rotateX(-22deg) rotateY(-32deg)",
+        2: "rotateX(-22deg) rotateY(-122deg)",
+        3: "rotateX(-112deg) rotateY(-32deg)",
+        4: "rotateX(68deg) rotateY(-32deg)",
+        5: "rotateX(-22deg) rotateY(58deg)",
+        6: "rotateX(-22deg) rotateY(148deg)",
+      };
+      return turns[face] || turns[1];
+    },
+    diceHtml(face, rolling, landed, action, testid) {
+      const faces = [1, 2, 3, 4, 5, 6].map((n) => `<span class="cube-face face-${n}${n === 1 ? " is-one" : ""}"><span class="dice-face">${this.facePips(n)}</span></span>`).join("");
+      return `<button type="button" class="dice-3d ${rolling ? "is-rolling" : ""} ${landed ? "is-landed" : ""}" data-action="${action}" data-testid="${testid}" data-face="${face}" aria-label="擲骰 ${face}">
+        <span class="cube" style="transform:${this.faceTurn(face)}">${faces}</span>
+        <span class="dice-shadow"></span>
+      </button>`;
     },
     playRoll(face, done) {
       if (this.spinning) return;
@@ -200,7 +217,8 @@
         </button>`;
       }).join("");
       return `<div class="spiral-wrap" style="transform:scale(${this.zoom})">
-        <div class="spiral-board" data-testid="fly-spiral">${cells}
+        <div class="spiral-board" data-testid="fly-spiral">${cells}</div>
+        <div class="dice-stage">
           ${this.diceHtml(this.shownDice, this.spinning, this.diceLanded, "fly-roll", "fly-dice")}
         </div>
       </div>`;
