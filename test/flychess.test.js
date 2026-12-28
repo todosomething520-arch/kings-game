@@ -219,7 +219,7 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
       const mode = rules.modeById(id);
       assert.equal(mode.id, id);
       const board = rules.defaultBoard(id);
-      assert.equal(board.length, 48, id);
+      assert.equal(board.length, id.endsWith("-mix") ? 50 : 48, id);
       for (const cell of board) assert.equal(banned.test(cell.text), false, cell.text);
     }
   }
@@ -231,9 +231,10 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
   assert.equal(rules.modeById("multi-mix").min, 2);
   assert.equal(rules.modeById("multi-mix").max, 10);
   const mix = rules.defaultBoard("couple-mix");
-  assert.equal(mix[0].label, "一段抽獎");
-  assert.equal(mix[16].label, "二段抽獎");
-  assert.equal(mix[33].label, "三段抽獎");
+  assert.equal(mix.length, 50);
+  assert.equal(mix[17].label, "⭐特別處罰1");
+  assert.equal(mix[33].label, "⭐特別處罰2");
+  assert.equal(mix.some((c) => /段抽獎/.test(c.label || "")), false);
   assert.equal(rules.modeById("couple-mix").name, "雙人・熱門");
   assert.equal(rules.modeById("trio-mix").name, "三人・熱門");
   assert.equal(rules.modeById("multi-mix").name, "多人・熱門");
@@ -278,9 +279,10 @@ test("熱門 3-dice mode splits 48 cells into 3 tiers, excludes mover, validates
 
   assert.equal(rules.hotTierForCell(0), 0);
   assert.equal(rules.hotTierForCell(15), 0);
-  assert.equal(rules.hotTierForCell(16), 1);
-  assert.equal(rules.hotTierForCell(31), 1);
-  assert.equal(rules.hotTierForCell(32), 2);
+  assert.equal(rules.hotTierForCell(16), 0);
+  assert.equal(rules.hotTierForCell(18), 1);
+  assert.equal(rules.hotTierForCell(32), 1);
+  assert.equal(rules.hotTierForCell(34), 2);
   assert.equal(rules.hotTierForCell(47), 2);
 
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光|大腿內側|吸吮|吸允/;
@@ -317,7 +319,7 @@ test("熱門 3-dice mode splits 48 cells into 3 tiers, excludes mover, validates
   assert.equal(game.lastMoverIndex, 0);
 
   for (let i = 0; i < 12; i++) {
-    const res = rules.rollHotDice(game, "all", game.hotPools, { action: i, target: i, part: i });
+    const res = rules.rollHotDice(game, "all", game.hotPools, { action: i, target: i, part: i, punishMode: "chance" });
     assert.equal(res.tier, 0);
     assert.notEqual(res.targetIndex, 0);
     assert.equal(normalized[0].actions.includes(res.action), true);
@@ -326,7 +328,7 @@ test("熱門 3-dice mode splits 48 cells into 3 tiers, excludes mover, validates
   }
 
   const prev = { ...game.task.hotResult };
-  const onlyPart = rules.rollHotDice(game, "part", game.hotPools, { part: 2 });
+  const onlyPart = rules.rollHotDice(game, "part", game.hotPools, { part: 2, punishMode: "chance" });
   assert.equal(onlyPart.action, prev.action);
   assert.equal(onlyPart.targetIndex, prev.targetIndex);
   assert.equal(onlyPart.part, normalized[0].parts[2]);
@@ -382,24 +384,24 @@ test("pairing restrictions filter 對象骰 and partner dice, with a graceful em
   const mm = trio();
   rules.rollSpiral(mm, 2);
   rules.setPairingRules(mm, { forbidMM: true });
-  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mm, "all").targetIndex, 1);
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mm, "all", undefined, { punishMode: "chance" }).targetIndex, 1);
 
   const mf = trio();
   rules.rollSpiral(mf, 2);
   rules.setPairingRules(mf, { forbidMF: true });
-  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mf, "target").targetIndex, 2);
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mf, "target", undefined, { punishMode: "chance" }).targetIndex, 2);
 
   const ff = trio();
   rules.setPlayerGenders(ff, ["F", "F", "M"]);
   rules.rollSpiral(ff, 2);
   rules.setPairingRules(ff, { forbidFF: true });
-  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(ff, "all").targetIndex, 2);
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(ff, "all", undefined, { punishMode: "chance" }).targetIndex, 2);
 
   const none = trio();
   rules.setPlayerGenders(none, ["M", "M", "M"]);
   rules.rollSpiral(none, 2);
   rules.setPairingRules(none, { forbidMM: true });
-  const empty = rules.rollHotDice(none, "all");
+  const empty = rules.rollHotDice(none, "all", undefined, { punishMode: "chance" });
   assert.equal(empty.targetIndex, null);
   assert.equal(empty.sentence, "無符合條件對象（請調整性別禁止設定）");
   assert.equal(rules.eligibleTargets(none).length, 0);
@@ -441,7 +443,7 @@ test("多人 mode can grow from 4 to 6 players and shrink, keeping turns and tar
   for (let step = 0; step < 6; step++) {
     seen.add(game.turn);
     rules.rollSpiral(game, 1);
-    const res = rules.rollHotDice(game, "all");
+    const res = rules.rollHotDice(game, "all", undefined, { punishMode: "chance" });
     assert.notEqual(res.targetIndex, game.lastMoverIndex);
     assert.equal(res.targetIndex < 6, true);
     rules.resolveSpiral(game);
@@ -506,7 +508,7 @@ test("熱門 4-dice roll includes 時數骰, rerolls one die, and loads old 3-di
     { id: "c", nickname: "于晏" },
   ], "trio-mix", null, old);
   rules.rollSpiral(game, 2);
-  const res = rules.rollHotDice(game, "all", game.hotPools, { action: 0, target: 0, part: 0, duration: 2 });
+  const res = rules.rollHotDice(game, "all", game.hotPools, { action: 0, target: 0, part: 0, duration: 2, punishMode: "chance" });
   assert.equal(res.action, "我的動作");
   assert.equal(res.part, "我的部位");
   assert.notEqual(res.targetIndex, 0);
@@ -514,7 +516,7 @@ test("熱門 4-dice roll includes 時數骰, rerolls one die, and loads old 3-di
   assert.equal(res.sentence, `彥祖 對 ${res.targetName} 的 我的部位 執行「我的動作」× ${res.duration}`);
 
   const before = { ...game.task.hotResult };
-  const only = rules.rollHotDice(game, "duration", game.hotPools, { duration: 0 });
+  const only = rules.rollHotDice(game, "duration", game.hotPools, { duration: 0, punishMode: "chance" });
   assert.equal(only.duration, old[0].durations[0]);
   assert.equal(only.action, before.action);
   assert.equal(only.part, before.part);
@@ -560,7 +562,7 @@ test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowe
   ], "trio-mix");
   rules.rollSpiral(trio, 2);
   assert.deepEqual(kinds(trio), ["one", "one", "two", "allOpp"]);
-  const two = rules.rollHotDice(trio, "target", trio.hotPools, { target: 2 });
+  const two = rules.rollHotDice(trio, "target", trio.hotPools, { target: 2, punishMode: "chance" });
   assert.equal(two.targetKind, "two");
   assert.equal(two.targetName, "兩位異性（美女、小美）");
   assert.equal(two.sentence.includes("對 兩位異性（美女、小美） 的"), true);
@@ -584,12 +586,12 @@ test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowe
   assert.equal(k4.includes("two") && k4.includes("three") && k4.includes("allOpp"), true);
   const opts = rules.hotTargetOptions(four);
   const threeSlot = opts.findIndex((o) => o.kind === "three");
-  const three = rules.rollHotDice(four, "target", four.hotPools, { target: threeSlot });
+  const three = rules.rollHotDice(four, "target", four.hotPools, { target: threeSlot, punishMode: "chance" });
   assert.equal(three.targetIndexes.length, 3);
   assert.equal(new Set(three.targetIndexes).size, 3);
   assert.equal(three.targetIndexes.every((i) => four.players[i].gender === "F"), true);
   const allSlot = opts.findIndex((o) => o.kind === "allOpp");
-  const all = rules.rollHotDice(four, "target", four.hotPools, { target: allSlot });
+  const all = rules.rollHotDice(four, "target", four.hotPools, { target: allSlot, punishMode: "chance" });
   assert.equal(all.targetName, "所有異性（B、C、D）");
 
   const couple = rules.createSpiralGame([
@@ -598,4 +600,57 @@ test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowe
   ], "couple-mix");
   rules.rollSpiral(couple, 1);
   assert.deepEqual(kinds(couple), ["one"]);
+});
+
+test("熱門 spiral has 50 cells with customizable milestones and destiny/chance", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const path = rules.spiralPath("trio-mix");
+  assert.equal(path.length, 50);
+  assert.equal(rules.spiralPath().length, 48);
+  assert.equal(path[17].special, 0);
+  assert.equal(path[33].special, 1);
+  assert.equal(rules.hotOriginalIndex(16), 16);
+  assert.equal(rules.hotOriginalIndex(18), 17);
+  assert.equal(rules.hotOriginalIndex(32), 31);
+  assert.equal(rules.hotOriginalIndex(34), 32);
+  assert.equal(rules.hotTierForCell(16), 0);
+  assert.equal(rules.hotTierForCell(17), 0);
+  assert.equal(rules.hotTierForCell(18), 1);
+  assert.equal(rules.hotTierForCell(32), 1);
+  assert.equal(rules.hotTierForCell(33), 1);
+  assert.equal(rules.hotTierForCell(34), 2);
+  assert.deepEqual(rules.normalizeSpecialPunishments(null), rules.DEFAULT_SPECIAL_PUNISHMENTS);
+  assert.deepEqual(rules.normalizeSpecialPunishments(["", "自訂二"]), [rules.DEFAULT_SPECIAL_PUNISHMENTS[0], "自訂二"]);
+  const legacy = Array.from({ length: 48 }, (_, i) => ({ text: `舊${i}`, label: i < 16 ? "一段抽獎" : "" }));
+  const migrated = rules.normalizeBoard("trio-mix", legacy);
+  assert.equal(migrated.length, 50);
+  assert.notEqual(migrated[0].label, "一段抽獎");
+
+  const game = rules.createSpiralGame([
+    { id: "a", nickname: "彥祖", gender: "M" },
+    { id: "b", nickname: "美女", gender: "F" },
+    { id: "c", nickname: "于晏", gender: "M" },
+  ], "trio-mix");
+  rules.applySpecialPunishments(game, ["自訂中場", "自訂終極"]);
+  assert.equal(game.board[17].text, "自訂中場");
+  assert.equal(game.board[33].text, "自訂終極");
+  game.players[0].pos = 16;
+  rules.rollSpiral(game, 1);
+  assert.equal(game.players[0].pos, 17);
+  assert.equal(game.task.text, "自訂中場");
+  const special = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "destiny", target: 0, duration: 0 });
+  assert.equal(special.special, 0);
+  assert.match(special.sentence, /自訂中場/);
+
+  game.status = "roll";
+  game.players[0].pos = 0;
+  game.turn = 0;
+  rules.rollSpiral(game, 1);
+  const destiny = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "destiny", target: 0, duration: 0 });
+  assert.equal(destiny.punishMode, "destiny");
+  assert.match(destiny.sentence, /執行「/);
+  assert.equal(destiny.sentence.includes("的 "), false);
+  const chance = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "chance", target: 0, duration: 0 });
+  assert.equal(chance.punishMode, "chance");
+  assert.match(chance.sentence, /的 /);
 });

@@ -1199,3 +1199,76 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
 .hot-editor-body { gap: 6px; }
 .hot-editor-card .hot-field textarea { min-height: 0; height: 58px; }
 .hot-editor-card .hot-field textarea { height: 44px; } .hot-editor-card { gap: 6px; } .hot-chip { padding: 3px 8px; }
+
+/* PLA-11 full-screen board, milestones, destiny/chance, larger editor */
+.fly-play { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.fly-play .fly-top { flex: 0 0 auto; min-height: 32px; }
+.fly-play .fly-players { flex: 0 0 auto; }
+.fly-play .fly-log, .fly-play .fly-turn { flex: 0 0 auto; margin: 0; font-size: 12px; line-height: 1.2; }
+.fly-play .spiral-wrap {
+  flex: 1 1 auto; min-height: 0; width: 100%; padding: 0 4px; margin: 0;
+  display: flex; align-items: stretch;
+}
+.fly-play .spiral-board { width: 100%; height: 100%; grid-template-rows: repeat(10, minmax(0, 1fr)); }
+.fly-play .fly-zoom-inline { display: none; }
+.spiral-cell { font-size: 0.62rem; }
+.spiral-cell .cell-no { position: absolute; top: 1px; left: 2px; font-style: normal; font-size: 8px; opacity: 0.7; }
+.spiral-cell.is-milestone {
+  border: 2px solid #ffd36a;
+  background: #5a1848;
+  color: #ffe7a3;
+  font-weight: 800;
+}
+.spiral-cell.is-milestone span { font-size: 0.58rem; line-height: 1.1; }
+.punish-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.punish-opt {
+  min-height: 42px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2);
+  background: #1a1226; color: #fff; font-size: 17px; font-weight: 800;
+}
+.punish-opt.is-on { background: #3a1d48; border-color: #ffd36a; color: #ffe7a3; }
+.destiny-task { font-size: 21px; font-weight: 800; line-height: 1.35; margin: 6px 0; }
+.hot-dice-pair { grid-template-columns: 1fr 1fr; }
+.fly-hot-banner.is-special-banner { border-color: #ffd36a; }
+.hot-editor-card h2 { font-size: 21px; font-weight: 800; }
+.hot-tabs { grid-template-columns: repeat(4, 1fr); }
+.hot-tab { min-height: 46px; }
+.hot-tab b { font-size: 15px; font-weight: 800; }
+.hot-editor-card .field-label, .hot-field .field-label { font-size: 16px; font-weight: 800; }
+.hot-editor-card textarea, .hot-editor-card .hot-field textarea {
+  font-size: 16px; line-height: 1.55; min-height: 0; height: 78px;
+}
+.hot-chip { font-size: 14px; padding: 7px 12px; }
+.hot-editor-card { max-height: 90dvh; }
+body:has(.fly-play) .topbar { padding-top: 4px; padding-bottom: 2px; min-height: 0; }
+body:has(.fly-play) .topbar .brand, body:has(.fly-play) .brand-name { font-size: 14px; }
+.fly-play .fly-top { flex-wrap: nowrap; }
+.fly-play .fly-top b { white-space: nowrap; font-size: 15px; }
+.fly-play .fly-top span { display: flex; flex-wrap: nowrap; gap: 2px; }
+.fly-play .fly-top .text-btn { padding: 2px 4px; font-size: 13px; }
+.fly-play .fly-center-dice .dice-3d { width: 62px; height: 64px; }
+.fly-play .fly-center-dice .cube { width: 50px; height: 50px; --size: 50px; }
+.fly-play .spiral-cell { font-size: 0.68rem; line-height: 1.15; }
+.fly-play .fly-center-dice { transform: translateY(-10px); }
+.fly-play .fly-center-dice .dice-3d { width: 54px; height: 56px; }
+.fly-play .fly-center-dice .cube { width: 44px; height: 44px; --size: 44px; }
+.fly-play .is-hot-board .fly-center-dice { transform: translateY(-112px); }
+.fly-play .is-hot-board .fly-center-roll { min-height: 28px; padding: 4px 14px; font-size: 14px; }
+.fly-play .is-hot-board .fly-center-dice {
+  transform: none;
+  left: 38%; right: 32%;
+  top: 30.2%; bottom: auto;
+  height: 9.2%;
+}
+.fly-play .is-hot-board .fly-center-dice .dice-3d { width: 48px; height: 50px; }
+.fly-play .is-hot-board .fly-center-dice .cube { width: 40px; height: 40px; --size: 40px; }
+.fly-play .is-hot-board .fly-center-dice .dice-shadow { display: none; }
+.fly-play .is-hot-board .fly-center-roll {
+  position: absolute;
+  left: 52%;
+  top: 40.5%;
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.fly-play .is-hot-board .fly-center-roll { left: 46px; top: 64px; }
+.fly-play .is-hot-board .fly-center-roll { left: 44px; padding: 3px 6px; font-size: 12px; }

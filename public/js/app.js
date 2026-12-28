@@ -525,6 +525,7 @@
     if (action === "fly-remove-player") return removeFlyPlayerUi(Number(el.dataset.index));
     if (action === "fly-partner") return rollFlyPartner();
     if (action === "fly-hot-roll") return rollFlyHot(el.dataset.which || "all");
+    if (action === "fly-punish-mode") return setFlyPunishMode(el.dataset.mode);
     if (action === "fly-hot-editor") return openFlyHotEditor();
     if (action === "fly-hot-tab") return switchFlyHotTab(Number(el.dataset.tier));
     if (action === "fly-hot-save") return saveFlyHotPools(false);
@@ -1320,6 +1321,12 @@
     if (!Fly.hotDraft) return;
     const actionsEl = document.getElementById("fly-hot-actions");
     const partsEl = document.getElementById("fly-hot-parts");
+    const s0 = document.getElementById("fly-special-0");
+    const s1 = document.getElementById("fly-special-1");
+    if (s0 || s1) {
+      const cur = FlyRules.normalizeSpecialPunishments(Fly.hotSpecialDraft);
+      Fly.hotSpecialDraft = [s0 ? s0.value : cur[0], s1 ? s1.value : cur[1]];
+    }
     if (!actionsEl || !partsEl) return;
     const durationsEl = document.getElementById("fly-hot-durations");
     const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
@@ -1361,6 +1368,7 @@
     const mode = FlyRules.modeById(game.mode);
     const base = game.hotPools || FlyStore.loadHotPools(mode.category);
     Fly.hotDraft = FlyRules.normalizeHotPools(base);
+    Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
     Fly.hotTierTab = game.task ? FlyRules.hotTierForCell(game.task.cell) : 0;
     Fly.hotEditorOpen = true;
     paint();
@@ -1368,7 +1376,7 @@
 
   function switchFlyHotTab(nextTab) {
     syncFlyHotDraft();
-    Fly.hotTierTab = Math.min(2, Math.max(0, Number(nextTab) || 0));
+    Fly.hotTierTab = Math.min(3, Math.max(0, Number(nextTab) || 0));
     paint();
   }
 
@@ -1388,11 +1396,30 @@
       FlyStore.saveHotPools(cat, pools);
     }
     game.hotPools = pools;
+    let specials;
+    if (reset) {
+      specials = FlyRules.normalizeSpecialPunishments(null);
+      FlyStore.saveSpecials(cat, specials);
+    } else {
+      specials = FlyRules.normalizeSpecialPunishments(Fly.hotSpecialDraft);
+      FlyStore.saveSpecials(cat, specials);
+    }
+    FlyRules.applySpecialPunishments(game, specials);
+    Fly.hotSpecialDraft = specials;
     if (Fly.mode === "online") {
-      await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools });
+      await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools, specialPunishments: specials });
     }
     if (!reset) Fly.hotEditorOpen = false;
     KG.toast(reset ? "已還原三段預設" : "已儲存三段動作與部位");
+    paint();
+  }
+
+  async function setFlyPunishMode(mode) {
+    const game = Fly.game();
+    if (!game?.task || !FlyRules.isHotDiceMode(game.mode)) return;
+    game.task.punishMode = mode === "chance" ? "chance" : "destiny";
+    if (game.task.hotResult) game.task.hotResult = null;
+    if (Fly.mode === "online") await flyEmit("fly:hot-roll", { which: "mode", punishMode: game.task.punishMode });
     paint();
   }
 
@@ -1406,12 +1433,12 @@
     await new Promise((resolve) => setTimeout(resolve, 240));
     Fly.hotSpin = null;
     if (Fly.mode === "solo") {
-      FlyRules.rollHotDice(game, which || "all", game.hotPools);
+      FlyRules.rollHotDice(game, which || "all", game.hotPools, { punishMode: game.task.punishMode || "destiny" });
       Fly.beep(720);
       paint();
       return;
     }
-    await flyEmit("fly:hot-roll", { which: which || "all" });
+    await flyEmit("fly:hot-roll", { which: which || "all", punishMode: game.task.punishMode || "destiny" });
     paint();
   }
 
@@ -1442,6 +1469,19 @@
     const fallback = FlyRules.defaultBoard(game.mode)[Fly.editCell];
     const text = reset ? fallback.text : (document.getElementById("fly-cell-text")?.value || fallback.text);
     const label = reset ? fallback.label : (document.getElementById("fly-cell-label")?.value || "");
+    const milestone = FlyRules.isHotDiceMode(game.mode) ? FlyRules.hotSpecialIndex(Fly.editCell) : -1;
+    if (milestone >= 0) {
+      const specials = FlyRules.normalizeSpecialPunishments(game.specialPunishments);
+      specials[milestone] = reset ? FlyRules.DEFAULT_SPECIAL_PUNISHMENTS[milestone] : text;
+      const next = FlyRules.normalizeSpecialPunishments(specials);
+      FlyRules.applySpecialPunishments(game, next);
+      const cat = FlyRules.modeById(game.mode).category || "couple";
+      FlyStore.saveSpecials(cat, next);
+      if (Fly.mode === "online") await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools: game.hotPools, specialPunishments: next });
+      Fly.editCell = null;
+      paint();
+      return;
+    }
     game.board[Fly.editCell] = { text, label: [...label].slice(0, 8).join("") };
     const boards = FlyStore.loadBoards();
     boards[game.mode] = game.board;

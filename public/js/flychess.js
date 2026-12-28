@@ -61,6 +61,19 @@
     try { all = JSON.parse(localStorage.getItem(HOT_DICE_KEY) || "{}") || {}; } catch { all = {}; }
     return FlyRules.normalizeHotPools(all[cat]);
   }
+  function loadSpecials(category) {
+    const cat = category || "couple";
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(HOT_DICE_KEY) || "{}") || {}; } catch { all = {}; }
+    return FlyRules.normalizeSpecialPunishments(all[cat + "__special"]);
+  }
+  function saveSpecials(category, specials) {
+    const cat = category || "couple";
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(HOT_DICE_KEY) || "{}") || {}; } catch { all = {}; }
+    all[cat + "__special"] = FlyRules.normalizeSpecialPunishments(specials);
+    localStorage.setItem(HOT_DICE_KEY, JSON.stringify(all));
+  }
   function saveHotPools(category, pools) {
     const cat = category || "couple";
     let all = {};
@@ -201,7 +214,7 @@
       const genders = loadGenders(mode.id);
       players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
       this.solo = {
-        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, FlyRules.isHotDiceMode(mode.id) ? loadHotPools(mode.category) : null); if (g.kind === "spiral") FlyRules.setPairingRules(g, loadPairingRules()); return g; })(),
+        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, FlyRules.isHotDiceMode(mode.id) ? loadHotPools(mode.category) : null); if (g.kind === "spiral") FlyRules.setPairingRules(g, loadPairingRules()); if (FlyRules.isHotDiceMode(mode.id)) FlyRules.applySpecialPunishments(g, loadSpecials(mode.category)); return g; })(),
         mode: mode.id,
       };
       this.mode = "solo";
@@ -287,7 +300,7 @@
         <button type="button" class="text-btn" data-action="fly-back">返回</button>
         <b>${KG.esc(mode.name)}</b>
         <span>
-          ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂四骰</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
+          ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂四骰</button><button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "改格"}</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
           ${!FlyRules.isHotDiceMode(mode.id) && mode.tasks && (this.editing || mode.level === "custom") ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
           <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">玩家</button>
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
@@ -296,21 +309,25 @@
       </div>`;
     },
     spiralHtml(game) {
-      const path = FlyRules.spiralPath();
+      const path = FlyRules.spiralPath(game.mode);
+      const hot = FlyRules.isHotDiceMode(game.mode);
       const cells = path.map((cell) => {
         const kind = FlyRules.specialKind(game.mode, cell.index);
         const info = game.board[cell.index];
-        const label = info.label || info.text;
+        const special = hot ? FlyRules.hotSpecialIndex(cell.index) : -1;
+        const orig = hot ? FlyRules.hotOriginalIndex(cell.index) : cell.index;
+        const label = special >= 0 ? `⭐特別處罰${special + 1}` : (info.label || info.text);
+        const num = special >= 0 ? "" : `<i class="cell-no">${orig + 1}</i>`;
         const active = this.activeIndex(game);
         const here = game.players.filter((player) => player.pos === cell.index);
         const tokens = here.map((player) => this.tokenHtml(player, game.players.indexOf(player) === active)).join("");
         const activeHere = here.some((player) => game.players.indexOf(player) === active);
         const tierCls = FlyRules.isHotDiceMode(game.mode) ? `tier-${FlyRules.hotTierForCell(cell.index)}` : "";
-        return `<button type="button" class="spiral-cell kind-${kind} ${tierCls} ${activeHere ? "is-active-cell" : ""} ${game.mode === "sm" && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
-          <span>${KG.esc(label)}</span>${tokens}
+        return `<button type="button" class="spiral-cell kind-${kind} ${tierCls} ${special >= 0 ? "is-milestone" : ""} ${activeHere ? "is-active-cell" : ""} ${game.mode === "sm" && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
+          ${num}<span>${KG.esc(label)}</span>${tokens}
         </button>`;
       }).join("");
-      return `<div class="spiral-wrap" style="transform:scale(${this.zoom})">
+      return `<div class="spiral-wrap ${hot ? "is-hot-board" : ""}" style="transform:scale(${this.zoom})">
         <div class="spiral-board" data-testid="fly-spiral">${cells}
           <div class="fly-center-dice" data-testid="fly-center-dice">
             ${this.diceHtml(this.shownDice, this.spinning && !this.partnerSpin, this.diceLanded && !this.partnerSpin, "fly-roll", "fly-dice")}
@@ -351,43 +368,57 @@
         const tierInfo = FlyRules.HOT_TIERS[tier] || FlyRules.HOT_TIERS[0];
         const moverName = game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName;
         const res = game.task.hotResult || null;
+        const special = FlyRules.hotSpecialIndex(game.task.cell);
+        const modeKey = game.task.punishMode === "chance" ? "chance" : "destiny";
         const dieIcon = (face) => ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][((face || 1) - 1) % 6];
         const spinA = this.hotSpin === "all" || this.hotSpin === "action";
         const spinT = this.hotSpin === "all" || this.hotSpin === "target";
         const spinP = this.hotSpin === "all" || this.hotSpin === "part";
         const spinD = this.hotSpin === "all" || this.hotSpin === "duration";
-        return `<section class="fly-banner fly-hot-banner" data-testid="fly-banner">
-          <p class="eyebrow">${KG.esc(mode.banner || "熱門三骰")}</p>
-          <div class="hot-badges">
-            <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
-            <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">${tierInfo.name}（${tierInfo.range}）${tierInfo.subtitle}</span>
-          </div>
-          <div class="hot-dice-grid" data-testid="hot-dice-grid">
+        const targetDie = `<button type="button" class="hot-die-card ${spinT ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="target" data-testid="hot-die-target">
+              <span class="hot-die-face">${dieIcon(res?.targetFace || 2)}</span>
+              <small>對象骰</small>
+              <b>${KG.esc(res?.targetName || "點我抽")}</b>
+            </button>`;
+        const durationDie = `<button type="button" class="hot-die-card ${spinD ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="duration" data-testid="hot-die-duration">
+              <span class="hot-die-face">${dieIcon(res?.durationFace || 4)}</span>
+              <small>時數骰</small>
+              <b>${KG.esc(res?.duration || "點我抽")}</b>
+            </button>`;
+        const chanceDice = `<div class="hot-dice-grid" data-testid="hot-dice-grid">
             <button type="button" class="hot-die-card ${spinA ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="action" data-testid="hot-die-action">
               <span class="hot-die-face">${dieIcon(res?.actionFace || 1)}</span>
               <small>動作骰</small>
               <b>${KG.esc(res?.action || "點我抽")}</b>
             </button>
-            <button type="button" class="hot-die-card ${spinT ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="target" data-testid="hot-die-target">
-              <span class="hot-die-face">${dieIcon(res?.targetFace || 2)}</span>
-              <small>對象骰</small>
-              <b>${KG.esc(res?.targetName || "點我抽")}</b>
-            </button>
+            ${targetDie}
             <button type="button" class="hot-die-card ${spinP ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="part" data-testid="hot-die-part">
               <span class="hot-die-face">${dieIcon(res?.partFace || 3)}</span>
               <small>部位骰</small>
               <b>${KG.esc(res?.part || "點我抽")}</b>
             </button>
-            <button type="button" class="hot-die-card ${spinD ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="duration" data-testid="hot-die-duration">
-              <span class="hot-die-face">${dieIcon(res?.durationFace || 4)}</span>
-              <small>時數骰</small>
-              <b>${KG.esc(res?.duration || "點我抽")}</b>
-            </button>
+            ${durationDie}
+          </div>`;
+        const pairDice = `<div class="hot-dice-grid hot-dice-pair" data-testid="hot-dice-pair">${targetDie}${durationDie}</div>`;
+        const switcher = special >= 0 ? "" : `<div class="punish-switch" data-testid="punish-switch" role="tablist">
+            <button type="button" class="punish-opt ${modeKey === "destiny" ? "is-on" : ""}" data-action="fly-punish-mode" data-mode="destiny" data-testid="punish-destiny">✨ 天意</button>
+            <button type="button" class="punish-opt ${modeKey === "chance" ? "is-on" : ""}" data-action="fly-punish-mode" data-mode="chance" data-testid="punish-chance">🎲 機率</button>
+          </div>`;
+        const showChance = special < 0 && modeKey === "chance";
+        const taskLine = showChance ? "" : `<p class="destiny-task" data-testid="destiny-task">${KG.esc(game.task.text)}</p>`;
+        return `<section class="fly-banner fly-hot-banner ${special >= 0 ? "is-special-banner" : ""}" data-testid="fly-banner">
+          ${switcher}
+          <p class="eyebrow">${special >= 0 ? "⭐ 特別處罰" : KG.esc(modeKey === "chance" ? "機率・四骰" : "天意・原始處罰")}</p>
+          <div class="hot-badges">
+            <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
+            <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">${tierInfo.name}（${tierInfo.range}）${tierInfo.subtitle}</span>
           </div>
+          ${taskLine}
+          ${showChance ? chanceDice : pairDice}
           <div class="hot-result-box ${res ? "is-ready" : ""}" data-testid="hot-result">
-            ${res ? KG.esc(res.sentence) : "點擊下方按鈕同時擲四顆骰子，或單點任一骰子重抽"}
+            ${res ? KG.esc(res.sentence) : (showChance ? "點擊下方按鈕同時擲四顆骰子，或單點任一骰子重抽" : "點擊下方按鈕擲對象骰與時數骰，或單點任一骰子重抽")}
           </div>
-          <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">🎲 同時擲四顆骰子</button>
+          <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">${showChance ? "🎲 同時擲四顆骰子" : "🎲 擲對象＆時數骰"}</button>
           <p class="fine">對方說停就停。點擊單顆骰子可單獨重抽。</p>
           <div class="hot-actions-row">
             <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
@@ -451,7 +482,8 @@
     hotEditorHtml(game) {
       if (!this.hotEditorOpen || !FlyRules.isHotDiceMode(game.mode)) return "";
       const pools = FlyRules.normalizeHotPools(this.hotDraft || game.hotPools);
-      const tab = Math.min(2, Math.max(0, Number(this.hotTierTab) || 0));
+      const tab = Math.min(3, Math.max(0, Number(this.hotTierTab) || 0));
+      const specials = FlyRules.normalizeSpecialPunishments(this.hotSpecialDraft || game.specialPunishments);
       const tierInfo = FlyRules.HOT_TIERS[tab] || FlyRules.HOT_TIERS[0];
       const cur = pools[tab];
       const sug = FlyRules.HOT_SUGGESTIONS;
@@ -470,12 +502,15 @@
           <p class="fine">48 格平均分成 3 等份，每段可獨立自訂。點建議設定可加入清單。</p>
           <div class="hot-tabs" data-testid="fly-hot-tabs">
             ${FlyRules.HOT_TIERS.map((t) => `<button type="button" class="hot-tab tier-${t.index} ${t.index === tab ? "is-on" : ""}" data-action="fly-hot-tab" data-tier="${t.index}" data-testid="fly-hot-tab-${t.index}"><b>${t.name}</b><small>${t.range.replace(" 格", "")}</small></button>`).join("")}
+            <button type="button" class="hot-tab hot-tab-special ${tab === 3 ? "is-on" : ""}" data-action="fly-hot-tab" data-tier="3" data-testid="fly-hot-tab-special"><b>⭐ 特別處罰</b><small>17–18／32–33</small></button>
           </div>
           <div class="hot-editor-body">
-          <p class="hot-tier-desc">${tierInfo.name}（${tierInfo.range}）· ${tierInfo.subtitle}</p>
+          ${tab === 3 ? `<p class="hot-tier-desc">⭐ 特別處罰（第17–18格 / 第32–33格中間）</p>
+            <label class="hot-field"><span class="field-label">特別處罰 1（第 17–18 格中間）</span><textarea id="fly-special-0" rows="3" data-testid="fly-special-0">${KG.esc(specials[0])}</textarea></label>
+            <label class="hot-field"><span class="field-label">特別處罰 2（第 32–33 格中間）</span><textarea id="fly-special-1" rows="3" data-testid="fly-special-1">${KG.esc(specials[1])}</textarea></label>` : `<p class="hot-tier-desc">${tierInfo.name}（${tierInfo.range}）· ${tierInfo.subtitle}</p>
           ${field("actions", "動作清單", cur.actions, sug.actions)}
           ${field("parts", "部位清單", cur.parts, sug.parts)}
-          ${field("durations", "時數清單（時間／次數）", cur.durations, sug.durations)}
+          ${field("durations", "時數清單（時間／次數）", cur.durations, sug.durations)}`}
           </div>
           <div class="hot-editor-btns">
             <button type="button" class="btn btn-primary" data-action="fly-hot-save" data-testid="fly-hot-save">儲存設定</button>
@@ -534,7 +569,7 @@
         <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 10]}"></i>${KG.esc(player.nickname)}${player.gender ? `<em class="fly-gender ${player.gender === "F" ? "is-f" : "is-m"}" data-testid="fly-gender-${game.players.indexOf(player)}">${player.gender === "F" ? "♀" : "♂"}</em>` : ""}</button>`).join("")}</div>
         <p class="fly-log" data-testid="fly-log">${this.logHtml(game)}</p>
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
-        ${FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, false) : ""}
+        ${FlyRules.hasPartnerDice(game.mode) && !FlyRules.isHotDiceMode(game.mode) ? this.partnerHtml(game, false) : ""}
         <p class="fly-turn">${game.status === "roll" ? `請 <b>${KG.esc(current.nickname)}</b> 擲骰` : ""}</p>
         ${game.kind === "classic" ? `<div class="btn-row">
           <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>
@@ -559,5 +594,5 @@
   };
 
   window.Fly = Fly;
-  window.FlyStore = { loadGenders, saveGenders, loadPairingRules, savePairingRules, loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools };
+  window.FlyStore = { loadGenders, saveGenders, loadPairingRules, savePairingRules, loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools, loadSpecials, saveSpecials };
 })();
