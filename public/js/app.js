@@ -1417,6 +1417,8 @@
   async function setFlyPunishMode(mode) {
     const game = Fly.game();
     if (!game?.task || !FlyRules.isHotDiceMode(game.mode)) return;
+    if (game.task.punishMode === "destiny" || game.task.punishMode === "chance") return;
+    if (FlyRules.hotSpecialIndex(game.task.cell) >= 0) return;
     game.task.punishMode = mode === "chance" ? "chance" : "destiny";
     if (game.task.hotResult) game.task.hotResult = null;
     if (Fly.mode === "online") await flyEmit("fly:hot-roll", { which: "mode", punishMode: game.task.punishMode });
@@ -1433,12 +1435,12 @@
     await new Promise((resolve) => setTimeout(resolve, 240));
     Fly.hotSpin = null;
     if (Fly.mode === "solo") {
-      FlyRules.rollHotDice(game, which || "all", game.hotPools, { punishMode: game.task.punishMode || "destiny" });
+      FlyRules.rollHotDice(game, which || "all", game.hotPools, { punishMode: game.task.punishMode || null });
       Fly.beep(720);
       paint();
       return;
     }
-    await flyEmit("fly:hot-roll", { which: which || "all", punishMode: game.task.punishMode || "destiny" });
+    await flyEmit("fly:hot-roll", { which: which || "all", punishMode: game.task.punishMode || null });
     paint();
   }
 

@@ -352,7 +352,7 @@ test("online room syncs 熱門 custom pools and 3-dice roll", () => {
   });
   store.start(code, hostId);
   store.roll(code, hostId, 2);
-  store.rollHot(code, p2.session.playerId, { which: "all" });
+  store.rollHot(code, p2.session.playerId, { which: "all", punishMode: "chance" });
   const view = store.view(store.rooms.get(code), p3.session.playerId);
   assert.equal(view.mode, "trio-mix");
   assert.equal(view.modeName, "三人・熱門");
@@ -538,7 +538,7 @@ test("online room syncs 4-dice pools with durations and duration rerolls", () =>
   });
   store.start(code, hostId);
   store.roll(code, hostId, 2);
-  store.rollHot(code, hostId, { which: "all" });
+  store.rollHot(code, hostId, { which: "all", punishMode: "chance" });
   const room = store.rooms.get(code);
   assert.deepEqual(room.game.hotPools[0].durations, ["30秒", "1分鐘"]);
   assert.deepEqual(room.game.hotPools[1].durations.length > 0, true);
@@ -646,10 +646,18 @@ test("熱門 spiral has 50 cells with customizable milestones and destiny/chance
   game.players[0].pos = 0;
   game.turn = 0;
   rules.rollSpiral(game, 1);
+  assert.equal(game.task.punishMode == null, true);
+  assert.throws(() => rules.rollHotDice(game, "all", game.hotPools), /請先選擇/);
   const destiny = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "destiny", target: 0, duration: 0 });
   assert.equal(destiny.punishMode, "destiny");
   assert.match(destiny.sentence, /執行「/);
   assert.equal(destiny.sentence.includes("的 "), false);
+  const locked = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "chance", target: 0, duration: 0 });
+  assert.equal(locked.punishMode, "destiny");
+  game.status = "roll";
+  game.turn = 0;
+  rules.rollSpiral(game, 1);
+  assert.equal(game.task.punishMode == null, true);
   const chance = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "chance", target: 0, duration: 0 });
   assert.equal(chance.punishMode, "chance");
   assert.match(chance.sentence, /的 /);

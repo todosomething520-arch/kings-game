@@ -369,7 +369,22 @@
         const moverName = game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName;
         const res = game.task.hotResult || null;
         const special = FlyRules.hotSpecialIndex(game.task.cell);
+        const picked = game.task.punishMode === "chance" || game.task.punishMode === "destiny";
         const modeKey = game.task.punishMode === "chance" ? "chance" : "destiny";
+        if (special < 0 && !picked) {
+          const orig = FlyRules.hotOriginalIndex(game.task.cell);
+          return `<section class="fly-banner fly-hot-banner fly-choose-banner" data-testid="fly-banner" data-choose="1">
+            <div class="hot-badges">
+              <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
+              <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">第 ${orig + 1} 格 · ${tierInfo.name}（${tierInfo.range}）</span>
+            </div>
+            <p class="choose-prompt" data-testid="choose-prompt">請選擇處罰方式</p>
+            <div class="punish-choice" data-testid="punish-switch">
+              <button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="destiny" data-testid="punish-destiny"><b>✨ 天意</b><small>揭曉此格原始處罰＋對象＆時數骰</small></button>
+              <button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="chance" data-testid="punish-chance"><b>🎲 機率</b><small>啟動四顆命運骰子隨機組合</small></button>
+            </div>
+          </section>`;
+        }
         const dieIcon = (face) => ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][((face || 1) - 1) % 6];
         const spinA = this.hotSpin === "all" || this.hotSpin === "action";
         const spinT = this.hotSpin === "all" || this.hotSpin === "target";
@@ -400,10 +415,7 @@
             ${durationDie}
           </div>`;
         const pairDice = `<div class="hot-dice-grid hot-dice-pair" data-testid="hot-dice-pair">${targetDie}${durationDie}</div>`;
-        const switcher = special >= 0 ? "" : `<div class="punish-switch" data-testid="punish-switch" role="tablist">
-            <button type="button" class="punish-opt ${modeKey === "destiny" ? "is-on" : ""}" data-action="fly-punish-mode" data-mode="destiny" data-testid="punish-destiny">✨ 天意</button>
-            <button type="button" class="punish-opt ${modeKey === "chance" ? "is-on" : ""}" data-action="fly-punish-mode" data-mode="chance" data-testid="punish-chance">🎲 機率</button>
-          </div>`;
+        const switcher = special >= 0 ? "" : `<p class="punish-locked" data-testid="punish-locked">${modeKey === "chance" ? "🎲 機率" : "✨ 天意"}</p>`;
         const showChance = special < 0 && modeKey === "chance";
         const taskLine = showChance ? "" : `<p class="destiny-task" data-testid="destiny-task">${KG.esc(game.task.text)}</p>`;
         return `<section class="fly-banner fly-hot-banner ${special >= 0 ? "is-special-banner" : ""}" data-testid="fly-banner">

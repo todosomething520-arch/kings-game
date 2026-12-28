@@ -1272,3 +1272,13 @@ body:has(.fly-play) .topbar .brand, body:has(.fly-play) .brand-name { font-size:
 }
 .fly-play .is-hot-board .fly-center-roll { left: 46px; top: 64px; }
 .fly-play .is-hot-board .fly-center-roll { left: 44px; padding: 3px 6px; font-size: 12px; }
+.choose-prompt { font-size: 22px; font-weight: 800; margin: 10px 0 12px; text-align: center; }
+.punish-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.punish-card {
+  min-height: 118px; border-radius: 16px; border: 1px solid rgba(255, 211, 106, 0.55);
+  background: #24162f; color: #fff; padding: 14px 10px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+}
+.punish-card b { font-size: 22px; }
+.punish-card small { font-size: 13px; line-height: 1.35; color: #ffe7a3; }
+.punish-locked { margin: 0 0 6px; text-align: center; font-size: 18px; font-weight: 800; color: #ffe7a3; }
