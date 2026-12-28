@@ -211,7 +211,7 @@ test("flychess route and two clients sync a spiral roll", async () => {
 test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids", async () => {
   const rules = await import("../lib/flychess-rules.js");
   assert.deepEqual(rules.FLY_CATEGORIES.map((c) => c.name), ["雙人", "三人", "多人", "特殊"]);
-  assert.deepEqual(rules.FLY_LEVELS.map((l) => l.name), ["單純", "熱情", "火辣", "綜合", "自訂"]);
+  assert.deepEqual(rules.FLY_LEVELS.map((l) => l.name), ["單純", "熱情", "火辣", "熱門", "自訂"]);
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光|大腿內側|吸吮|吸允/;
   for (const cat of rules.FLY_CATEGORIES) {
     for (const level of rules.FLY_LEVELS) {
@@ -229,10 +229,14 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
   assert.equal(rules.modeById("couple-hot").min, 2);
   assert.equal(rules.modeById("trio-warm").defaults.join(","), "彥祖,美女,于晏");
   assert.equal(rules.modeById("multi-mix").min, 4);
-  const mix = rules.defaultBoard("couple-mix").map((c) => c.text);
-  assert.equal(mix[0], rules.defaultBoard("couple-simple")[0].text);
-  assert.equal(mix[16], rules.defaultBoard("couple-warm")[16].text);
-  assert.equal(mix[32], rules.defaultBoard("couple-hot")[32].text);
+  const mix = rules.defaultBoard("couple-mix");
+  assert.equal(mix[0].label, "一段抽獎");
+  assert.equal(mix[16].label, "二段抽獎");
+  assert.equal(mix[33].label, "三段抽獎");
+  assert.equal(rules.modeById("couple-mix").name, "雙人・熱門");
+  assert.equal(rules.modeById("trio-mix").name, "三人・熱門");
+  assert.equal(rules.modeById("multi-mix").name, "多人・熱門");
+  assert.equal(rules.modeById("special-mix").name, "特殊・熱門");
   assert.equal(rules.hasPartnerDice("trio"), true);
   assert.equal(rules.hasPartnerDice("trio-hot"), true);
   assert.equal(rules.hasPartnerDice("couple-hot"), false);
@@ -261,4 +265,95 @@ test("online rooms accept the 20 new mode ids and legacy ids", () => {
   store.setMode(code, host, "not-a-mode");
   assert.equal(store.rooms.get(code).mode, "classic");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("熱門 3-dice mode splits 48 cells into 3 tiers, excludes mover, validates custom pools, and stays non-explicit", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  assert.equal(rules.isHotDiceMode("couple-mix"), true);
+  assert.equal(rules.isHotDiceMode("trio-mix"), true);
+  assert.equal(rules.isHotDiceMode("multi-mix"), true);
+  assert.equal(rules.isHotDiceMode("special-mix"), true);
+  assert.equal(rules.isHotDiceMode("trio-warm"), false);
+
+  assert.equal(rules.hotTierForCell(0), 0);
+  assert.equal(rules.hotTierForCell(15), 0);
+  assert.equal(rules.hotTierForCell(16), 1);
+  assert.equal(rules.hotTierForCell(31), 1);
+  assert.equal(rules.hotTierForCell(32), 2);
+  assert.equal(rules.hotTierForCell(47), 2);
+
+  const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光|大腿內側|吸吮|吸允/;
+  for (const tier of rules.HOT_TIERS) {
+    assert.equal(tier.actions.length >= 6, true);
+    assert.equal(tier.parts.length >= 6, true);
+    for (const item of [...tier.actions, ...tier.parts]) {
+      assert.equal(banned.test(item), false, item);
+    }
+  }
+
+  const normalized = rules.normalizeHotPools([
+    { actions: "自訂動作A、自訂動作B\n自訂動作C", parts: "" },
+    { actions: [], parts: ["耳垂", "下巴"] },
+  ]);
+  assert.deepEqual(normalized[0].actions, ["自訂動作A", "自訂動作B", "自訂動作C"]);
+  assert.deepEqual(normalized[0].parts, rules.HOT_TIERS[0].parts);
+  assert.deepEqual(normalized[1].actions, rules.HOT_TIERS[1].actions);
+  assert.deepEqual(normalized[1].parts, ["耳垂", "下巴"]);
+  assert.deepEqual(normalized[2].actions, rules.HOT_TIERS[2].actions);
+
+  const game = rules.createSpiralGame(
+    [
+      { id: "a", nickname: "彥祖" },
+      { id: "b", nickname: "美女" },
+      { id: "c", nickname: "于晏" },
+    ],
+    "trio-mix",
+    null,
+    normalized
+  );
+  rules.rollSpiral(game, 3);
+  assert.equal(game.status, "task");
+  assert.equal(game.lastMoverIndex, 0);
+
+  for (let i = 0; i < 12; i++) {
+    const res = rules.rollHotDice(game, "all", game.hotPools, { action: i, target: i, part: i });
+    assert.equal(res.tier, 0);
+    assert.notEqual(res.targetIndex, 0);
+    assert.equal(normalized[0].actions.includes(res.action), true);
+    assert.equal(normalized[0].parts.includes(res.part), true);
+    assert.equal(res.sentence.includes(res.moverName) && res.sentence.includes(res.targetName), true);
+  }
+
+  const prev = { ...game.task.hotResult };
+  const onlyPart = rules.rollHotDice(game, "part", game.hotPools, { part: 2 });
+  assert.equal(onlyPart.action, prev.action);
+  assert.equal(onlyPart.targetIndex, prev.targetIndex);
+  assert.equal(onlyPart.part, normalized[0].parts[2]);
+
+  rules.renamePlayers(game, ["阿保", "小美", "阿晏"]);
+  assert.equal(game.task.hotResult.moverName, "阿保");
+  assert.equal(game.task.hotResult.sentence.startsWith("阿保 對 "), true);
+});
+
+test("online room syncs 熱門 custom pools and 3-dice roll", () => {
+  const store = createFlyStore();
+  const host = store.create({ nickname: "彥祖" });
+  const code = host.session.code;
+  const hostId = host.session.playerId;
+  const p2 = store.join({ code, nickname: "美女" });
+  const p3 = store.join({ code, nickname: "于晏" });
+  store.setMode(code, hostId, "trio-mix");
+  store.setHotPools(code, hostId, {
+    category: "trio",
+    pools: [{ actions: ["抱抱5秒"], parts: ["肩膀"] }, {}, {}],
+  });
+  store.start(code, hostId);
+  store.roll(code, hostId, 2);
+  store.rollHot(code, p2.session.playerId, { which: "all" });
+  const view = store.view(store.rooms.get(code), p3.session.playerId);
+  assert.equal(view.mode, "trio-mix");
+  assert.equal(view.modeName, "三人・熱門");
+  assert.equal(view.game.task.hotResult.action, "抱抱5秒");
+  assert.equal(view.game.task.hotResult.part, "肩膀");
+  assert.notEqual(view.game.task.hotResult.targetIndex, 0);
 });

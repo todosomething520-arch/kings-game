@@ -969,3 +969,97 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
 .fly-legacy-btn { padding: 5px 9px; }
 .fly-online-row { margin-top: 4px; }
 .fly-online-row .btn { min-height: 42px; padding-top: 8px; padding-bottom: 8px; }
+
+/* 熱門三骰處罰模式 — ultra-lightweight flat styling, no blur, no multi-shadow */
+.spiral-cell.tier-0.kind-task { border-color: rgba(74, 214, 198, 0.52); background: #10232b; }
+.spiral-cell.tier-1.kind-task { border-color: rgba(196, 128, 255, 0.55); background: #211533; }
+.spiral-cell.tier-2.kind-task { border-color: rgba(255, 92, 146, 0.62); background: #2e1323; }
+.fly-hot-banner { padding: 14px 12px; gap: 10px; max-width: 366px; }
+.hot-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.hot-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: #1b1329;
+}
+.hot-mover { border-color: rgba(255, 193, 77, 0.55); color: #ffd479; }
+.hot-tier-badge.tier-0 { border-color: rgba(74, 214, 198, 0.6); color: #7ef0e3; background: #10232b; }
+.hot-tier-badge.tier-1 { border-color: rgba(196, 128, 255, 0.65); color: #dfb6ff; background: #211533; }
+.hot-tier-badge.tier-2 { border-color: rgba(255, 92, 146, 0.7); color: #ff9ec0; background: #2e1323; }
+.hot-dice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.hot-die-card {
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 14px;
+  background: #1c132b;
+  color: inherit;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 98px;
+  touch-action: manipulation;
+  transition: transform 0.16s ease;
+}
+.hot-die-card:active { transform: scale(0.95); }
+.hot-die-card.is-tumbling { transform: rotate(10deg) scale(1.05); border-color: #ff4d8d; }
+.hot-die-face { font-size: 1.65rem; line-height: 1; color: #ffc14d; }
+.hot-die-card small { font-size: 0.72rem; color: var(--muted); }
+.hot-die-card b { font-size: 0.92rem; line-height: 1.2; text-align: center; word-break: break-word; }
+.hot-result-box {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: #140e20;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
+}
+.hot-result-box.is-ready {
+  border-color: rgba(255, 77, 141, 0.65);
+  background: #27132b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.hot-roll-btn { width: 100%; min-height: 46px; }
+.hot-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.hot-actions-row .btn { min-height: 42px; padding: 8px 6px; font-size: 0.9rem; }
+.hot-editor-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; max-height: 90vh; overflow-y: auto; }
+.hot-editor-card h2 { font-size: 1.2rem; margin: 0; }
+.hot-editor-card .btn { min-height: 40px; padding: 8px 10px; }
+.hot-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.hot-tab {
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 12px;
+  background: #16101f;
+  color: inherit;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  touch-action: manipulation;
+}
+.hot-tab b { font-size: 0.88rem; }
+.hot-tab small { font-size: 0.72rem; color: var(--muted); }
+.hot-tab.is-on { border-color: #ff4d8d; background: #2a1630; }
+.hot-tier-desc { font-size: 0.84rem; color: #ffc14d; margin: 0; font-weight: 700; }
+.hot-editor-card textarea {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: #120d1b;
+  color: #fff;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  line-height: 1.32;
+  height: 98px;
+}
+.hot-editor-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

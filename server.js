@@ -296,7 +296,7 @@ export function createServerApp(options = {}) {
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
   renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
@@ -690,6 +690,8 @@ export function createServerApp(options = {}) {
     socket.on("fly:settings", (payload = {}, ack) => flyAction("setSettings", payload, ack));
     socket.on("fly:rename", (payload = {}, ack) => flyAction("rename", payload.names, ack));
     socket.on("fly:partner", (_payload = {}, ack) => flyAction("partner", undefined, ack));
+    socket.on("fly:hot-roll", (payload = {}, ack) => flyAction("rollHot", payload, ack));
+    socket.on("fly:hot-pools", (payload = {}, ack) => flyAction("setHotPools", payload, ack));
 
     socket.on("disconnect", () => {
       if (socket.data.replaced) return;

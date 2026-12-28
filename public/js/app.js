@@ -505,6 +505,12 @@
     if (action === "fly-names-save") return saveFlyNames(false);
     if (action === "fly-names-reset") return saveFlyNames(true);
     if (action === "fly-partner") return rollFlyPartner();
+    if (action === "fly-hot-roll") return rollFlyHot(el.dataset.which || "all");
+    if (action === "fly-hot-editor") return openFlyHotEditor();
+    if (action === "fly-hot-tab") return switchFlyHotTab(Number(el.dataset.tier));
+    if (action === "fly-hot-save") return saveFlyHotPools(false);
+    if (action === "fly-hot-reset") return saveFlyHotPools(true);
+    if (action === "fly-hot-close") { Fly.hotEditorOpen = false; paint(); return; }
     if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; Fly.bulkOpen = false; paint(); return; }
     if (action === "fly-bulk") { Fly.bulkOpen = true; paint(); return; }
     if (action === "fly-bulk-close") { Fly.bulkOpen = false; paint(); return; }
@@ -1199,6 +1205,78 @@
       if (!res.ok) return;
     }
     Fly.namesOpen = false;
+    paint();
+  }
+
+  function syncFlyHotDraft() {
+    if (!Fly.hotDraft) return;
+    const actionsEl = document.getElementById("fly-hot-actions");
+    const partsEl = document.getElementById("fly-hot-parts");
+    if (!actionsEl || !partsEl) return;
+    const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
+    Fly.hotDraft[tab] = {
+      actions: FlyRules.parseHotItems(actionsEl.value),
+      parts: FlyRules.parseHotItems(partsEl.value),
+    };
+  }
+
+  function openFlyHotEditor() {
+    const game = Fly.game();
+    if (!game || !FlyRules.isHotDiceMode(game.mode)) return;
+    const mode = FlyRules.modeById(game.mode);
+    const base = game.hotPools || FlyStore.loadHotPools(mode.category);
+    Fly.hotDraft = FlyRules.normalizeHotPools(base);
+    Fly.hotTierTab = game.task ? FlyRules.hotTierForCell(game.task.cell) : 0;
+    Fly.hotEditorOpen = true;
+    paint();
+  }
+
+  function switchFlyHotTab(nextTab) {
+    syncFlyHotDraft();
+    Fly.hotTierTab = Math.min(2, Math.max(0, Number(nextTab) || 0));
+    paint();
+  }
+
+  async function saveFlyHotPools(reset) {
+    const game = Fly.game();
+    if (!game || !FlyRules.isHotDiceMode(game.mode)) return;
+    const mode = FlyRules.modeById(game.mode);
+    const cat = mode.category || "couple";
+    let pools;
+    if (reset) {
+      FlyStore.clearHotPools(cat);
+      pools = FlyRules.defaultHotPools();
+      Fly.hotDraft = pools.map((t) => ({ actions: [...t.actions], parts: [...t.parts] }));
+    } else {
+      syncFlyHotDraft();
+      pools = FlyRules.normalizeHotPools(Fly.hotDraft);
+      FlyStore.saveHotPools(cat, pools);
+    }
+    game.hotPools = pools;
+    if (Fly.mode === "online") {
+      await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools });
+    }
+    if (!reset) Fly.hotEditorOpen = false;
+    KG.toast(reset ? "已還原三段預設" : "已儲存三段動作與部位");
+    paint();
+  }
+
+  async function rollFlyHot(which) {
+    const game = Fly.game();
+    if (!game || !FlyRules.isHotDiceMode(game.mode) || game.status !== "task") return;
+    if (Fly.hotSpin) return;
+    Fly.hotSpin = which || "all";
+    Fly.beep(580);
+    paint();
+    await new Promise((resolve) => setTimeout(resolve, 240));
+    Fly.hotSpin = null;
+    if (Fly.mode === "solo") {
+      FlyRules.rollHotDice(game, which || "all", game.hotPools);
+      Fly.beep(720);
+      paint();
+      return;
+    }
+    await flyEmit("fly:hot-roll", { which: which || "all" });
     paint();
   }
 
