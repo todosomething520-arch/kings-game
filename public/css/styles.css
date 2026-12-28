@@ -1088,3 +1088,93 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
 .fly-rule { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
 .fly-rule input { width: 18px; height: 18px; accent-color: #ff4d8d; }
 .fly-players-card .btn { min-height: 40px; }
+
+/* 光頭骰子 — flat, lightweight, single-screen */
+.bald-screen h1 { font-size: 1.7rem; }
+.bald-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; background: #140e20; }
+.bald-tab { border: 0; border-radius: 999px; background: transparent; color: var(--muted); padding: 7px 8px; font-weight: 700; font-size: 0.86rem; }
+.bald-tab.is-on { background: #2a1630; color: #fff; border: 1px solid #ff4d8d; }
+.bald-setup { display: flex; flex-direction: column; gap: 10px; }
+.bald-setup-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bald-setup select, .bald-name input { width: 100%; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: #16101f; color: #fff; padding: 8px; font-size: 0.92rem; }
+.bald-names { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bald-name { display: flex; align-items: center; gap: 6px; }
+.bald-name i { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; }
+.bald-check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.92rem; }
+.bald-check input { width: 18px; height: 18px; accent-color: #ff4d8d; }
+.bald-play { gap: 8px; }
+.bald-top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.bald-pool { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 10px; border: 1px solid rgba(255,193,77,0.45); border-radius: 16px; background: #1b1329; }
+.bald-pool small { color: #ffc14d; font-weight: 700; letter-spacing: 0.08em; }
+.bald-pool b { font-family: var(--display); font-size: 3.2rem; line-height: 1; color: #ffe7a3; }
+.bald-pool span { color: var(--muted); font-size: 0.76rem; }
+.bald-free-total { font-size: 1.2rem; min-height: 84px; justify-content: center; }
+.bald-free-total b { font-size: 3rem; }
+.bald-big { color: #ff9ec0 !important; font-size: 2rem !important; }
+.bald-scores { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.bald-scores::-webkit-scrollbar { display: none; }
+.bald-score { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; padding: 4px 10px; font-size: 0.9rem; font-weight: 700; }
+.bald-score i { width: 10px; height: 10px; border-radius: 50%; }
+.bald-score b { color: #ffe7a3; }
+.bald-score.is-on { border-color: #ffc14d; background: #2a2214; }
+.bald-score.is-winner { border-color: #3dffb0; }
+.bald-bowl {
+  position: relative;
+  width: min(330px, 86vw);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 6px solid #5a3a2a;
+  background: radial-gradient(circle at 50% 42%, #2b1d3a 0%, #1a1126 62%, #120c1b 100%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: 12% 9%;
+  gap: 4px;
+  color: inherit;
+}
+.bald-die {
+  width: 62px;
+  height: 62px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fffaf0, #efe3cc);
+  border: 1px solid #d8c7a6;
+  display: grid;
+  place-items: center;
+}
+.bald-die.is-tumbling { animation: bald-tumble 0.42s ease-out both; animation-delay: calc(var(--d) * 18ms); }
+@keyframes bald-tumble {
+  0% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(-10px) rotate(120deg); }
+  70% { transform: translateY(3px) rotate(250deg); }
+  100% { transform: translateY(0) rotate(360deg); }
+}
+.bald-shine { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff, #f3ead8 70%); }
+.bald-pips { width: 44px; height: 44px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); place-items: center; }
+.bald-pips i { width: 10px; height: 10px; border-radius: 50%; background: transparent; }
+.bald-pips i.on { background: #1a1a1a; }
+.bald-pips i.on.red { background: #d7263d; }
+.bald-result { text-align: center; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: #16101f; font-weight: 700; font-size: 0.92rem; line-height: 1.35; }
+.bald-result.is-bald, .bald-result.is-bald-penalty { border-color: rgba(255,255,255,0.3); }
+.bald-result.is-take { border-color: rgba(61,255,176,0.5); }
+.bald-result.is-burst { border-color: rgba(255,77,141,0.6); }
+.bald-result.is-exact, .bald-result.is-grand { border-color: #ffc14d; color: #ffe7a3; }
+.bald-standings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 0.88rem; }
+.bald-standings li { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.bald-roll-btn { width: 100%; min-height: 48px; font-size: 1.1rem; }
+.bald-history { display: flex; gap: 6px; overflow-x: auto; justify-content: flex-start; min-height: 32px; align-items: center; }
+.bald-history span { flex: 0 0 auto; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 3px 10px; font-weight: 700; }
+.bald-history span.is-bald { color: #ff9ec0; }
+.bald-modal { position: fixed; inset: 0; background: rgba(5,3,10,0.82); display: grid; place-items: center; padding: 18px; z-index: 30; }
+.bald-modal-card { width: min(360px, 100%); background: #16101f; border: 1px solid rgba(255,255,255,0.16); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.bald-rules-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; line-height: 1.4; }
+@media (max-height: 860px) {
+  .bald-bowl { width: min(300px, 80vw); }
+  .bald-die { width: 56px; height: 56px; }
+  .bald-pool b { font-size: 2.8rem; }
+}
+[data-testid="party-lobby"] { gap: 8px; }
+[data-testid="party-lobby"] .game-card { padding: 12px 16px; gap: 3px; }
+[data-testid="party-lobby"] h1 { font-size: 2.2rem; }

@@ -310,7 +310,7 @@ export function createServerApp(options = {}) {
     }),
   );
 
-  app.get(["/login", "/kings", "/truth", "/flychess"], (_req, res) => {
+  app.get(["/login", "/kings", "/truth", "/flychess", "/balddice"], (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.join(publicDir, "index.html"));
   });

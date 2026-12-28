@@ -178,6 +178,7 @@
 
     if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
     if (String(app.mode).startsWith("fly")) return flyHtml();
+    if (String(app.mode).startsWith("bald")) return Bald.html();
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "boot") {
       return `<section class="screen boot"><p class="eyebrow">OB-PARTY GAME</p><h1>正在進來…</h1></section>`;
@@ -189,7 +190,7 @@
     return `<section class="screen" data-testid="party-lobby">
       <p class="eyebrow">今晚玩什麼</p>
       <h1>OB-PARTY GAME</h1>
-      <p class="lede">三個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
+      <p class="lede">四個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
       <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
       <button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
         <span class="eyebrow">國王遊戲</span>
@@ -205,6 +206,11 @@
         <span class="eyebrow">飛行棋</span>
         <strong>擲骰走棋，踩到任務就挑戰</strong>
         <span class="fine">經典、情侶、KTV、深夜和自訂，單機或開房。</span>
+      </button>
+      <button type="button" class="game-card glass" data-action="go-bald" data-testid="game-bald">
+        <span class="eyebrow">光頭骰子</span>
+        <strong>6 顆單面骰・彩池搶分 / 自由搖骰碗</strong>
+        <span class="fine">盲公骰，每顆只有一面有點數，光頭就是 0 點。</span>
       </button>
     </section>`;
   }
@@ -371,6 +377,7 @@
           if (next.startsWith("/kings")) enterKings();
           else if (next.startsWith("/truth")) enterTruth();
           else if (next.startsWith("/flychess")) enterFly();
+          else if (next.startsWith("/balddice")) enterBald();
           else showLobby();
         },
       });
@@ -477,6 +484,15 @@
     if (action === "go-kings") return enterKings();
     if (action === "go-truth") return enterTruth();
     if (action === "go-fly") return enterFly();
+    if (action === "go-bald") return enterBald();
+    if (action === "bald-mode") return Bald.switchMode(el.dataset.mode);
+    if (action === "bald-start") { Bald.startPool(); paint({ resetScroll: true }); return; }
+    if (action === "bald-start-free") { Bald.startFree(); paint({ resetScroll: true }); return; }
+    if (action === "bald-roll") return Bald.roll();
+    if (action === "bald-again") { Bald.game = BaldRules.createPoolGame(Bald.setup); Bald.game.round = (Bald.roundSeen || 1) + 1; Bald.roundSeen = Bald.game.round; paint(); return; }
+    if (action === "bald-lobby") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.screen = "lobby"; Bald.rulesOpen = false; paint({ resetScroll: true }); return; }
+    if (action === "bald-rules") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.rulesOpen = true; paint(); return; }
+    if (action === "bald-rules-close") { Bald.rulesOpen = false; paint(); return; }
     if (action === "fly-menu") { app.mode = "fly-menu"; paint({ resetScroll: true }); return; }
     if (action === "fly-create") { app.mode = "fly-setup"; app.flySetup = "create"; paint({ resetScroll: true }); return; }
     if (action === "fly-join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
@@ -801,6 +817,11 @@
     void route(el.dataset.action, el);
   });
 
+  document.addEventListener("change", (event) => {
+    if (event.target?.id !== "bald-count") return;
+    Bald.readSetupForm();
+    paint();
+  });
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.dataset.action) return;
@@ -964,6 +985,15 @@
     if (app.mode !== "online" && app.mode !== "join") showHome();
   }
 
+  function enterBald() {
+    if (!requireLogin("/balddice")) return;
+    app.game = "balddice";
+    history.replaceState({}, "", "/balddice");
+    app.mode = "bald";
+    Bald.open();
+    paint({ resetScroll: true });
+  }
+
   function enterFly() {
     if (!requireLogin("/flychess")) return;
     app.game = "flychess";
@@ -1029,6 +1059,7 @@
     if (next.startsWith("/kings")) enterKings();
     else if (next.startsWith("/truth")) enterTruth();
     else if (next.startsWith("/flychess")) enterFly();
+          else if (next.startsWith("/balddice")) enterBald();
     else showLobby();
   }
 
@@ -1053,6 +1084,10 @@
     }
     if (path.startsWith("/flychess")) {
       enterFly();
+      return;
+    }
+    if (path.startsWith("/balddice")) {
+      enterBald();
       return;
     }
     showLobby();
