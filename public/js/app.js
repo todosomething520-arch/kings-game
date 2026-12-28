@@ -319,7 +319,22 @@
     </section>`;
   }
 
+
+  function autoSizeTextarea(el) {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.max(120, el.scrollHeight + 4) + "px";
+  }
+
+  function autoSizeHotTextareas() {
+    document.querySelectorAll(".hot-editor-card textarea").forEach(autoSizeTextarea);
+  }
+
   function paint({ resetScroll = false } = {}) {
+    const hotBody = document.querySelector(".hot-editor-body");
+    const hotScroll = hotBody ? hotBody.scrollTop : 0;
+    const hotCard = document.querySelector(".hot-editor-card");
+    const hotCardScroll = hotCard ? hotCard.scrollTop : 0;
     const view = $("view");
     const active = document.activeElement;
     const focusId = active?.id;
@@ -339,6 +354,11 @@
     }
     if (resetScroll) window.scrollTo(0, 0);
     else window.scrollTo(0, scrollY);
+    const nextBody = document.querySelector(".hot-editor-body");
+    if (nextBody) nextBody.scrollTop = hotScroll;
+    const nextCard = document.querySelector(".hot-editor-card");
+    if (nextCard) nextCard.scrollTop = hotCardScroll;
+    autoSizeHotTextareas();
     if (app.mode === "login") mountGoogle();
   }
 
@@ -836,6 +856,7 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target);
     if (target?.id === "custom-text") {
       const ctx = draftContext();
       if (!ctx) return;
@@ -1339,6 +1360,19 @@
     };
   }
 
+  function refreshHotField(key) {
+    const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
+    const list = Fly.hotDraft?.[tab]?.[key] || [];
+    const ta = document.getElementById("fly-hot-" + key);
+    if (ta) {
+      ta.value = list.join("\n");
+      autoSizeTextarea(ta);
+    }
+    document.querySelectorAll(`[data-testid="fly-hot-chip-${key}"]`).forEach((chip) => {
+      chip.classList.toggle("is-on", list.includes(chip.dataset.item));
+    });
+  }
+
   function addFlyHotChip(key, item) {
     const game = Fly.game();
     if (!game || !Fly.hotDraft || !["actions", "parts", "durations"].includes(key)) return;
@@ -1348,7 +1382,7 @@
     if (!list.includes(item)) list.push(item);
     Fly.hotDraft[tab][key] = list;
     Fly.hotDraft = FlyRules.normalizeHotPools(Fly.hotDraft);
-    paint();
+    refreshHotField(key);
   }
 
   function applyFlyHotSuggest(key) {
@@ -1362,7 +1396,7 @@
     for (const item of base) if (!list.includes(item)) list.push(item);
     Fly.hotDraft[tab][key] = list;
     Fly.hotDraft = FlyRules.normalizeHotPools(Fly.hotDraft);
-    paint();
+    refreshHotField(key);
   }
 
   function openFlyHotEditor() {
