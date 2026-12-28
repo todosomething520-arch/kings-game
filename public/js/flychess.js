@@ -498,7 +498,7 @@
       const specials = FlyRules.normalizeSpecialPunishments(this.hotSpecialDraft || game.specialPunishments);
       const tierInfo = FlyRules.HOT_TIERS[tab] || FlyRules.HOT_TIERS[0];
       const cur = pools[tab];
-      const sug = FlyRules.HOT_SUGGESTIONS;
+      const sug = FlyRules.hotSuggestionsForTier(tab);
       const field = (key, label, list, chips) => `<div class="hot-field" data-testid="fly-hot-field-${key}">
             <span class="field-label">${label}（一行一個，或用頓號／逗號分隔）</span>
             <textarea id="fly-hot-${key}" rows="2" data-testid="fly-hot-${key}">${KG.esc(list.join("\n"))}</textarea>
@@ -524,9 +524,16 @@
           ${field("parts", "部位清單", cur.parts, sug.parts)}
           ${field("durations", "時數清單（時間／次數）", cur.durations, sug.durations)}`}
           </div>
+          ${this.hotResetConfirm ? `<div class="hot-reset-confirm" data-testid="fly-hot-reset-confirm">
+            <p>確定要還原「${tab === 3 ? "⭐ 特別處罰" : (FlyRules.HOT_TIERS[tab]?.name || "本段")}」預設嗎？</p>
+            <div class="hot-reset-confirm-btns">
+              <button type="button" class="btn hot-reset-yes" data-action="fly-hot-reset-yes" data-testid="fly-hot-reset-yes">確定還原</button>
+              <button type="button" class="btn btn-ghost" data-action="fly-hot-reset-no" data-testid="fly-hot-reset-no">取消</button>
+            </div>
+          </div>` : ""}
           <div class="hot-editor-btns">
-            <button type="button" class="btn btn-primary" data-action="fly-hot-save" data-testid="fly-hot-save">儲存設定</button>
-            <button type="button" class="btn btn-ghost" data-action="fly-hot-reset" data-testid="fly-hot-reset">還原預設</button>
+            <button type="button" class="btn btn-primary" data-action="fly-hot-save" data-testid="fly-hot-save">儲存三段設定</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-hot-reset" data-testid="fly-hot-reset">${tab === 3 ? "還原特別處罰預設" : "還原本段預設"}</button>
           </div>
           <button type="button" class="btn btn-ghost" data-action="fly-hot-close" data-testid="fly-hot-close">取消</button>
         </div>

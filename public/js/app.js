@@ -529,10 +529,12 @@
     if (action === "fly-hot-editor") return openFlyHotEditor();
     if (action === "fly-hot-tab") return switchFlyHotTab(Number(el.dataset.tier));
     if (action === "fly-hot-save") return saveFlyHotPools(false);
-    if (action === "fly-hot-reset") return saveFlyHotPools(true);
+    if (action === "fly-hot-reset") return askFlyHotReset();
+    if (action === "fly-hot-reset-yes") return confirmFlyHotReset();
+    if (action === "fly-hot-reset-no") { Fly.hotResetConfirm = false; paint(); return; }
     if (action === "fly-hot-chip") return addFlyHotChip(el.dataset.key, el.dataset.item);
     if (action === "fly-hot-apply-suggest") return applyFlyHotSuggest(el.dataset.key);
-    if (action === "fly-hot-close") { Fly.hotEditorOpen = false; paint(); return; }
+    if (action === "fly-hot-close") { Fly.hotEditorOpen = false; Fly.hotResetConfirm = false; paint(); return; }
     if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; Fly.bulkOpen = false; paint(); return; }
     if (action === "fly-bulk") { Fly.bulkOpen = true; paint(); return; }
     if (action === "fly-bulk-close") { Fly.bulkOpen = false; paint(); return; }
@@ -1354,7 +1356,8 @@
     syncFlyHotDraft();
     const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
     const tier = FlyRules.HOT_TIERS[tab];
-    const base = key === "durations" ? FlyRules.HOT_SUGGESTIONS.durations : tier[key];
+    const sug = FlyRules.hotSuggestionsForTier(tab);
+    const base = sug[key] || tier[key];
     const list = Fly.hotDraft[tab][key] || [];
     for (const item of base) if (!list.includes(item)) list.push(item);
     Fly.hotDraft[tab][key] = list;
@@ -1370,6 +1373,7 @@
     Fly.hotDraft = FlyRules.normalizeHotPools(base);
     Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
     Fly.hotTierTab = game.task ? FlyRules.hotTierForCell(game.task.cell) : 0;
+    Fly.hotResetConfirm = false;
     Fly.hotEditorOpen = true;
     paint();
   }
@@ -1377,6 +1381,23 @@
   function switchFlyHotTab(nextTab) {
     syncFlyHotDraft();
     Fly.hotTierTab = Math.min(3, Math.max(0, Number(nextTab) || 0));
+    Fly.hotResetConfirm = false;
+    paint();
+  }
+
+  function askFlyHotReset() {
+    syncFlyHotDraft();
+    Fly.hotResetConfirm = true;
+    paint();
+  }
+
+  function confirmFlyHotReset() {
+    const tab = Math.min(3, Math.max(0, Number(Fly.hotTierTab) || 0));
+    const next = FlyRules.resetHotDraftTier(Fly.hotDraft, Fly.hotSpecialDraft, tab);
+    Fly.hotDraft = next.pools;
+    Fly.hotSpecialDraft = next.specials;
+    Fly.hotResetConfirm = false;
+    KG.toast(tab === 3 ? "已還原特別處罰草稿，按儲存三段設定才會保存" : "已還原本段草稿，按儲存三段設定才會保存");
     paint();
   }
 

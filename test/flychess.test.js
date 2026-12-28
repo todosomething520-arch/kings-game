@@ -479,15 +479,13 @@ test("多人 mode can grow from 4 to 6 players and shrink, keeping turns and tar
 
 test("熱門 4-dice roll includes 時數骰, rerolls one die, and loads old 3-dice pools", async () => {
   const rules = await import("../lib/flychess-rules.js");
-  assert.deepEqual(rules.HOT_SUGGESTIONS.durations, ["10下", "20下", "30下", "30秒", "1分鐘", "2分鐘"]);
+  assert.equal(rules.HOT_SUGGESTIONS.tiers.length, 3);
   const banned = /胸|乳|乳頭|生殖|私密處|性交|做愛|舔|裸|內褲|下體|口交|屁股|臀/;
   for (const tier of rules.HOT_TIERS) {
     assert.equal(tier.durations.length >= 4, true);
     for (const item of [...tier.actions, ...tier.parts, ...tier.durations]) assert.equal(banned.test(item), false, item);
   }
-  for (const item of [...rules.HOT_SUGGESTIONS.actions, ...rules.HOT_SUGGESTIONS.parts, ...rules.HOT_SUGGESTIONS.durations]) {
-    assert.equal(banned.test(item), false, item);
-  }
+  assert.notDeepEqual(rules.hotSuggestionsForTier(0).parts, rules.hotSuggestionsForTier(1).parts);
   assert.equal(rules.FLY_LEVELS.find((l) => l.id === "mix").hint.includes("四骰"), true);
   assert.equal(rules.modeById("trio-mix").banner.includes("四骰"), true);
 
@@ -661,4 +659,32 @@ test("熱門 spiral has 50 cells with customizable milestones and destiny/chance
   const chance = rules.rollHotDice(game, "all", game.hotPools, { punishMode: "chance", target: 0, duration: 0 });
   assert.equal(chance.punishMode, "chance");
   assert.match(chance.sentence, /的 /);
+});
+
+test("single-tier reset leaves other tiers and specials intact, and suggestions differ by tier", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const pools = rules.defaultHotPools().map((tier, i) => ({
+    actions: [`自訂動作${i}`],
+    parts: [`自訂部位${i}`],
+    durations: [`自訂時數${i}`],
+  }));
+  const specials = ["自訂特別一", "自訂特別二"];
+  const tier2 = rules.resetHotDraftTier(pools, specials, 1);
+  assert.deepEqual(tier2.pools[0].actions, ["自訂動作0"]);
+  assert.deepEqual(tier2.pools[2].actions, ["自訂動作2"]);
+  assert.deepEqual(tier2.pools[1], rules.defaultHotPools()[1]);
+  assert.deepEqual(tier2.specials, specials);
+  const onlySpecial = rules.resetHotDraftTier(pools, specials, 3);
+  assert.deepEqual(onlySpecial.pools.map((t) => t.actions), pools.map((t) => t.actions));
+  assert.deepEqual(onlySpecial.specials, rules.DEFAULT_SPECIAL_PUNISHMENTS);
+  const a = rules.hotSuggestionsForTier(0);
+  const b = rules.hotSuggestionsForTier(1);
+  const c = rules.hotSuggestionsForTier(2);
+  assert.deepEqual(a.actions, ["揉", "捏", "拍打", "愛撫", "親"]);
+  assert.deepEqual(a.parts, ["脖子", "胸部", "屁股", "大腿內側"]);
+  assert.deepEqual(b.parts, ["乳頭", "棒棒/穴穴", "胸部", "屁股"]);
+  assert.deepEqual(c.actions, ["女上位", "後入式", "傳教士", "側身式"]);
+  assert.deepEqual(c.parts, ["插入", "咬咬"]);
+  assert.notDeepEqual(a.durations, b.durations);
+  assert.notDeepEqual(b.durations, c.durations);
 });

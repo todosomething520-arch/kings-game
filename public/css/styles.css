@@ -1282,3 +1282,7 @@ body:has(.fly-play) .topbar .brand, body:has(.fly-play) .brand-name { font-size:
 .punish-card b { font-size: 22px; }
 .punish-card small { font-size: 13px; line-height: 1.35; color: #ffe7a3; }
 .punish-locked { margin: 0 0 6px; text-align: center; font-size: 18px; font-weight: 800; color: #ffe7a3; }
+.hot-reset-confirm { border: 1px solid #ff7a6a; background: #3a1820; border-radius: 12px; padding: 10px; }
+.hot-reset-confirm p { margin: 0 0 8px; font-size: 16px; font-weight: 800; color: #ffd2cb; }
+.hot-reset-confirm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hot-reset-yes { background: #e85d4c; color: #fff; border: 0; font-weight: 800; }
