@@ -529,6 +529,8 @@
     if (action === "fly-hot-tab") return switchFlyHotTab(Number(el.dataset.tier));
     if (action === "fly-hot-save") return saveFlyHotPools(false);
     if (action === "fly-hot-reset") return saveFlyHotPools(true);
+    if (action === "fly-hot-chip") return addFlyHotChip(el.dataset.key, el.dataset.item);
+    if (action === "fly-hot-apply-suggest") return applyFlyHotSuggest(el.dataset.key);
     if (action === "fly-hot-close") { Fly.hotEditorOpen = false; paint(); return; }
     if (action === "fly-edit-toggle") { Fly.editing = !Fly.editing; Fly.editCell = null; Fly.bulkOpen = false; paint(); return; }
     if (action === "fly-bulk") { Fly.bulkOpen = true; paint(); return; }
@@ -1319,11 +1321,38 @@
     const actionsEl = document.getElementById("fly-hot-actions");
     const partsEl = document.getElementById("fly-hot-parts");
     if (!actionsEl || !partsEl) return;
+    const durationsEl = document.getElementById("fly-hot-durations");
     const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
     Fly.hotDraft[tab] = {
       actions: FlyRules.parseHotItems(actionsEl.value),
       parts: FlyRules.parseHotItems(partsEl.value),
+      durations: FlyRules.parseHotItems(durationsEl ? durationsEl.value : ""),
     };
+  }
+
+  function addFlyHotChip(key, item) {
+    const game = Fly.game();
+    if (!game || !Fly.hotDraft || !["actions", "parts", "durations"].includes(key)) return;
+    syncFlyHotDraft();
+    const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
+    const list = Fly.hotDraft[tab][key] || [];
+    if (!list.includes(item)) list.push(item);
+    Fly.hotDraft[tab][key] = list;
+    Fly.hotDraft = FlyRules.normalizeHotPools(Fly.hotDraft);
+    paint();
+  }
+
+  function applyFlyHotSuggest(key) {
+    if (!Fly.hotDraft || !["actions", "parts", "durations"].includes(key)) return;
+    syncFlyHotDraft();
+    const tab = Math.min(2, Math.max(0, Number(Fly.hotTierTab) || 0));
+    const tier = FlyRules.HOT_TIERS[tab];
+    const base = key === "durations" ? FlyRules.HOT_SUGGESTIONS.durations : tier[key];
+    const list = Fly.hotDraft[tab][key] || [];
+    for (const item of base) if (!list.includes(item)) list.push(item);
+    Fly.hotDraft[tab][key] = list;
+    Fly.hotDraft = FlyRules.normalizeHotPools(Fly.hotDraft);
+    paint();
   }
 
   function openFlyHotEditor() {
@@ -1352,7 +1381,7 @@
     if (reset) {
       FlyStore.clearHotPools(cat);
       pools = FlyRules.defaultHotPools();
-      Fly.hotDraft = pools.map((t) => ({ actions: [...t.actions], parts: [...t.parts] }));
+      Fly.hotDraft = pools.map((t) => ({ actions: [...t.actions], parts: [...t.parts], durations: [...t.durations] }));
     } else {
       syncFlyHotDraft();
       pools = FlyRules.normalizeHotPools(Fly.hotDraft);

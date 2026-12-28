@@ -1178,3 +1178,24 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
 [data-testid="party-lobby"] { gap: 8px; }
 [data-testid="party-lobby"] .game-card { padding: 12px 16px; gap: 3px; }
 [data-testid="party-lobby"] h1 { font-size: 2.2rem; }
+
+/* 熱門四骰：2x2 grid + suggestion chips */
+.hot-dice-grid { grid-template-columns: repeat(2, 1fr); }
+.hot-dice-grid .hot-die-card { min-height: 74px; flex-direction: row; flex-wrap: wrap; gap: 2px 8px; padding: 8px; }
+.hot-dice-grid .hot-die-card b { flex-basis: 100%; }
+.hot-editor-card { max-height: 90dvh; overflow: hidden; }
+.hot-editor-body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; -webkit-overflow-scrolling: touch; }
+.hot-field { display: flex; flex-direction: column; gap: 4px; }
+.hot-editor-card .hot-field textarea { height: 64px; }
+.hot-suggest { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.hot-suggest-label { font-size: 0.74rem; color: #ffc14d; font-weight: 700; }
+.hot-chip { border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; background: #1c132b; color: inherit; padding: 4px 9px; font-size: 0.78rem; }
+.hot-chip.is-on { border-color: #ff4d8d; background: #2a1630; }
+.hot-chip-apply { border-color: rgba(255,193,77,0.55); color: #ffe7a3; }
+.hot-editor-card .hot-field textarea { height: 46px; }
+.hot-editor-card .fine { font-size: 0.76rem; }
+.hot-result-box { word-break: keep-all; overflow-wrap: anywhere; }
+.hot-editor-card .hot-field textarea { height: 40px; }
+.hot-editor-body { gap: 6px; }
+.hot-editor-card .hot-field textarea { min-height: 0; height: 58px; }
+.hot-editor-card .hot-field textarea { height: 44px; } .hot-editor-card { gap: 6px; } .hot-chip { padding: 3px 8px; }

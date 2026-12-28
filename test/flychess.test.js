@@ -474,3 +474,128 @@ test("多人 mode can grow from 4 to 6 players and shrink, keeping turns and tar
   for (let i = 2; i <= 10; i++) store.join({ code: big.session.code, nickname: "客" + i });
   assert.throws(() => store.join({ code: big.session.code, nickname: "客11" }));
 });
+
+test("熱門 4-dice roll includes 時數骰, rerolls one die, and loads old 3-dice pools", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  assert.deepEqual(rules.HOT_SUGGESTIONS.durations, ["10下", "20下", "30下", "30秒", "1分鐘", "2分鐘"]);
+  const banned = /胸|乳|乳頭|生殖|私密處|性交|做愛|舔|裸|內褲|下體|口交|屁股|臀/;
+  for (const tier of rules.HOT_TIERS) {
+    assert.equal(tier.durations.length >= 4, true);
+    for (const item of [...tier.actions, ...tier.parts, ...tier.durations]) assert.equal(banned.test(item), false, item);
+  }
+  for (const item of [...rules.HOT_SUGGESTIONS.actions, ...rules.HOT_SUGGESTIONS.parts, ...rules.HOT_SUGGESTIONS.durations]) {
+    assert.equal(banned.test(item), false, item);
+  }
+  assert.equal(rules.FLY_LEVELS.find((l) => l.id === "mix").hint.includes("四骰"), true);
+  assert.equal(rules.modeById("trio-mix").banner.includes("四骰"), true);
+
+  const old = rules.normalizeHotPools([
+    { actions: ["我的動作"], parts: ["我的部位"] },
+    { actions: "舊動作A、舊動作B", parts: "舊部位" },
+  ]);
+  assert.deepEqual(old[0].actions, ["我的動作"]);
+  assert.deepEqual(old[0].parts, ["我的部位"]);
+  assert.deepEqual(old[0].durations, rules.HOT_TIERS[0].durations);
+  assert.deepEqual(old[1].actions, ["舊動作A", "舊動作B"]);
+  assert.deepEqual(old[1].durations, rules.HOT_TIERS[1].durations);
+  assert.deepEqual(old[2].durations, rules.HOT_TIERS[2].durations);
+
+  const game = rules.createSpiralGame([
+    { id: "a", nickname: "彥祖" },
+    { id: "b", nickname: "美女" },
+    { id: "c", nickname: "于晏" },
+  ], "trio-mix", null, old);
+  rules.rollSpiral(game, 2);
+  const res = rules.rollHotDice(game, "all", game.hotPools, { action: 0, target: 0, part: 0, duration: 2 });
+  assert.equal(res.action, "我的動作");
+  assert.equal(res.part, "我的部位");
+  assert.notEqual(res.targetIndex, 0);
+  assert.equal(res.duration, old[0].durations[2]);
+  assert.equal(res.sentence, `彥祖 對 ${res.targetName} 的 我的部位 執行「我的動作」× ${res.duration}`);
+
+  const before = { ...game.task.hotResult };
+  const only = rules.rollHotDice(game, "duration", game.hotPools, { duration: 0 });
+  assert.equal(only.duration, old[0].durations[0]);
+  assert.equal(only.action, before.action);
+  assert.equal(only.part, before.part);
+  assert.equal(only.targetIndex, before.targetIndex);
+  assert.equal(only.sentence.endsWith("× " + old[0].durations[0]), true);
+});
+
+test("online room syncs 4-dice pools with durations and duration rerolls", () => {
+  const store = createFlyStore();
+  const host = store.create({ nickname: "彥祖" });
+  const code = host.session.code;
+  const hostId = host.session.playerId;
+  store.join({ code, nickname: "美女" });
+  store.join({ code, nickname: "于晏" });
+  store.setMode(code, hostId, "trio-mix");
+  store.setHotPools(code, hostId, {
+    category: "trio",
+    pools: [{ actions: ["輕親"], parts: ["鎖骨"], durations: ["30秒", "1分鐘"] }, { actions: ["輕揉"], parts: ["背部"] }, {}],
+  });
+  store.start(code, hostId);
+  store.roll(code, hostId, 2);
+  store.rollHot(code, hostId, { which: "all" });
+  const room = store.rooms.get(code);
+  assert.deepEqual(room.game.hotPools[0].durations, ["30秒", "1分鐘"]);
+  assert.deepEqual(room.game.hotPools[1].durations.length > 0, true);
+  const first = room.game.task.hotResult;
+  assert.equal(["30秒", "1分鐘"].includes(first.duration), true);
+  assert.equal(first.sentence.includes("× " + first.duration), true);
+  store.rollHot(code, hostId, { which: "duration" });
+  const view = store.view(room, hostId);
+  assert.equal(["30秒", "1分鐘"].includes(view.game.task.hotResult.duration), true);
+  assert.equal(view.game.task.hotResult.action, "輕親");
+});
+
+test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowed", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const kinds = (game) => rules.hotTargetOptions(game).map((o) => o.kind);
+
+  const trio = rules.createSpiralGame([
+    { id: "a", nickname: "彥祖", gender: "M" },
+    { id: "b", nickname: "美女", gender: "F" },
+    { id: "c", nickname: "小美", gender: "F" },
+  ], "trio-mix");
+  rules.rollSpiral(trio, 2);
+  assert.deepEqual(kinds(trio), ["one", "one", "two", "allOpp"]);
+  const two = rules.rollHotDice(trio, "target", trio.hotPools, { target: 2 });
+  assert.equal(two.targetKind, "two");
+  assert.equal(two.targetName, "兩位異性（美女、小美）");
+  assert.equal(two.sentence.includes("對 兩位異性（美女、小美） 的"), true);
+  rules.renamePlayers(trio, ["阿祖", "美美", "小美"]);
+  assert.equal(trio.task.hotResult.targetName, "兩位異性（美美、小美）");
+  assert.equal(trio.task.hotResult.sentence.includes("兩位異性（美美、小美）"), true);
+
+  rules.setPairingRules(trio, { forbidMF: true });
+  assert.equal(kinds(trio).some((k) => k !== "one"), false);
+
+  const four = rules.createSpiralGame([
+    { id: "a", nickname: "A", gender: "M" },
+    { id: "b", nickname: "B", gender: "F" },
+    { id: "c", nickname: "C", gender: "F" },
+    { id: "d", nickname: "D", gender: "F" },
+    { id: "e", nickname: "E", gender: "M" },
+  ], "multi-mix");
+  rules.rollSpiral(four, 1);
+  assert.equal(four.lastMoverIndex, 0);
+  const k4 = kinds(four);
+  assert.equal(k4.includes("two") && k4.includes("three") && k4.includes("allOpp"), true);
+  const opts = rules.hotTargetOptions(four);
+  const threeSlot = opts.findIndex((o) => o.kind === "three");
+  const three = rules.rollHotDice(four, "target", four.hotPools, { target: threeSlot });
+  assert.equal(three.targetIndexes.length, 3);
+  assert.equal(new Set(three.targetIndexes).size, 3);
+  assert.equal(three.targetIndexes.every((i) => four.players[i].gender === "F"), true);
+  const allSlot = opts.findIndex((o) => o.kind === "allOpp");
+  const all = rules.rollHotDice(four, "target", four.hotPools, { target: allSlot });
+  assert.equal(all.targetName, "所有異性（B、C、D）");
+
+  const couple = rules.createSpiralGame([
+    { id: "a", nickname: "A", gender: "M" },
+    { id: "b", nickname: "B", gender: "F" },
+  ], "couple-mix");
+  rules.rollSpiral(couple, 1);
+  assert.deepEqual(kinds(couple), ["one"]);
+});

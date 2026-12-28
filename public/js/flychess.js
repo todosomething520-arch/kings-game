@@ -287,7 +287,7 @@
         <button type="button" class="text-btn" data-action="fly-back">返回</button>
         <b>${KG.esc(mode.name)}</b>
         <span>
-          ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂三骰</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
+          ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂四骰</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
           ${!FlyRules.isHotDiceMode(mode.id) && mode.tasks && (this.editing || mode.level === "custom") ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
           <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">玩家</button>
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
@@ -355,6 +355,7 @@
         const spinA = this.hotSpin === "all" || this.hotSpin === "action";
         const spinT = this.hotSpin === "all" || this.hotSpin === "target";
         const spinP = this.hotSpin === "all" || this.hotSpin === "part";
+        const spinD = this.hotSpin === "all" || this.hotSpin === "duration";
         return `<section class="fly-banner fly-hot-banner" data-testid="fly-banner">
           <p class="eyebrow">${KG.esc(mode.banner || "熱門三骰")}</p>
           <div class="hot-badges">
@@ -377,11 +378,16 @@
               <small>部位骰</small>
               <b>${KG.esc(res?.part || "點我抽")}</b>
             </button>
+            <button type="button" class="hot-die-card ${spinD ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="duration" data-testid="hot-die-duration">
+              <span class="hot-die-face">${dieIcon(res?.durationFace || 4)}</span>
+              <small>時數骰</small>
+              <b>${KG.esc(res?.duration || "點我抽")}</b>
+            </button>
           </div>
           <div class="hot-result-box ${res ? "is-ready" : ""}" data-testid="hot-result">
-            ${res ? KG.esc(res.sentence) : "點擊下方按鈕同時擲三顆骰子，或單點任一骰子重抽"}
+            ${res ? KG.esc(res.sentence) : "點擊下方按鈕同時擲四顆骰子，或單點任一骰子重抽"}
           </div>
-          <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">🎲 同時擲三顆骰子</button>
+          <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">🎲 同時擲四顆骰子</button>
           <p class="fine">對方說停就停。點擊單顆骰子可單獨重抽。</p>
           <div class="hot-actions-row">
             <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
@@ -448,22 +454,29 @@
       const tab = Math.min(2, Math.max(0, Number(this.hotTierTab) || 0));
       const tierInfo = FlyRules.HOT_TIERS[tab] || FlyRules.HOT_TIERS[0];
       const cur = pools[tab];
+      const sug = FlyRules.HOT_SUGGESTIONS;
+      const field = (key, label, list, chips) => `<div class="hot-field" data-testid="fly-hot-field-${key}">
+            <span class="field-label">${label}（一行一個，或用頓號／逗號分隔）</span>
+            <textarea id="fly-hot-${key}" rows="2" data-testid="fly-hot-${key}">${KG.esc(list.join("\n"))}</textarea>
+            <div class="hot-suggest" data-testid="fly-hot-suggest-${key}">
+              <span class="hot-suggest-label">建議設定</span>
+              ${chips.map((item) => `<button type="button" class="hot-chip ${list.includes(item) ? "is-on" : ""}" data-action="fly-hot-chip" data-key="${key}" data-item="${KG.esc(item)}" data-testid="fly-hot-chip-${key}">${KG.esc(item)}</button>`).join("")}
+              <button type="button" class="hot-chip hot-chip-apply" data-action="fly-hot-apply-suggest" data-key="${key}" data-testid="fly-hot-apply-${key}">套用本段建議</button>
+            </div>
+          </div>`;
       return `<div class="fly-modal" data-testid="fly-hot-editor-modal">
         <div class="modal-card hot-editor-card">
-          <h2>自訂三段動作與部位</h2>
-          <p class="fine">48 格平均分成 3 等份，每段可獨立自訂動作與部位清單。</p>
+          <h2>自訂四骰：動作・部位・時數</h2>
+          <p class="fine">48 格平均分成 3 等份，每段可獨立自訂。點建議設定可加入清單。</p>
           <div class="hot-tabs" data-testid="fly-hot-tabs">
             ${FlyRules.HOT_TIERS.map((t) => `<button type="button" class="hot-tab tier-${t.index} ${t.index === tab ? "is-on" : ""}" data-action="fly-hot-tab" data-tier="${t.index}" data-testid="fly-hot-tab-${t.index}"><b>${t.name}</b><small>${t.range.replace(" 格", "")}</small></button>`).join("")}
           </div>
+          <div class="hot-editor-body">
           <p class="hot-tier-desc">${tierInfo.name}（${tierInfo.range}）· ${tierInfo.subtitle}</p>
-          <label class="field">
-            <span class="field-label">動作清單（一行一個，或用頓號／逗號分隔）</span>
-            <textarea id="fly-hot-actions" rows="4" data-testid="fly-hot-actions">${KG.esc(cur.actions.join("\n"))}</textarea>
-          </label>
-          <label class="field">
-            <span class="field-label">部位清單（一行一個，或用頓號／逗號分隔）</span>
-            <textarea id="fly-hot-parts" rows="4" data-testid="fly-hot-parts">${KG.esc(cur.parts.join("\n"))}</textarea>
-          </label>
+          ${field("actions", "動作清單", cur.actions, sug.actions)}
+          ${field("parts", "部位清單", cur.parts, sug.parts)}
+          ${field("durations", "時數清單（時間／次數）", cur.durations, sug.durations)}
+          </div>
           <div class="hot-editor-btns">
             <button type="button" class="btn btn-primary" data-action="fly-hot-save" data-testid="fly-hot-save">儲存設定</button>
             <button type="button" class="btn btn-ghost" data-action="fly-hot-reset" data-testid="fly-hot-reset">還原預設</button>
