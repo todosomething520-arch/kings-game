@@ -291,11 +291,12 @@ export function createServerApp(options = {}) {
   app.get("/js/flychess-rules.js", (_req, res) => {
     const tasks = fs.readFileSync(path.join(__dirname, "lib", "flychess-tasks.js"), "utf8").replace(/^export /gm, "");
     const boards = fs.readFileSync(path.join(__dirname, "lib", "flychess-boards.js"), "utf8").replace(/^export /gm, "");
+    const modes = fs.readFileSync(path.join(__dirname, "lib", "flychess-modes.js"), "utf8").replace(/^export /gm, "");
     const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8")
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
   renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 

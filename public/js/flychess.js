@@ -9,13 +9,30 @@
   function saveBoards(boards) {
     localStorage.setItem(BOARD_KEY, JSON.stringify(boards));
   }
+  function legacyKeys(mode) {
+    const info = FlyRules.modeById(mode);
+    return info.id === mode && Array.isArray(info.legacy) ? info.legacy : [];
+  }
   function boardFor(mode) {
-    const saved = loadBoards()[mode];
-    return FlyRules.normalizeBoard(mode, saved);
+    const all = loadBoards();
+    if (all[mode]) return FlyRules.normalizeBoard(mode, all[mode]);
+    const info = FlyRules.modeById(mode);
+    if (info.level === "custom") {
+      for (const key of legacyKeys(mode)) {
+        if (all[key]) return FlyRules.normalizeBoard(mode, all[key]);
+      }
+    }
+    return FlyRules.normalizeBoard(mode, null);
   }
   const NAME_KEY = "flychess-names-v1";
   function loadNames(mode) {
-    try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}")[mode] || null; } catch { return null; }
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(NAME_KEY) || "{}") || {}; } catch { all = {}; }
+    if (Array.isArray(all[mode])) return all[mode].length ? all[mode] : null;
+    for (const key of legacyKeys(mode)) {
+      if (Array.isArray(all[key]) && all[key].length) return all[key];
+    }
+    return null;
   }
   function saveNames(mode, names) {
     const all = (() => { try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch { return {}; } })();
@@ -24,7 +41,8 @@
   }
   function clearNames(mode) {
     const all = (() => { try { return JSON.parse(localStorage.getItem(NAME_KEY) || "{}"); } catch { return {}; } })();
-    delete all[mode];
+    if (legacyKeys(mode).length) all[mode] = [];
+    else delete all[mode];
     localStorage.setItem(NAME_KEY, JSON.stringify(all));
   }
 
@@ -140,8 +158,9 @@
     },
     startLocal(modeId) {
       const mode = FlyRules.modeById(modeId);
-      const names = mode.defaults.slice(0, mode.id === "ktv" || mode.id === "classic" ? 4 : mode.max);
-      const count = mode.id === "classic" || mode.id === "ktv" ? Math.min(mode.max, Math.max(mode.min, names.length)) : mode.min;
+      const party = mode.id === "ktv" || mode.id === "classic" || mode.category === "special";
+      const names = mode.defaults.slice(0, party ? 4 : mode.max);
+      const count = party ? Math.min(mode.max, Math.max(mode.min, names.length)) : mode.min;
       const saved = loadNames(mode.id);
       const players = names.slice(0, count).map((nickname, index) => ({ id: `p${index}`, nickname: saved?.[index] || nickname }));
       this.solo = {
@@ -149,26 +168,48 @@
         mode: mode.id,
       };
       this.mode = "solo";
-      this.editing = false;
+      this.editing = mode.level === "custom";
       this.editCell = null;
     },
     game() {
       return this.mode === "solo" ? this.solo?.game : this.state?.game;
     },
-    menuHtml() {
-      return `<section class="screen fly-home" data-testid="fly-menu">
-        <p class="eyebrow">飛行棋</p>
-        <h1>選擇遊戲模式</h1>
-        <p class="fine">僅限 18 歲以上。對方說停就停。不想做可以略過或罰喝一杯。</p>
-        <div class="fly-mode-list">
-          ${FlyRules.FLY_MODES.map((mode) => `
-            <button type="button" class="fly-mode-card" data-action="fly-play" data-mode="${mode.id}" data-testid="fly-mode-${mode.id}">
-              <span class="fly-mode-icon">${mode.icon}</span>
-              <span><b>${KG.esc(mode.name)}</b><small>${KG.esc(mode.hint)}</small></span>
-              <em>${KG.esc(mode.tag)}</em>
-            </button>`).join("")}
+    categoryPicker(selectedMode, pickAction) {
+      const cats = FlyRules.FLY_CATEGORIES;
+      const levels = FlyRules.FLY_LEVELS;
+      const catId = this.category || "couple";
+      const cat = cats.find((item) => item.id === catId) || cats[0];
+      const legacy = [
+        ["classic", "經典傳統飛行棋"],
+        ["ktv", "KTV版"],
+        ["private", "私密派對版"],
+        ["sub", "女M版"],
+        ["sm", "SM版"],
+        ["love", "戀愛版"],
+        ["plus", "進階版"],
+        ["pro", "高級版"],
+        ["double", "雙飛版"],
+        ["trio", "3P版"],
+      ];
+      return `<div class="fly-cats" data-testid="fly-cats">
+          ${cats.map((item) => `<button type="button" class="fly-cat ${item.id === cat.id ? "is-on" : ""}" data-action="fly-cat" data-cat="${item.id}" data-testid="fly-cat-${item.id}"><span>${item.icon}</span><b>${item.name}</b><small>${item.min === item.max ? item.min + " 人" : item.min + "–" + item.max + " 人"}</small></button>`).join("")}
         </div>
-        <div class="stack">
+        <p class="fly-cat-hint">${cat.name} · ${KG.esc(cat.hint)}</p>
+        <div class="fly-levels" data-testid="fly-levels">
+          ${levels.map((level) => {
+            const id = `${cat.id}-${level.id}`;
+            return `<button type="button" class="fly-level ${selectedMode === id ? "is-on" : ""}" data-action="${pickAction}" data-mode="${id}" data-testid="fly-level-${level.id}"><span>${level.icon}</span><b>${level.name}</b><small>${KG.esc(level.hint)}</small></button>`;
+          }).join("")}
+        </div>
+        ${cat.id === "special" ? `<div class="fly-legacy" data-testid="fly-legacy"><p>經典玩法</p><div>${legacy.map(([id, name]) => `<button type="button" class="fly-legacy-btn ${selectedMode === id ? "is-on" : ""}" data-action="${pickAction}" data-mode="${id}" data-testid="fly-legacy-${id}">${name}</button>`).join("")}</div></div>` : `<button type="button" class="fly-classic-link" data-action="${pickAction}" data-mode="classic" data-testid="fly-classic-link">經典傳統飛行棋</button>`}`;
+    },
+    menuHtml() {
+      return `<section class="screen fly-home fly-lobby-pick" data-testid="fly-menu">
+        <p class="eyebrow">飛行棋</p>
+        <h1>選擇聯誼類別</h1>
+        <p class="fine">僅限 18 歲以上。對方說停就停，不想做可略過或罰喝一杯。</p>
+        ${this.categoryPicker(null, "fly-play")}
+        <div class="fly-online-row">
           <button type="button" class="btn btn-primary" data-action="fly-create" data-testid="fly-create">線上開房</button>
           <button type="button" class="btn btn-ghost" data-action="fly-join">用房間代碼加入</button>
         </div>
@@ -194,10 +235,7 @@
         <p class="eyebrow">飛行棋房間</p>
         <div class="code-row">${[...state.code].map((ch) => `<span>${ch}</span>`).join("")}</div>
         <div class="glass qr-wrap"><img alt="加入房間的 QR code" width="168" height="168" src="/rooms/${KG.esc(state.code)}/qr.svg?game=flychess" /></div>
-        ${state.you?.isHost ? `<div class="fly-mode-list">${FlyRules.FLY_MODES.map((mode) => `
-          <button type="button" class="fly-mode-card ${state.mode === mode.id ? "is-on" : ""}" data-action="fly-mode" data-mode="${mode.id}">
-            <span>${mode.icon}</span><span><b>${KG.esc(mode.name)}</b></span><em>${KG.esc(mode.tag)}</em>
-          </button>`).join("")}</div>` : `<p class="fine">主持人選的是 ${KG.esc(state.modeName)}</p>`}
+        ${state.you?.isHost ? this.categoryPicker(state.mode, "fly-mode") : `<p class="fine">主持人選的是 ${KG.esc(state.modeName)}</p>`}
         ${KG.roster(state.players, { hostControls: false })}
         ${state.you?.isHost ? `<button type="button" class="btn btn-primary" data-action="fly-start" data-testid="fly-start">開始</button>` : ""}
         <button type="button" class="text-btn" data-action="fly-leave">離開房間</button>
@@ -210,7 +248,7 @@
         <b>${KG.esc(mode.name)}</b>
         <span>
           ${mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : ""}
-          ${mode.tasks && this.editing ? `<button type="button" class="text-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
+          ${mode.tasks && (this.editing || mode.level === "custom") ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
           <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">改名</button>
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
           <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
@@ -271,7 +309,7 @@
         <p class="eyebrow">${KG.esc(mode.banner || "任務")}</p>
         <p class="task-who" data-testid="fly-task-who">${KG.esc(game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName)}</p>
         <p class="command-text">${KG.esc(game.task.text)}</p>
-        ${game.mode === "trio" ? this.partnerHtml(game, true) : ""}
+        ${FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, true) : ""}
         <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
         <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
         <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
@@ -353,7 +391,7 @@
         <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 4]}"></i>${KG.esc(player.nickname)}</button>`).join("")}</div>
         <p class="fly-log" data-testid="fly-log">${this.logHtml(game)}</p>
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
-        ${game.mode === "trio" ? this.partnerHtml(game, false) : ""}
+        ${FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, false) : ""}
         <p class="fly-turn">${game.status === "roll" ? `請 <b>${KG.esc(current.nickname)}</b> 擲骰` : ""}</p>
         ${game.kind === "classic" ? `<div class="btn-row">
           <button type="button" class="btn btn-primary" data-action="fly-roll" data-testid="fly-roll">擲骰</button>

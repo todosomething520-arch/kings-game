@@ -893,3 +893,79 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
   100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 .fly-banner { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(16, 10, 26, 0.96); }
+
+/* Two-level flychess lobby: flat, no blur */
+.fly-lobby-pick h1 { margin: 2px 0 4px; font-size: 1.45rem; }
+.fly-cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 6px; }
+.fly-cat {
+  min-height: 78px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 14px;
+  background: #1a1228;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 2px;
+}
+.fly-cat span { font-size: 1.25rem; line-height: 1; }
+.fly-cat b { font-size: 1rem; }
+.fly-cat small { color: var(--muted); font-size: 0.72rem; }
+.fly-cat.is-on { border-color: #ff4d8d; background: #2a1630; }
+.fly-cat-hint { margin: 4px 0 8px; color: var(--muted); font-size: 0.86rem; }
+.fly-levels { display: flex; flex-direction: column; gap: 8px; }
+.fly-level {
+  min-height: 58px;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 14px;
+  background: #16101f;
+  color: inherit;
+  display: grid;
+  grid-template-columns: 36px 64px 1fr;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  padding: 8px 12px;
+}
+.fly-level span { font-size: 1.2rem; }
+.fly-level b { font-size: 1.05rem; }
+.fly-level small { color: var(--muted); font-size: 0.78rem; }
+.fly-level.is-on { border-color: #ff4d8d; background: #2a1630; }
+.fly-classic-link {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+}
+.fly-legacy { margin-top: 10px; }
+.fly-legacy p { margin: 0 0 6px; color: var(--muted); font-size: 0.8rem; }
+.fly-legacy div { display: flex; flex-wrap: wrap; gap: 6px; }
+.fly-legacy-btn {
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 999px;
+  background: #16101f;
+  color: inherit;
+  padding: 7px 10px;
+  font-size: 0.8rem;
+}
+.fly-legacy-btn.is-on { border-color: #ff4d8d; }
+.fly-online-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.fly-bulk-btn { color: #ffc14d; font-weight: 700; }
+.fly-lobby-pick { gap: 6px; }
+.fly-lobby-pick .eyebrow { margin-top: 0; }
+.fly-lobby-pick h1 { font-size: 1.35rem; }
+.fly-lobby-pick .fine { font-size: 0.78rem; }
+.fly-cats { margin: 2px 0 0; }
+.fly-cat { min-height: 64px; padding: 6px 2px; }
+.fly-levels { gap: 6px; }
+.fly-level { min-height: 48px; padding: 6px 12px; }
+.fly-classic-link { margin-top: 4px; min-height: 38px; }
+.fly-legacy { margin-top: 4px; }
+.fly-legacy-btn { padding: 5px 9px; }
+.fly-online-row { margin-top: 4px; }
+.fly-online-row .btn { min-height: 42px; padding-top: 8px; padding-bottom: 8px; }

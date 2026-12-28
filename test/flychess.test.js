@@ -25,7 +25,8 @@ import {
 import { createFlyStore } from "../lib/flychess.js";
 
 test("ten modes and nine task boards stay unique and inside the safety line", () => {
-  assert.equal(FLY_MODES.length, 10);
+  assert.equal(FLY_MODES.length, 30);
+  assert.equal(FLY_MODES.filter((mode) => mode.lobby).length, 20);
   const pathCells = spiralPath();
   assert.equal(pathCells.length, 48);
   assert.deepEqual(pathCells[0], { index: 0, row: 0, col: 0 });
@@ -40,7 +41,7 @@ test("ten modes and nine task boards stay unique and inside the safety line", ()
   assert.equal(specialKind("ktv", 5), "task");
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光/;
   const simplified = /[们这为与后发国过还让从给说]/;
-  for (const mode of FLY_MODES.filter((item) => item.tasks)) {
+  for (const mode of FLY_MODES.filter((item) => item.tasks && !item.lobby)) {
     assert.equal(FLY_TASKS[mode.id].length, 48, mode.id);
     for (const task of FLY_TASKS[mode.id]) {
       assert.equal(banned.test(task), false, task);
@@ -205,4 +206,59 @@ test("flychess route and two clients sync a spiral roll", async () => {
     for (const socket of sockets) socket.close();
     await runtime.close();
   }
+});
+
+test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  assert.deepEqual(rules.FLY_CATEGORIES.map((c) => c.name), ["雙人", "三人", "多人", "特殊"]);
+  assert.deepEqual(rules.FLY_LEVELS.map((l) => l.name), ["單純", "熱情", "火辣", "綜合", "自訂"]);
+  const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光|大腿內側|吸吮|吸允/;
+  for (const cat of rules.FLY_CATEGORIES) {
+    for (const level of rules.FLY_LEVELS) {
+      const id = `${cat.id}-${level.id}`;
+      const mode = rules.modeById(id);
+      assert.equal(mode.id, id);
+      const board = rules.defaultBoard(id);
+      assert.equal(board.length, 48, id);
+      for (const cell of board) assert.equal(banned.test(cell.text), false, cell.text);
+    }
+  }
+  for (const id of ["classic", "love", "plus", "pro", "sub", "sm", "double", "trio", "private", "ktv"]) {
+    assert.equal(rules.modeById(id).id, id);
+  }
+  assert.equal(rules.modeById("couple-hot").min, 2);
+  assert.equal(rules.modeById("trio-warm").defaults.join(","), "彥祖,美女,于晏");
+  assert.equal(rules.modeById("multi-mix").min, 4);
+  const mix = rules.defaultBoard("couple-mix").map((c) => c.text);
+  assert.equal(mix[0], rules.defaultBoard("couple-simple")[0].text);
+  assert.equal(mix[16], rules.defaultBoard("couple-warm")[16].text);
+  assert.equal(mix[32], rules.defaultBoard("couple-hot")[32].text);
+  assert.equal(rules.hasPartnerDice("trio"), true);
+  assert.equal(rules.hasPartnerDice("trio-hot"), true);
+  assert.equal(rules.hasPartnerDice("couple-hot"), false);
+  const game = rules.createSpiralGame([
+    { id: "a", nickname: "彥祖" },
+    { id: "b", nickname: "美女" },
+    { id: "c", nickname: "于晏" },
+  ], "trio-warm");
+  game.lastMoverIndex = 1;
+  for (let i = 0; i < 12; i++) {
+    const picked = rules.rollPartner(game, i);
+    assert.notEqual(picked.index, 1);
+  }
+});
+
+test("online rooms accept the 20 new mode ids and legacy ids", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fly-modes-"));
+  const store = createFlyStore();
+  const created = store.create({ nickname: "主持" });
+  const code = created.session.code;
+  const host = created.session.playerId;
+  for (const id of ["couple-simple", "trio-custom", "multi-hot", "special-mix", "trio", "love", "classic"]) {
+    store.setMode(code, host, id);
+    assert.equal(store.rooms.get(code).mode, id);
+  }
+  store.setMode(code, host, "not-a-mode");
+  assert.equal(store.rooms.get(code).mode, "classic");
+  fs.rmSync(dir, { recursive: true, force: true });
 });

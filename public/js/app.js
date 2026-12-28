@@ -491,6 +491,11 @@
     if (action === "fly-editor") return openFlyEditor();
     if (action === "fly-editor-back") { app.mode = Fly.mode === "online" ? "fly-online" : "fly-menu"; paint(); return; }
     if (action === "fly-save-tasks") return saveFlyTasks();
+    if (action === "fly-cat") {
+      Fly.category = el.dataset.cat;
+      paint();
+      return;
+    }
     if (action === "fly-play") return startFlyMode(el.dataset.mode);
     if (action === "fly-back") return leaveFly();
     if (action === "fly-restart") return restartFly();
@@ -1199,7 +1204,7 @@
 
   async function rollFlyPartner() {
     const game = Fly.game();
-    if (!game || game.mode !== "trio") return;
+    if (!game || !FlyRules.hasPartnerDice(game.mode)) return;
     if (Fly.mode === "solo") {
       Fly.partnerSpin = true;
       Fly.playRoll(1 + Math.floor(Math.random() * 6), () => {
