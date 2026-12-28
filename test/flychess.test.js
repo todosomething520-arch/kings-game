@@ -682,9 +682,9 @@ test("single-tier reset leaves other tiers and specials intact, and suggestions 
   const c = rules.hotSuggestionsForTier(2);
   assert.deepEqual(a.actions, ["揉", "捏", "拍打", "愛撫", "親"]);
   assert.deepEqual(a.parts, ["脖子", "胸部", "屁股", "大腿內側"]);
-  assert.deepEqual(b.parts, ["乳頭", "棒棒/穴穴", "胸部", "屁股"]);
-  assert.deepEqual(c.actions, ["女上位", "後入式", "傳教士", "側身式"]);
-  assert.deepEqual(c.parts, ["插入", "咬咬"]);
+  assert.deepEqual(b.parts, ["木奉木奉/女未 女未", "口米 口米", "蜜桃"]);
+  assert.deepEqual(c.actions, ["女在上", "狗狗", "正常", "側身"]);
+  assert.deepEqual(c.parts, ["XX", "咬咬"]);
   assert.notDeepEqual(a.durations, b.durations);
   assert.notDeepEqual(b.durations, c.durations);
 });
