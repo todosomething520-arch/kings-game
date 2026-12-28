@@ -535,8 +535,18 @@
     if (action === "fly-play") return startFlyMode(el.dataset.mode);
     if (action === "fly-back") return leaveFly();
     if (action === "fly-restart") return restartFly();
+    if (action === "fly-restart-yes") return confirmRestartFly();
+    if (action === "fly-restart-no") { Fly.restartConfirm = false; paint(); return; }
+    if (action === "fly-menu-toggle") { Fly.settingsMenuOpen = !Fly.settingsMenuOpen; paint(); return; }
+    if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; paint(); return; }
+    if (action === "fly-cells-save") return saveCellsEditor(false);
+    if (action === "fly-cells-close") { Fly.cellsEditorOpen = false; paint(); return; }
+    if (action === "fly-wizard-next") return moveWizard(1);
+    if (action === "fly-wizard-prev") return moveWizard(-1);
+    if (action === "fly-wizard-start") return finishWizard();
+    if (action === "fly-wizard-back") { await saveWizardStep(); Fly.wizardStep = 0; app.mode = "fly-menu"; paint({ resetScroll: true }); return; }
     if (action === "fly-settings") return flySettings();
-    if (action === "fly-names") { Fly.namesOpen = true; paint(); return; }
+    if (action === "fly-names") { Fly.settingsMenuOpen = false; Fly.namesOpen = true; paint(); return; }
     if (action === "fly-names-close") { Fly.namesOpen = false; paint(); return; }
     if (action === "fly-names-save") return saveFlyNames(false);
     if (action === "fly-names-reset") return saveFlyNames(true);
@@ -546,7 +556,7 @@
     if (action === "fly-partner") return rollFlyPartner();
     if (action === "fly-hot-roll") return rollFlyHot(el.dataset.which || "all");
     if (action === "fly-punish-mode") return setFlyPunishMode(el.dataset.mode);
-    if (action === "fly-hot-editor") return openFlyHotEditor();
+    if (action === "fly-hot-editor") { Fly.settingsMenuOpen = false; return openFlyHotEditor(); }
     if (action === "fly-hot-tab") return switchFlyHotTab(Number(el.dataset.tier));
     if (action === "fly-hot-save") return saveFlyHotPools(false);
     if (action === "fly-hot-reset") return askFlyHotReset();
@@ -836,6 +846,10 @@
   }
 
   document.addEventListener("click", (event) => {
+    if (Fly.settingsMenuOpen && !event.target.closest(".fly-menu-wrap")) {
+      Fly.settingsMenuOpen = false;
+      if (!event.target.closest("[data-action]")) { paint(); return; }
+    }
     const el = event.target.closest("[data-action]");
     if (!el || el.disabled) return;
     if (el.tagName === "FORM" || event.target.closest("button[type='submit']")) return;
@@ -1211,13 +1225,99 @@
   function startFlyMode(mode) {
     Fly.startLocal(mode);
     app.mode = "fly-solo";
+    Fly.wizardStep = 1;
+    Fly.settingsMenuOpen = false;
     paint({ resetScroll: true });
   }
 
   function restartFly() {
-    if (app.mode !== "fly-solo" || !Fly.solo) return;
-    Fly.startLocal(Fly.solo.mode);
+    if (!Fly.game()) return;
+    Fly.settingsMenuOpen = false;
+    Fly.restartConfirm = true;
+    paint();
+  }
+
+  function confirmRestartFly() {
+    Fly.restartConfirm = false;
+    if (app.mode === "fly-solo" && Fly.solo) {
+      Fly.startLocal(Fly.solo.mode);
+      Fly.wizardStep = 0;
+    }
     paint({ resetScroll: true });
+  }
+
+  async function saveWizardStep() {
+    const game = Fly.game();
+    if (!game) return;
+    const step = Fly.wizardStep;
+    if (step === 1) {
+      syncFlyPlayerInputs(game);
+      if (Fly.mode === "solo") persistFlyPlayers(game);
+      else await syncFlyPlayersOnline(game);
+    } else if (step === 2 && FlyRules.isHotDiceMode(game.mode)) {
+      syncFlyHotDraft();
+      const cat = FlyRules.modeById(game.mode).category || "couple";
+      const pools = FlyRules.normalizeHotPools(Fly.hotDraft || game.hotPools);
+      const specials = FlyRules.normalizeSpecialPunishments(Fly.hotSpecialDraft || game.specialPunishments);
+      game.hotPools = pools;
+      FlyRules.applySpecialPunishments(game, specials);
+      if (Fly.mode === "solo") {
+        FlyStore.saveHotPools(cat, pools);
+        FlyStore.saveSpecials(cat, specials);
+      } else {
+        await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools, specialPunishments: specials });
+      }
+    } else if (step === 3) {
+      await saveCellsEditor(true);
+    }
+  }
+
+  async function moveWizard(delta) {
+    await saveWizardStep();
+    Fly.wizardStep = Math.min(3, Math.max(1, (Fly.wizardStep || 1) + delta));
+    if (Fly.wizardStep === 2 && FlyRules.isHotDiceMode(Fly.game().mode)) {
+      const game = Fly.game();
+      const mode = FlyRules.modeById(game.mode);
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category));
+      Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
+      Fly.hotTierTab = 0;
+      Fly.hotResetConfirm = false;
+    }
+    paint({ resetScroll: true });
+  }
+
+  async function finishWizard() {
+    await saveWizardStep();
+    Fly.wizardStep = 0;
+    paint({ resetScroll: true });
+  }
+
+  async function saveCellsEditor(silent) {
+    const game = Fly.game();
+    if (!game) return;
+    const hot = FlyRules.isHotDiceMode(game.mode);
+    const specials = hot ? FlyRules.normalizeSpecialPunishments(game.specialPunishments) : null;
+    game.board = game.board.map((cell, index) => {
+      const el = document.getElementById("fly-board-" + index);
+      const text = el ? el.value : cell.text;
+      const milestone = hot ? FlyRules.hotSpecialIndex(index) : -1;
+      if (milestone >= 0 && specials) specials[milestone] = text;
+      return { ...cell, text };
+    });
+    if (hot && specials) {
+      const next = FlyRules.normalizeSpecialPunishments(specials);
+      FlyRules.applySpecialPunishments(game, next);
+      const cat = FlyRules.modeById(game.mode).category || "couple";
+      if (Fly.mode === "solo") FlyStore.saveSpecials(cat, next);
+      else await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools: game.hotPools, specialPunishments: next });
+    }
+    const boards = FlyStore.loadBoards();
+    boards[game.mode] = game.board;
+    FlyStore.saveBoards(boards);
+    if (Fly.mode === "online") await flyEmit("fly:board", { mode: game.mode, board: game.board });
+    Fly.cellsEditorOpen = false;
+    if (!silent) KG.toast("已儲存格子處罰");
+    if (!silent) paint();
   }
 
   function flySettings() {

@@ -300,11 +300,16 @@
         <button type="button" class="text-btn" data-action="fly-back">返回</button>
         <b>${KG.esc(mode.name)}</b>
         <span>
-          ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂四骰</button><button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "改格"}</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
-          ${!FlyRules.isHotDiceMode(mode.id) && mode.tasks && (this.editing || mode.level === "custom") ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
-          <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">玩家</button>
-          <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
-          <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
+          <button type="button" class="text-btn" data-action="fly-restart" data-testid="fly-restart">重新開始</button>
+          <span class="fly-menu-wrap">
+            <button type="button" class="text-btn" data-action="fly-menu-toggle" data-testid="fly-settings">設定</button>
+            ${this.settingsMenuOpen ? `<div class="fly-drop" data-testid="fly-settings-menu">
+              <button type="button" data-action="fly-names" data-testid="fly-menu-players">玩家設定</button>
+              ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" data-action="fly-hot-editor" data-testid="fly-menu-dice">四骰設定</button>` : ""}
+              ${mode.tasks || FlyRules.isHotDiceMode(mode.id) ? `<button type="button" data-action="fly-cells-editor" data-testid="fly-menu-cells">格子處罰設定</button>` : ""}
+              <button type="button" data-action="fly-settings" data-testid="fly-menu-sound">${this.soundOn === false ? "音效：關" : "音效：開"}</button>
+            </div>` : ""}
+          </span>
         </span>
       </div>`;
     },
@@ -603,9 +608,75 @@
         ${this.bulkHtml()}
         ${this.namesHtml(game)}
         ${this.hotEditorHtml(game)}
+        ${this.cellsEditorHtml(game)}
+        ${this.restartConfirm ? `<div class="fly-modal" data-testid="fly-restart-confirm"><div class="modal-card"><h2>確定要重新開始嗎？</h2><div class="btn-row"><button type="button" class="btn btn-primary" data-action="fly-restart-yes" data-testid="fly-restart-yes">確定重新開始</button><button type="button" class="btn btn-ghost" data-action="fly-restart-no">取消</button></div></div></div>` : ""}
+      </section>`;
+    },
+    cellsEditorHtml(game) {
+      if (!this.cellsEditorOpen) return "";
+      const path = FlyRules.spiralPath(game.mode);
+      const hot = FlyRules.isHotDiceMode(game.mode);
+      const rows = game.board.map((cell, index) => {
+        const special = hot ? FlyRules.hotSpecialIndex(index) : -1;
+        const orig = hot ? FlyRules.hotOriginalIndex(index) : index;
+        const title = special >= 0 ? `⭐特別處罰${special + 1}` : `第 ${orig + 1} 格${cell.label ? " · " + cell.label : ""}`;
+        return `<label class="fly-cell-row"><span>${KG.esc(title)}</span><textarea id="fly-board-${index}" rows="2" data-testid="fly-board-${index}">${KG.esc(cell.text || "")}</textarea></label>`;
+      }).join("");
+      return `<div class="fly-modal" data-testid="fly-cells-modal">
+        <div class="modal-card fly-cells-card">
+          <h2>格子處罰設定</h2>
+          <p class="fine">每一格都可以直接改。共 ${game.board.length} 格。</p>
+          <div class="fly-cell-list">${rows}</div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" data-action="fly-cells-save" data-testid="fly-cells-save">儲存格子</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-bulk" data-testid="fly-bulk">批次貼上</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-cells-close">取消</button>
+          </div>
+        </div>
+      </div>`;
+    },
+    wizardHtml() {
+      const game = this.game();
+      const mode = FlyRules.modeById(game.mode);
+      const step = this.wizardStep;
+      const hot = FlyRules.isHotDiceMode(game.mode);
+      let body = "";
+      if (step === 1) {
+        const prev = this.namesOpen;
+        this.namesOpen = true;
+        body = this.namesHtml(game);
+        this.namesOpen = prev;
+      } else if (step === 2) {
+        if (hot) {
+          const prev = this.hotEditorOpen;
+          this.hotEditorOpen = true;
+          body = this.hotEditorHtml(game);
+          this.hotEditorOpen = prev;
+        } else {
+          body = `<div class="fly-wizard-note" data-testid="fly-wizard-skip"><h2>四骰設定</h2><p>這個等級不使用四骰，可以直接下一步。</p></div>`;
+        }
+      } else {
+        const prev = this.cellsEditorOpen;
+        this.cellsEditorOpen = true;
+        body = this.cellsEditorHtml(game);
+        this.cellsEditorOpen = prev;
+      }
+      const steps = [[1, "① 玩家設定"], [2, "② 四骰設定"], [3, "③ 格子處罰設定"]];
+      return `<section class="screen fly-wizard" data-testid="fly-wizard" data-step="${step}">
+        <div class="fly-wizard-top">
+          <button type="button" class="text-btn" data-action="fly-wizard-back" data-testid="fly-wizard-back">返回</button>
+          <b>${KG.esc(mode.name)}</b>
+        </div>
+        <div class="fly-steps" data-testid="fly-steps">${steps.map(([n, label]) => `<span class="${n === step ? "is-on" : ""}">${label}</span>`).join("")}</div>
+        <div class="fly-wizard-body">${body}</div>
+        <div class="fly-wizard-nav">
+          ${step > 1 ? `<button type="button" class="btn btn-ghost" data-action="fly-wizard-prev" data-testid="fly-wizard-prev">上一步</button>` : ""}
+          ${step < 3 ? `<button type="button" class="btn btn-primary" data-action="fly-wizard-next" data-testid="fly-wizard-next">下一步</button>` : `<button type="button" class="btn btn-primary" data-action="fly-wizard-start" data-testid="fly-wizard-start">開始遊戲</button>`}
+        </div>
       </section>`;
     },
     html() {
+      if (this.wizardStep && this.game() && !(this.mode === "online" && this.state?.status === "lobby")) return this.wizardHtml();
       if (this.mode === "online" && this.state?.status === "lobby") return this.lobbyHtml();
       if ((this.mode === "solo" || this.mode === "online") && this.game()) return this.playHtml();
       return this.menuHtml();
