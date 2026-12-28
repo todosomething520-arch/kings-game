@@ -296,7 +296,7 @@ export function createServerApp(options = {}) {
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, eligibleTargets, defaultGender, normalizeGender, normalizePairingRules, canResizePlayers, setPairingRules, setPlayerGenders, addFlyPlayer, removeFlyPlayer, NO_TARGET_HINT, FLY_MAX_PLAYERS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, formatBulkTasks, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
   renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
@@ -691,6 +691,9 @@ export function createServerApp(options = {}) {
     socket.on("fly:rename", (payload = {}, ack) => flyAction("rename", payload.names, ack));
     socket.on("fly:partner", (_payload = {}, ack) => flyAction("partner", undefined, ack));
     socket.on("fly:hot-roll", (payload = {}, ack) => flyAction("rollHot", payload, ack));
+    socket.on("fly:players-meta", (payload = {}, ack) => flyAction("setPlayersMeta", payload, ack));
+    socket.on("fly:add-player", (payload = {}, ack) => flyAction("addPlayer", payload, ack));
+    socket.on("fly:remove-player", (payload = {}, ack) => flyAction("removePlayer", payload, ack));
     socket.on("fly:hot-pools", (payload = {}, ack) => flyAction("setHotPools", payload, ack));
 
     socket.on("disconnect", () => {

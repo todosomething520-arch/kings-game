@@ -228,7 +228,8 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
   }
   assert.equal(rules.modeById("couple-hot").min, 2);
   assert.equal(rules.modeById("trio-warm").defaults.join(","), "彥祖,美女,于晏");
-  assert.equal(rules.modeById("multi-mix").min, 4);
+  assert.equal(rules.modeById("multi-mix").min, 2);
+  assert.equal(rules.modeById("multi-mix").max, 10);
   const mix = rules.defaultBoard("couple-mix");
   assert.equal(mix[0].label, "一段抽獎");
   assert.equal(mix[16].label, "二段抽獎");
@@ -356,4 +357,120 @@ test("online room syncs 熱門 custom pools and 3-dice roll", () => {
   assert.equal(view.game.task.hotResult.action, "抱抱5秒");
   assert.equal(view.game.task.hotResult.part, "肩膀");
   assert.notEqual(view.game.task.hotResult.targetIndex, 0);
+});
+
+test("per-player genders default sensibly and can be changed independently", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const mk = (mode, n) => rules.createSpiralGame(Array.from({ length: n }, (_, i) => ({ id: "p" + i, nickname: "玩家" + (i + 1) })), mode);
+  assert.deepEqual(mk("couple-simple", 2).players.map((p) => p.gender), ["M", "F"]);
+  assert.deepEqual(mk("trio-mix", 3).players.map((p) => p.gender), ["M", "F", "M"]);
+  assert.deepEqual(mk("multi-mix", 4).players.map((p) => p.gender), ["M", "F", "M", "F"]);
+  const game = mk("multi-warm", 4);
+  rules.setPlayerGenders(game, ["F", null, "女", "M"]);
+  assert.deepEqual(game.players.map((p) => p.gender), ["F", "F", "F", "M"]);
+  assert.equal(game.players[1].nickname, "玩家2");
+});
+
+test("pairing restrictions filter 對象骰 and partner dice, with a graceful empty fallback", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const trio = () => rules.createSpiralGame([
+    { id: "a", nickname: "彥祖" },
+    { id: "b", nickname: "美女" },
+    { id: "c", nickname: "于晏" },
+  ], "trio-mix");
+
+  const mm = trio();
+  rules.rollSpiral(mm, 2);
+  rules.setPairingRules(mm, { forbidMM: true });
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mm, "all").targetIndex, 1);
+
+  const mf = trio();
+  rules.rollSpiral(mf, 2);
+  rules.setPairingRules(mf, { forbidMF: true });
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(mf, "target").targetIndex, 2);
+
+  const ff = trio();
+  rules.setPlayerGenders(ff, ["F", "F", "M"]);
+  rules.rollSpiral(ff, 2);
+  rules.setPairingRules(ff, { forbidFF: true });
+  for (let i = 0; i < 10; i++) assert.equal(rules.rollHotDice(ff, "all").targetIndex, 2);
+
+  const none = trio();
+  rules.setPlayerGenders(none, ["M", "M", "M"]);
+  rules.rollSpiral(none, 2);
+  rules.setPairingRules(none, { forbidMM: true });
+  const empty = rules.rollHotDice(none, "all");
+  assert.equal(empty.targetIndex, null);
+  assert.equal(empty.sentence, "無符合條件對象（請調整性別禁止設定）");
+  assert.equal(rules.eligibleTargets(none).length, 0);
+
+  const partner = rules.createSpiralGame([
+    { id: "a", nickname: "彥祖" },
+    { id: "b", nickname: "美女" },
+    { id: "c", nickname: "于晏" },
+  ], "trio-warm");
+  partner.lastMoverIndex = 0;
+  rules.setPairingRules(partner, { forbidMM: true });
+  for (let i = 0; i < 8; i++) assert.equal(rules.rollPartner(partner, i).index, 1);
+  rules.setPlayerGenders(partner, ["M", "M", "M"]);
+  const blocked = rules.rollPartner(partner, 0);
+  assert.equal(blocked.empty, true);
+  assert.equal(blocked.index, null);
+
+  const multi = rules.createSpiralGame(Array.from({ length: 5 }, (_, i) => ({ id: "m" + i, nickname: "玩家" + (i + 1) })), "multi-simple");
+  assert.equal(rules.hasPartnerDice("multi-simple"), true);
+  multi.lastMoverIndex = 2;
+  rules.setPairingRules(multi, { forbidMF: true });
+  for (let i = 0; i < 12; i++) {
+    const picked = rules.rollPartner(multi, i).index;
+    assert.notEqual(picked, 2);
+    assert.equal(multi.players[picked].gender, "M");
+  }
+});
+
+test("多人 mode can grow from 4 to 6 players and shrink, keeping turns and targets valid", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const game = rules.createSpiralGame(Array.from({ length: 4 }, (_, i) => ({ id: "p" + i, nickname: "玩家" + (i + 1) })), "multi-mix");
+  rules.addFlyPlayer(game);
+  rules.addFlyPlayer(game);
+  assert.equal(game.players.length, 6);
+  assert.equal(new Set(game.players.map((p) => p.color)).size, 6);
+  assert.deepEqual(game.players.slice(4).map((p) => p.gender), ["M", "F"]);
+  assert.throws(() => rules.addFlyPlayer(rules.createSpiralGame([{ id: "a", nickname: "A" }, { id: "b", nickname: "B" }], "couple-mix")));
+  const seen = new Set();
+  for (let step = 0; step < 6; step++) {
+    seen.add(game.turn);
+    rules.rollSpiral(game, 1);
+    const res = rules.rollHotDice(game, "all");
+    assert.notEqual(res.targetIndex, game.lastMoverIndex);
+    assert.equal(res.targetIndex < 6, true);
+    rules.resolveSpiral(game);
+  }
+  assert.equal(seen.size, 6);
+  game.turn = 5;
+  rules.removeFlyPlayer(game, 1);
+  assert.equal(game.players.length, 5);
+  assert.equal(game.turn, 4);
+  while (game.players.length > 2) rules.removeFlyPlayer(game, 0);
+  assert.throws(() => rules.removeFlyPlayer(game, 0));
+
+  const store = createFlyStore();
+  const host = store.create({ nickname: "主持" });
+  const code = host.session.code;
+  for (let i = 2; i <= 6; i++) store.join({ code, nickname: "玩家" + i });
+  assert.equal(store.rooms.get(code).players.size, 6);
+  store.setMode(code, host.session.playerId, "multi-warm");
+  store.setPlayersMeta(code, host.session.playerId, { mode: "multi-warm", genders: ["F", "F", "M", "M", "F", "M"], pairingRules: { forbidFF: true } });
+  store.start(code, host.session.playerId);
+  const room = store.rooms.get(code);
+  assert.equal(room.game.players.length, 6);
+  assert.deepEqual(room.game.players.map((p) => p.gender), ["F", "F", "M", "M", "F", "M"]);
+  assert.equal(room.game.pairingRules.forbidFF, true);
+  store.addPlayer(code, host.session.playerId, {});
+  assert.equal(room.game.players.length, 7);
+  store.removePlayer(code, host.session.playerId, { index: 6 });
+  assert.equal(room.game.players.length, 6);
+  const big = store.create({ nickname: "房主" });
+  for (let i = 2; i <= 10; i++) store.join({ code: big.session.code, nickname: "客" + i });
+  assert.throws(() => store.join({ code: big.session.code, nickname: "客11" }));
 });

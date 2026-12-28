@@ -1,7 +1,15 @@
 (() => {
   const BOARD_KEY = "flychess-boards-v2";
   const SESSION_KEY = "flychess-session";
-  const COLORS = ["#ffc14d", "#6aa4ff", "#3dffb0", "#ff4d8d"];
+  const COLORS = ["#ffc14d", "#6aa4ff", "#3dffb0", "#ff4d8d", "#c084fc", "#ff9f43", "#2ee6d6", "#f472b6", "#a3e635", "#e5e7eb"];
+  const META_KEY = "flychess-players-meta-v1";
+  const RULES_KEY = "flychess-pairing-rules-v1";
+  function readJson(key) { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; } }
+  function loadGenders(mode) { const v = readJson(META_KEY)[mode]; return Array.isArray(v) ? v : null; }
+  function saveGenders(mode, genders) { const all = readJson(META_KEY); all[mode] = genders; localStorage.setItem(META_KEY, JSON.stringify(all)); }
+  function loadPairingRules() { return FlyRules.normalizePairingRules(readJson(RULES_KEY)); }
+  function savePairingRules(rules) { localStorage.setItem(RULES_KEY, JSON.stringify(FlyRules.normalizePairingRules(rules))); }
+  function flexibleMode(mode) { return mode.category === "multi" || mode.category === "special" || mode.id === "private" || mode.id === "ktv"; }
 
   function loadBoards() {
     try { return JSON.parse(localStorage.getItem(BOARD_KEY) || "{}"); } catch { return {}; }
@@ -176,7 +184,7 @@
     },
     tokenHtml(player, active) {
       const mark = [...(player.nickname || "?")][0];
-      return `<i class="fly-token ${active ? "is-active" : ""}" style="background:${COLORS[player.color % 4]}">${KG.esc(mark)}</i>`;
+      return `<i class="fly-token ${active ? "is-active" : ""}" style="background:${COLORS[player.color % 10]}">${KG.esc(mark)}</i>`;
     },
     activeIndex(game) {
       if (game.status === "task" && Number.isInteger(game.lastMoverIndex)) return game.lastMoverIndex;
@@ -184,13 +192,16 @@
     },
     startLocal(modeId) {
       const mode = FlyRules.modeById(modeId);
-      const party = mode.id === "ktv" || mode.id === "classic" || mode.category === "special";
-      const names = mode.defaults.slice(0, party ? 4 : mode.max);
-      const count = party ? Math.min(mode.max, Math.max(mode.min, names.length)) : mode.min;
+      const party = mode.id === "ktv" || mode.id === "classic" || mode.category === "special" || mode.category === "multi";
       const saved = loadNames(mode.id);
-      const players = names.slice(0, count).map((nickname, index) => ({ id: `p${index}`, nickname: saved?.[index] || nickname }));
+      let count = party ? 4 : mode.min;
+      if (mode.id === "classic") count = 4;
+      if (flexibleMode(mode) && Array.isArray(saved) && saved.length >= 2) count = Math.min(10, saved.length);
+      const players = Array.from({ length: count }, (_, index) => ({ id: `p${index}`, nickname: saved?.[index] || mode.defaults[index] || ("玩家" + (index + 1)) }));
+      const genders = loadGenders(mode.id);
+      players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
       this.solo = {
-        game: FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, FlyRules.isHotDiceMode(mode.id) ? loadHotPools(mode.category) : null),
+        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, FlyRules.isHotDiceMode(mode.id) ? loadHotPools(mode.category) : null); if (g.kind === "spiral") FlyRules.setPairingRules(g, loadPairingRules()); return g; })(),
         mode: mode.id,
       };
       this.mode = "solo";
@@ -278,7 +289,7 @@
         <span>
           ${FlyRules.isHotDiceMode(mode.id) ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-hot-editor" data-testid="fly-hot-editor">自訂三骰</button>` : (mode.tasks ? `<button type="button" class="text-btn" data-action="fly-edit-toggle" data-testid="fly-edit-toggle">${this.editing ? "完成" : "自訂"}</button>` : "")}
           ${!FlyRules.isHotDiceMode(mode.id) && mode.tasks && (this.editing || mode.level === "custom") ? `<button type="button" class="text-btn fly-bulk-btn" data-action="fly-bulk" data-testid="fly-bulk">批次編輯 48 格</button>` : ""}
-          <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">改名</button>
+          <button type="button" class="text-btn" data-action="fly-names" data-testid="fly-names">玩家</button>
           <button type="button" class="text-btn" data-action="fly-restart">重新開始</button>
           <button type="button" class="text-btn" data-action="fly-settings" data-testid="fly-settings">設定</button>
         </span>
@@ -424,7 +435,7 @@
       </div>`;
     },
     partnerHtml(game, inBanner) {
-      const result = game.partner?.name ? `🎯 互動對象：${KG.esc(game.partner.name)}` : "還沒抽";
+      const result = game.partner?.empty ? FlyRules.NO_TARGET_HINT : (game.partner?.name ? `🎯 互動對象：${KG.esc(game.partner.name)}` : "還沒抽");
       const face = this.partnerSpin ? this.shownDice : (game.partner?.face || 1);
       return `<div class="partner-dice ${inBanner ? "in-banner" : ""}" data-testid="${inBanner ? "fly-partner-banner" : "fly-partner"}">
         ${this.diceHtml(face, this.partnerSpin, false, "fly-partner", inBanner ? "fly-partner-banner-roll" : "fly-partner-roll")}
@@ -463,17 +474,33 @@
     },
     namesHtml(game) {
       if (!this.namesOpen) return "";
+      const mode = FlyRules.modeById(game.mode);
+      const resize = game.kind === "spiral" && FlyRules.canResizePlayers(game.mode) && (this.mode === "solo" || this.state?.you?.isHost);
+      const rules = FlyRules.normalizePairingRules(game.pairingRules);
+      const box = (key, label) => `<label class="fly-rule"><input type="checkbox" id="fly-rule-${key}" data-testid="fly-rule-${key}" ${rules[key] ? "checked" : ""} /><span>${label}</span></label>`;
       return `<div class="fly-modal" data-testid="fly-names-modal">
-        <div class="modal-card">
-          <h2>改名字</h2>
-          <p class="fine">改完立刻套用，不會重開這一局。</p>
-          ${game.players.map((player, index) => `<label class="field fly-name-row">
-            <span class="fly-name-badge" style="background:${COLORS[player.color % 4]}"></span>
-            <input id="fly-name-${index}" maxlength="12" value="${KG.esc(player.nickname)}" />
-          </label>`).join("")}
+        <div class="modal-card fly-players-card">
+          <h2>玩家設定</h2>
+          <p class="fine">名字與性別各自獨立設定，改完立刻套用。${resize ? "多人與特殊可自行增減，2–10 人。" : ""}</p>
+          <div class="fly-player-rows">
+            ${game.players.map((player, index) => `<div class="fly-player-row" data-testid="fly-player-row-${index}">
+              <span class="fly-name-badge" style="background:${COLORS[player.color % 10]}"></span>
+              <input id="fly-name-${index}" maxlength="12" value="${KG.esc(player.nickname)}" aria-label="玩家 ${index + 1} 名字" />
+              <span class="fly-gender-toggle" role="group" aria-label="性別">
+                <button type="button" class="fly-gender-btn is-m ${player.gender !== "F" ? "is-on" : ""}" data-action="fly-gender" data-index="${index}" data-gender="M" data-testid="fly-gender-m-${index}">♂ 男</button>
+                <button type="button" class="fly-gender-btn is-f ${player.gender === "F" ? "is-on" : ""}" data-action="fly-gender" data-index="${index}" data-gender="F" data-testid="fly-gender-f-${index}">♀ 女</button>
+              </span>
+              ${resize && game.players.length > 2 ? `<button type="button" class="fly-remove-btn" data-action="fly-remove-player" data-index="${index}" data-testid="fly-remove-${index}" aria-label="移除 ${KG.esc(player.nickname)}">移除</button>` : ""}
+            </div>`).join("")}
+          </div>
+          ${resize && game.players.length < 10 ? `<button type="button" class="btn btn-ghost fly-add-btn" data-action="fly-add-player" data-testid="fly-add-player">＋ 新增玩家（目前 ${game.players.length} 人）</button>` : ""}
+          ${game.kind === "spiral" ? `<div class="fly-rules" data-testid="fly-rules">
+            <p class="fly-rules-title">對象骰禁止配對</p>
+            <div class="fly-rules-row">${box("forbidMM", "禁止男男")}${box("forbidMF", "禁止男女")}${box("forbidFF", "禁止女女")}</div>
+          </div>` : ""}
           <div class="stack">
-            <button type="button" class="btn btn-primary" data-action="fly-names-save" data-testid="fly-names-save">儲存名字</button>
-            <button type="button" class="btn btn-ghost" data-action="fly-names-reset" data-testid="fly-names-reset">還原預設名字</button>
+            <button type="button" class="btn btn-primary" data-action="fly-names-save" data-testid="fly-names-save">儲存設定</button>
+            <button type="button" class="btn btn-ghost" data-action="fly-names-reset" data-testid="fly-names-reset">還原預設名字與性別</button>
             <button type="button" class="btn btn-ghost" data-action="fly-names-close">取消</button>
           </div>
         </div>
@@ -491,7 +518,7 @@
       const current = game.players[game.turn];
       return `<section class="screen fly-play" data-testid="fly-play">
         ${this.topbar(game)}
-        <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 4]}"></i>${KG.esc(player.nickname)}</button>`).join("")}</div>
+        <div class="fly-players">${game.players.map((player) => `<button type="button" class="fly-chip ${game.turn === game.players.indexOf(player) ? "is-on" : ""}" data-action="fly-names" data-testid="fly-chip-${game.players.indexOf(player)}"><i style="background:${COLORS[player.color % 10]}"></i>${KG.esc(player.nickname)}${player.gender ? `<em class="fly-gender ${player.gender === "F" ? "is-f" : "is-m"}" data-testid="fly-gender-${game.players.indexOf(player)}">${player.gender === "F" ? "♀" : "♂"}</em>` : ""}</button>`).join("")}</div>
         <p class="fly-log" data-testid="fly-log">${this.logHtml(game)}</p>
         ${game.kind === "classic" ? this.classicHtml(game) : this.spiralHtml(game)}
         ${FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, false) : ""}
@@ -519,5 +546,5 @@
   };
 
   window.Fly = Fly;
-  window.FlyStore = { loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools };
+  window.FlyStore = { loadGenders, saveGenders, loadPairingRules, savePairingRules, loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools };
 })();

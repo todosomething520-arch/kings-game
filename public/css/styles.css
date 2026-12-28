@@ -1063,3 +1063,28 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
   height: 98px;
 }
 .hot-editor-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Player gender, pairing rules, dynamic player count — flat, lightweight */
+.fly-play .fly-players { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+.fly-play .fly-players::-webkit-scrollbar { display: none; }
+.fly-play .fly-chip { flex: 0 0 auto; }
+.fly-gender { font-style: normal; font-size: 12px; line-height: 1; padding: 2px 5px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2); }
+.fly-gender.is-m { color: #8fc2ff; border-color: rgba(106,164,255,0.6); }
+.fly-gender.is-f { color: #ff9ec0; border-color: rgba(255,77,141,0.6); }
+.fly-players-card { display: flex; flex-direction: column; gap: 8px; max-height: 88vh; overflow-y: auto; padding: 14px; }
+.fly-players-card h2 { margin: 0; font-size: 1.2rem; }
+.fly-player-rows { display: flex; flex-direction: column; gap: 6px; }
+.fly-player-row { display: flex; align-items: center; gap: 6px; }
+.fly-player-row input { flex: 1 1 auto; min-width: 0; }
+.fly-gender-toggle { display: inline-flex; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; overflow: hidden; flex: 0 0 auto; }
+.fly-gender-btn { border: 0; background: #16101f; color: var(--muted); padding: 7px 8px; font-size: 0.82rem; font-weight: 700; }
+.fly-gender-btn.is-m.is-on { background: #17304f; color: #cfe3ff; }
+.fly-gender-btn.is-f.is-on { background: #4a1830; color: #ffd0e0; }
+.fly-remove-btn { border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: transparent; color: #ffb4b4; padding: 6px 7px; font-size: 0.78rem; flex: 0 0 auto; }
+.fly-add-btn { width: 100%; min-height: 40px; }
+.fly-rules { border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 10px; }
+.fly-rules-title { margin: 0 0 6px; font-size: 0.84rem; color: #ffc14d; font-weight: 700; }
+.fly-rules-row { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.fly-rule { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.fly-rule input { width: 18px; height: 18px; accent-color: #ff4d8d; }
+.fly-players-card .btn { min-height: 40px; }

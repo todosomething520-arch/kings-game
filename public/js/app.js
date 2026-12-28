@@ -504,6 +504,9 @@
     if (action === "fly-names-close") { Fly.namesOpen = false; paint(); return; }
     if (action === "fly-names-save") return saveFlyNames(false);
     if (action === "fly-names-reset") return saveFlyNames(true);
+    if (action === "fly-gender") return setFlyGender(Number(el.dataset.index), el.dataset.gender);
+    if (action === "fly-add-player") return addFlyPlayerUi();
+    if (action === "fly-remove-player") return removeFlyPlayerUi(Number(el.dataset.index));
     if (action === "fly-partner") return rollFlyPartner();
     if (action === "fly-hot-roll") return rollFlyHot(el.dataset.which || "all");
     if (action === "fly-hot-editor") return openFlyHotEditor();
@@ -1191,19 +1194,87 @@
     }
   }
 
+  function syncFlyPlayerInputs(game) {
+    game.players.forEach((player, index) => {
+      const input = document.getElementById(`fly-name-${index}`);
+      if (input) player.nickname = FlyRules.cleanFlyName(input.value, player.nickname);
+    });
+    if (game.kind === "spiral") {
+      const read = (key) => Boolean(document.getElementById(`fly-rule-${key}`)?.checked);
+      if (document.getElementById("fly-rule-forbidMM")) FlyRules.setPairingRules(game, { forbidMM: read("forbidMM"), forbidMF: read("forbidMF"), forbidFF: read("forbidFF") });
+    }
+    FlyRules.renamePlayers(game, game.players.map((player) => player.nickname));
+  }
+
+  function persistFlyPlayers(game) {
+    if (Fly.mode !== "solo") return;
+    FlyStore.saveNames(game.mode, game.players.map((player) => player.nickname));
+    FlyStore.saveGenders(game.mode, game.players.map((player) => player.gender || "M"));
+    if (game.kind === "spiral") FlyStore.savePairingRules(game.pairingRules);
+  }
+
+  async function syncFlyPlayersOnline(game) {
+    if (Fly.mode !== "online") return true;
+    const renamed = await flyEmit("fly:rename", { names: game.players.map((player) => player.nickname) });
+    if (!renamed.ok) return false;
+    if (game.kind !== "spiral") return true;
+    const meta = await flyEmit("fly:players-meta", { mode: game.mode, genders: game.players.map((player) => player.gender || "M"), pairingRules: game.pairingRules });
+    return meta.ok;
+  }
+
+  async function setFlyGender(index, gender) {
+    const game = Fly.game();
+    if (!game || !game.players[index]) return;
+    syncFlyPlayerInputs(game);
+    game.players[index].gender = gender === "F" ? "F" : "M";
+    paint();
+  }
+
+  async function addFlyPlayerUi() {
+    const game = Fly.game();
+    if (!game) return;
+    syncFlyPlayerInputs(game);
+    if (Fly.mode === "solo") {
+      try { FlyRules.addFlyPlayer(game); } catch (err) { KG.toast(err.message); return; }
+      persistFlyPlayers(game);
+    } else {
+      const res = await flyEmit("fly:add-player", {});
+      if (!res.ok) return;
+    }
+    paint();
+  }
+
+  async function removeFlyPlayerUi(index) {
+    const game = Fly.game();
+    if (!game) return;
+    syncFlyPlayerInputs(game);
+    if (Fly.mode === "solo") {
+      try { FlyRules.removeFlyPlayer(game, index); } catch (err) { KG.toast(err.message); return; }
+      persistFlyPlayers(game);
+    } else {
+      const res = await flyEmit("fly:remove-player", { index });
+      if (!res.ok) return;
+    }
+    paint();
+  }
+
   async function saveFlyNames(reset) {
     const game = Fly.game();
     if (!game) return;
     const mode = FlyRules.modeById(game.mode);
-    const names = game.players.map((_, index) => reset ? mode.defaults[index] : (document.getElementById(`fly-name-${index}`)?.value || mode.defaults[index]));
-    FlyRules.renamePlayers(game, names);
-    if (Fly.mode === "solo") {
-      if (reset) FlyStore.clearNames(game.mode);
-      else FlyStore.saveNames(game.mode, game.players.map((player) => player.nickname));
+    if (reset) {
+      game.players.forEach((player, index) => { player.gender = FlyRules.defaultGender(game.mode, index); });
+      FlyRules.renamePlayers(game, game.players.map((player, index) => mode.defaults[index] || ("玩家" + (index + 1))));
     } else {
-      const res = await flyEmit("fly:rename", { names: game.players.map((player) => player.nickname) });
-      if (!res.ok) return;
+      syncFlyPlayerInputs(game);
     }
+    if (Fly.mode === "solo") {
+      if (reset) {
+        FlyStore.clearNames(game.mode);
+        FlyStore.saveGenders(game.mode, game.players.map((player) => player.gender));
+        if (game.kind === "spiral") FlyStore.savePairingRules(game.pairingRules);
+      } else persistFlyPlayers(game);
+    } else if (!(await syncFlyPlayersOnline(game))) return;
     Fly.namesOpen = false;
     paint();
   }
