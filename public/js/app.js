@@ -649,7 +649,14 @@
     if (action === "fly-solo") { app.mode = "fly-setup"; app.flySetup = "solo"; paint({ resetScroll: true }); return; }
     if (action === "fly-solo-start") return startFlySolo();
     if (action === "fly-mode") return setFlyMode(el.dataset.mode);
-    if (action === "fly-start") return flyEmit("fly:start");
+    if (action === "fly-start") {
+      if (Fly.state?.you?.isHost) {
+        await flyEmit("fly:special-versions", { versions: FlyStore.loadSpecialVersions() });
+        const toggles = FlyStore.loadDiceToggles();
+        for (const [mode, on] of Object.entries(toggles)) await flyEmit("fly:dice-toggle", { mode, on });
+      }
+      return flyEmit("fly:start");
+    }
     if (action === "fly-roll") return flyRoll();
     if (action === "fly-done") return flyResolve(action);
     if (action === "fly-skip") return flySkip();
@@ -657,7 +664,42 @@
     if (action === "fly-editor") return openFlyEditor();
     if (action === "fly-editor-back") { app.mode = Fly.mode === "online" ? "fly-online" : "fly-menu"; paint(); return; }
     if (action === "fly-save-tasks") return saveFlyTasks();
+    if (action === "fly-dice-toggle") return toggleFlyDice();
+    if (action === "fly-version-edit-toggle") {
+      commitVersionNames();
+      Fly.specialEdit = !Fly.specialEdit;
+      Fly.specialDeleteConfirm = null;
+      paint();
+      void syncSpecialVersionsOnline();
+      return;
+    }
+    if (action === "fly-version-delete") { commitVersionNames(); Fly.specialDeleteConfirm = el.dataset.id; paint(); return; }
+    if (action === "fly-version-delete-no") { Fly.specialDeleteConfirm = null; paint(); return; }
+    if (action === "fly-version-delete-yes") {
+      commitVersionNames();
+      FlyStore.saveSpecialVersions(FlyRules.removeSpecialVersion(FlyStore.loadSpecialVersions(), Fly.specialDeleteConfirm));
+      Fly.specialDeleteConfirm = null;
+      paint();
+      void syncSpecialVersionsOnline();
+      return;
+    }
+    if (action === "fly-version-add") {
+      commitVersionNames();
+      const input = document.getElementById("fly-version-new-name");
+      const name = (input?.value || "").trim();
+      if (!name) { KG.toast("先輸入新版本名稱"); input?.focus({ preventScroll: true }); return; }
+      const id = (Fly.category === "special" ? "special-v-" : "multi-v-") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      FlyStore.saveSpecialVersions(FlyRules.addSpecialVersion(FlyStore.loadSpecialVersions(), name, id, Fly.category === "special" ? "special-custom" : "multi-custom"));
+      Fly.specialNewName = "";
+      KG.toast("已新增版本");
+      paint();
+      void syncSpecialVersionsOnline();
+      return;
+    }
     if (action === "fly-cat") {
+      commitVersionNames();
+      Fly.specialEdit = false;
+      Fly.specialDeleteConfirm = null;
       Fly.category = el.dataset.cat;
       paint();
       return;
@@ -988,6 +1030,10 @@
   });
 
   document.addEventListener("change", (event) => {
+    if (event.target?.classList?.contains("fly-version-name")) {
+      if (commitVersionNames()) { paint(); void syncSpecialVersionsOnline(); }
+      return;
+    }
     const cellTarget = event.target;
     if (cellTarget?.dataset && (cellTarget.dataset.cellType !== undefined || cellTarget.dataset.cellSteps !== undefined)) {
       const row = cellTarget.closest("[data-cell-row]");
@@ -1021,6 +1067,7 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target?.id === "fly-version-new-name") Fly.specialNewName = target.value;
     if (target?.tagName === "TEXTAREA" && (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-"))) autoSizeTextarea(target, true);
     if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target, true);
     if (target?.id === "custom-text") {
@@ -1374,6 +1421,47 @@
     return res;
   }
 
+  function commitVersionNames() {
+    let cfg = FlyStore.loadSpecialVersions();
+    let changed = false;
+    document.querySelectorAll(".fly-version-name").forEach((input) => {
+      const id = input.dataset.versionId;
+      const current = [...FlyRules.specialVersionList(cfg, true), ...FlyRules.multiVersionList(cfg)].find((v) => v.id === id);
+      const name = FlyRules.cleanVersionName(input.value, "");
+      if (!current || !name || name === current.name) return;
+      cfg = FlyRules.renameSpecialVersion(cfg, id, name);
+      changed = true;
+    });
+    if (changed) FlyStore.saveSpecialVersions(cfg);
+    return changed;
+  }
+
+  async function syncSpecialVersionsOnline() {
+    if (app.mode === "fly-online" && Fly.state?.you?.isHost) {
+      await flyEmit("fly:special-versions", { versions: FlyStore.loadSpecialVersions() });
+    }
+  }
+
+  async function toggleFlyDice() {
+    const game = Fly.game();
+    if (!game || game.kind !== "spiral") return;
+    if (Fly.mode === "online" && !Fly.state?.you?.isHost) { KG.toast("只有主持人可以開關四骰"); return; }
+    if (Fly.wizardStep === 2 && FlyRules.diceActive(game)) syncFlyHotDraft();
+    const on = !FlyRules.diceActive(game);
+    game.diceOn = on;
+    FlyStore.saveDiceToggle(game.mode, on);
+    Fly.settingsMenuOpen = false;
+    if (Fly.mode === "online") await flyEmit("fly:dice-toggle", { mode: game.mode, on });
+    if (Fly.wizardStep === 2 && on) {
+      const mode = FlyRules.modeById(game.mode);
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category));
+      Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
+      Fly.hotTierTab = 0;
+    }
+    KG.toast(on ? "四骰已開啟" : "四骰已關閉");
+    paint();
+  }
+
   function startFlyMode(mode) {
     Fly.startLocal(mode);
     app.mode = "fly-solo";
@@ -1406,7 +1494,7 @@
       syncFlyPlayerInputs(game);
       if (Fly.mode === "solo") persistFlyPlayers(game);
       else await syncFlyPlayersOnline(game);
-    } else if (step === 2 && FlyRules.isHotDiceMode(game.mode)) {
+    } else if (step === 2 && FlyRules.diceActive(game)) {
       syncFlyHotDraft();
       const cat = FlyRules.modeById(game.mode).category || "couple";
       const pools = FlyRules.normalizeHotPools(Fly.hotDraft || game.hotPools);
@@ -1427,7 +1515,7 @@
   async function moveWizard(delta) {
     await saveWizardStep();
     Fly.wizardStep = Math.min(3, Math.max(1, (Fly.wizardStep || 1) + delta));
-    if (Fly.wizardStep === 2 && FlyRules.isHotDiceMode(Fly.game().mode)) {
+    if (Fly.wizardStep === 2 && FlyRules.diceActive(Fly.game().mode ? Fly.game() : null)) {
       const game = Fly.game();
       const mode = FlyRules.modeById(game.mode);
       Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category));
@@ -1784,7 +1872,7 @@
 
   function openFlyHotEditor() {
     const game = Fly.game();
-    if (!game || !FlyRules.isHotDiceMode(game.mode)) return;
+    if (!game || !FlyRules.diceActive(game)) return;
     const mode = FlyRules.modeById(game.mode);
     const base = game.hotPools || FlyStore.loadHotPools(mode.category);
     Fly.hotDraft = FlyRules.normalizeHotPools(base);
@@ -1820,7 +1908,7 @@
 
   async function saveFlyHotPools(reset) {
     const game = Fly.game();
-    if (!game || !FlyRules.isHotDiceMode(game.mode)) return;
+    if (!game || !FlyRules.diceActive(game)) return;
     const mode = FlyRules.modeById(game.mode);
     const cat = mode.category || "couple";
     let pools;
@@ -1854,7 +1942,7 @@
 
   async function setFlyPunishMode(mode) {
     const game = Fly.game();
-    if (!game?.task || !FlyRules.isHotDiceMode(game.mode)) return;
+    if (!game?.task || !FlyRules.diceActive(game)) return;
     if (game.task.punishMode === "destiny" || game.task.punishMode === "chance") return;
     if (FlyRules.hotSpecialIndex(game.task.cell) >= 0) return;
     game.task.punishMode = mode === "chance" ? "chance" : "destiny";
@@ -1865,7 +1953,7 @@
 
   async function rollFlyHot(which) {
     const game = Fly.game();
-    if (!game || !FlyRules.isHotDiceMode(game.mode) || game.status !== "task") return;
+    if (!game || !FlyRules.diceActive(game) || game.status !== "task") return;
     if (Fly.hotSpin) return;
     Fly.hotSpin = which || "all";
     Fly.beep(580);
@@ -1991,6 +2079,7 @@
     const data = Object.fromEntries(new FormData(form).entries());
     const res = await Fly.emit(kind === "create" ? "fly:create" : "fly:join", data);
     if (!res.ok) KG.toast(res.error || "沒能進房");
+    else if (kind === "create") await flyEmit("fly:special-versions", { versions: FlyStore.loadSpecialVersions() });
   }
 
   async function leaveFly() {

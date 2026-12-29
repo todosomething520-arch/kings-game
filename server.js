@@ -296,7 +296,7 @@ export function createServerApp(options = {}) {
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, hotSpecialIndex, hotOriginalIndex, normalizeSpecialPunishments, applySpecialPunishments, DEFAULT_SPECIAL_PUNISHMENTS, HOT_SPECIAL_CELLS, finishIndex, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, HOT_SUGGESTIONS, hotSuggestionsForTier, resetHotDraftTier, eligibleTargets, defaultGender, normalizeGender, normalizePairingRules, canResizePlayers, setPairingRules, setPlayerGenders, addFlyPlayer, removeFlyPlayer, NO_TARGET_HINT, FLY_MAX_PLAYERS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, parseBulkDraft, formatBulkTasks, cellEffect, effectLabel, makeCellEffect, parseCellEffect, parseCellLine, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, hotSpecialIndex, hotOriginalIndex, normalizeSpecialPunishments, applySpecialPunishments, DEFAULT_SPECIAL_PUNISHMENTS, HOT_SPECIAL_CELLS, finishIndex, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, HOT_SUGGESTIONS, hotSuggestionsForTier, resetHotDraftTier, eligibleTargets, defaultGender, normalizeGender, normalizePairingRules, canResizePlayers, setPairingRules, setPlayerGenders, addFlyPlayer, removeFlyPlayer, NO_TARGET_HINT, FLY_MAX_PLAYERS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, parseBulkDraft, formatBulkTasks, cellEffect, effectLabel, makeCellEffect, parseCellEffect, parseCellLine, SPECIAL_BUILTIN_VERSIONS, normalizeSpecialVersions, specialVersionList, multiVersionList, categoryVersions, withCategoryVersions, customVersionCategory, renameSpecialVersion, removeSpecialVersion, addSpecialVersion, setSpecialVersions, cleanVersionName, defaultDiceToggle, normalizeDiceToggles, diceToggleFor, diceActive, diceTierForCell, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
   renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
@@ -688,6 +688,8 @@ export function createServerApp(options = {}) {
     socket.on("fly:cell", (payload = {}, ack) => flyAction("setCell", payload, ack));
     socket.on("fly:board", (payload = {}, ack) => flyAction("setBoard", payload, ack));
     socket.on("fly:settings", (payload = {}, ack) => flyAction("setSettings", payload, ack));
+    socket.on("fly:dice-toggle", (payload = {}, ack) => flyAction("setDiceToggle", payload, ack));
+    socket.on("fly:special-versions", (payload = {}, ack) => flyAction("setSpecialVersions", payload, ack));
     socket.on("fly:rename", (payload = {}, ack) => flyAction("rename", payload.names, ack));
     socket.on("fly:partner", (_payload = {}, ack) => flyAction("partner", undefined, ack));
     socket.on("fly:hot-roll", (payload = {}, ack) => flyAction("rollHot", payload, ack));

@@ -1351,3 +1351,26 @@ body .fly-modal textarea { font-size: 16px; }
 .fly-cells-card div.fly-cell-row { padding: 6px 0 10px; border-bottom: 1px solid #ffffff18; }
 .fly-cells-card .fly-cell-effect { font-size: 16px; padding: 2px 0; }
 .fly-cells-card .fly-cell-row [hidden] { display: none !important; }
+
+/* Lobby categories, special versions, dice switch */
+.fly-cats-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fly-levels-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; font-size: 14px; font-weight: 700; }
+.fly-version-mini, .fly-version-del { min-height: 36px; padding: 4px 10px; font-size: 14px; border-radius: 8px; border: 1px solid #ffffff40; background: #25212f; color: #fff; }
+.fly-version-del { border-color: #ff6b8a80; color: #ffb3c4; }
+.fly-version-mini.is-add { white-space: nowrap; }
+.fly-version-edit { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid #ffffff24; border-radius: 10px; }
+.fly-version-edit.is-hidden-version { opacity: 0.6; }
+.fly-version-name, .fly-version-add input { flex: 1 1 auto; min-width: 0; width: 100%; min-height: 40px; padding: 6px 8px; font-size: 16px; border-radius: 8px; border: 1px solid #ffffff40; background: #1c1826; color: #fff; }
+.fly-version-hidden-tag { font-size: 12px; white-space: nowrap; }
+.fly-version-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.fly-version-tools { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.fly-version-add { display: flex; gap: 6px; }
+.fly-dice-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid #ffffff24; border-radius: 10px; font-size: 16px; font-weight: 700; }
+.fly-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 10px 3px 4px; border-radius: 999px; border: 1px solid #ffffff40; background: #25212f; color: #fff; font-size: 14px; }
+.fly-switch i { width: 26px; height: 26px; border-radius: 50%; background: #8a8499; }
+.fly-switch.is-on { background: #3a2d52; border-color: #c084fc; }
+.fly-switch.is-on i { background: #c084fc; }
+.fly-version-edit.is-fixed { justify-content: space-between; background: #ffffff08; }
+.fly-version-fixed-name { font-size: 16px; font-weight: 700; }
+.fly-version-lock { font-size: 12px; white-space: nowrap; opacity: 0.8; }
+.fly-version-del, .fly-version-mini { white-space: nowrap; flex: 0 0 auto; }

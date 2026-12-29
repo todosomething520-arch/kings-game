@@ -210,7 +210,7 @@ test("flychess route and two clients sync a spiral roll", async () => {
 
 test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids", async () => {
   const rules = await import("../lib/flychess-rules.js");
-  assert.deepEqual(rules.FLY_CATEGORIES.map((c) => c.name), ["雙人", "三人", "多人", "特殊"]);
+  assert.deepEqual(rules.FLY_CATEGORIES.map((c) => c.name), ["雙人", "三人", "情趣", "特殊"]);
   assert.deepEqual(rules.FLY_LEVELS.map((l) => l.name), ["單純", "熱情", "火辣", "熱門", "自訂"]);
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光|大腿內側|吸吮|吸允/;
   for (const cat of rules.FLY_CATEGORIES) {
@@ -237,7 +237,7 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
   assert.equal(mix.some((c) => /段抽獎/.test(c.label || "")), false);
   assert.equal(rules.modeById("couple-mix").name, "雙人・熱門");
   assert.equal(rules.modeById("trio-mix").name, "三人・熱門");
-  assert.equal(rules.modeById("multi-mix").name, "多人・熱門");
+  assert.equal(rules.modeById("multi-mix").name, "情趣・熱門");
   assert.equal(rules.modeById("special-mix").name, "特殊・熱門");
   assert.equal(rules.hasPartnerDice("trio"), true);
   assert.equal(rules.hasPartnerDice("trio-hot"), true);
