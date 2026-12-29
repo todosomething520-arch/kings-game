@@ -762,7 +762,7 @@
     if (action === "fly-restart-yes") return confirmRestartFly();
     if (action === "fly-restart-no") { Fly.restartConfirm = false; paint(); return; }
     if (action === "fly-menu-toggle") { Fly.settingsMenuOpen = !Fly.settingsMenuOpen; paint(); return; }
-    if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; Fly.specialsDraft = null; Fly.specialDeleteConfirm = null; Fly.deckApplyConfirm = null; paint(); return; }
+    if (action === "fly-cells-editor") { if (Fly.game()?.kind !== "spiral") { Fly.settingsMenuOpen = false; paint(); return; } Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; Fly.specialsDraft = null; Fly.specialDeleteConfirm = null; Fly.deckApplyConfirm = null; paint(); return; }
     if (action === "fly-special-add" || action === "fly-special-del" || action === "fly-apply-deck" || action === "fly-apply-deck-yes" || action === "fly-apply-deck-no" || action === "fly-save-deck") return flySpecialOrDeckAction(action, el);
     if (action === "fly-cells-save") return saveCellsEditor(false);
     if (action === "fly-cells-bulk") return toggleCellsBulk();
@@ -1703,14 +1703,15 @@
       } else {
         await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools });
       }
-    } else if (step === 3) {
+    } else if (step === 3 && game.kind === "spiral" && Array.isArray(game.board)) {
       await saveCellsEditor(true);
     }
   }
 
   async function moveWizard(delta) {
     await saveWizardStep();
-    Fly.wizardStep = Math.min(3, Math.max(1, (Fly.wizardStep || 1) + delta));
+    const steps = FlyRules.flyWizardSteps(Fly.game());
+    Fly.wizardStep = Math.min(steps[steps.length - 1][0], Math.max(1, (Fly.wizardStep || 1) + delta));
     if (Fly.wizardStep === 2 && FlyRules.diceActive(Fly.game().mode ? Fly.game() : null)) {
       const game = Fly.game();
       const mode = FlyRules.modeById(game.mode);
@@ -1928,7 +1929,7 @@
 
   async function saveCellsEditor(silent) {
     const game = Fly.game();
-    if (!game) return;
+    if (!game || game.kind !== "spiral" || !Array.isArray(game.board)) return;
     const bulkPanel = document.getElementById("fly-cells-bulk-panel");
     const bulkText = document.getElementById("fly-cells-bulk-text");
     if (bulkPanel && !bulkPanel.hidden && bulkText && bulkText.value !== bulkText.dataset.initial) applyCellsBulk(true);

@@ -451,7 +451,7 @@
               <button type="button" data-action="fly-names" data-testid="fly-menu-players">玩家設定</button>
               ${mode.tasks && game.kind === "spiral" ? `<button type="button" data-action="fly-dice-toggle" data-testid="fly-menu-dice-toggle">四骰：${FlyRules.diceActive(game) ? "開" : "關"}</button>` : ""}
               ${FlyRules.diceActive(game) ? `<button type="button" data-action="fly-hot-editor" data-testid="fly-menu-dice">四骰設定</button>` : ""}
-              ${mode.tasks || FlyRules.isHotDiceMode(mode.id) ? `<button type="button" data-action="fly-cells-editor" data-testid="fly-menu-cells">格子處罰設定</button>` : ""}
+              ${game.kind === "spiral" && Array.isArray(game.board) && (mode.tasks || FlyRules.isHotDiceMode(mode.id)) ? `<button type="button" data-action="fly-cells-editor" data-testid="fly-menu-cells">格子處罰設定</button>` : ""}
               ${FlyRules.isCustomSpecialVersionId(mode.id) || mode.level === "custom" ? `<button type="button" data-action="fly-share" data-mode="${mode.id}" data-testid="fly-menu-share">分享</button>` : ""}
               <button type="button" data-action="fly-settings" data-testid="fly-menu-sound">${this.soundOn === false ? "音效：關" : "音效：開"}</button>
             </div>` : ""}
@@ -601,6 +601,7 @@
     bulkHtml() {
       if (!this.bulkOpen) return "";
       const game = this.game();
+      if (!game || !Array.isArray(game.board)) return "";
       const text = FlyRules.formatBulkTasks(game.board, game.mode);
       return `<div class="fly-modal" data-testid="fly-bulk-modal">
         <div class="modal-card">
@@ -619,7 +620,8 @@
     editHtml() {
       if (this.editCell == null) return "";
       const game = this.game();
-      const cell = game.board[this.editCell];
+      const cell = game?.board?.[this.editCell];
+      if (!cell) return "";
       return `<div class="fly-modal" data-testid="fly-edit-modal">
         <div class="modal-card">
           <h2>修改第${this.editCell}格任務</h2>
@@ -757,7 +759,7 @@
       </section>`;
     },
     cellsEditorHtml(game) {
-      if (!this.cellsEditorOpen) return "";
+      if (!this.cellsEditorOpen || !game || game.kind !== "spiral" || !Array.isArray(game.board)) return "";
       const path = FlyRules.spiralPath(game.mode);
       const hot = FlyRules.isHotDiceMode(game.mode);
       const rows = game.board.map((cell, index) => {
@@ -834,7 +836,7 @@
       const step = this.wizardStep;
       const hot = FlyRules.diceActive(game);
       let body = "";
-      if (step === 1) {
+      if (step === 1 || FlyRules.flyWizardSteps(game).length === 1) {
         const prev = this.namesOpen;
         this.namesOpen = true;
         body = this.namesHtml(game);
@@ -849,13 +851,15 @@
           body = `<div class="fly-wizard-note" data-testid="fly-wizard-skip"><h2>四骰設定</h2><p>四骰目前是關閉的，踩到格子會直接顯示該格處罰。打開上方開關就能設定四骰。</p></div>`;
         }
         body = this.diceSwitchHtml(game, "wizard") + body;
-      } else {
+      } else if (game.kind === "spiral" && Array.isArray(game.board)) {
         const prev = this.cellsEditorOpen;
         this.cellsEditorOpen = true;
         body = this.cellsEditorHtml(game);
         this.cellsEditorOpen = prev;
       }
-      const steps = [[1, "① 玩家設定"], [2, "② 四骰設定"], [3, "③ 格子處罰設定"]];
+      const steps = FlyRules.flyWizardSteps(game);
+      const last = steps[steps.length - 1][0];
+      if (last === 1) body += '<p class="fine" data-testid="fly-classic-note">經典傳統飛行棋使用競賽棋盤，不需要設定四骰或格子處罰。</p>';
       return `<section class="screen fly-wizard" data-testid="fly-wizard" data-step="${step}">
         <div class="fly-wizard-top">
           <button type="button" class="text-btn" data-action="fly-wizard-back" data-testid="fly-wizard-back">返回</button>
@@ -865,7 +869,7 @@
         <div class="fly-wizard-body">${body}</div>
         <div class="fly-wizard-nav">
           ${step > 1 ? `<button type="button" class="btn btn-ghost" data-action="fly-wizard-prev" data-testid="fly-wizard-prev">上一步</button>` : ""}
-          ${step < 3 ? `<button type="button" class="btn btn-primary" data-action="fly-wizard-next" data-testid="fly-wizard-next">下一步</button>` : `<button type="button" class="btn btn-primary" data-action="fly-wizard-start" data-testid="fly-wizard-start">開始遊戲</button>`}
+          ${step < last ? `<button type="button" class="btn btn-primary" data-action="fly-wizard-next" data-testid="fly-wizard-next">下一步</button>` : `<button type="button" class="btn btn-primary" data-action="fly-wizard-start" data-testid="fly-wizard-start">開始遊戲</button>`}
         </div>
       </section>`;
     },
