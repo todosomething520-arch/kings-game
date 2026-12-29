@@ -317,7 +317,7 @@
       const path = FlyRules.spiralPath(game.mode);
       const hot = FlyRules.isHotDiceMode(game.mode);
       const cells = path.map((cell) => {
-        const kind = FlyRules.specialKind(game.mode, cell.index);
+        const kind = FlyRules.specialKind(game.mode, cell.index, game.board);
         const info = game.board[cell.index];
         const special = hot ? FlyRules.hotSpecialIndex(cell.index) : -1;
         const orig = hot ? FlyRules.hotOriginalIndex(cell.index) : cell.index;
@@ -456,7 +456,7 @@
     bulkHtml() {
       if (!this.bulkOpen) return "";
       const game = this.game();
-      const text = FlyRules.formatBulkTasks(game.board);
+      const text = FlyRules.formatBulkTasks(game.board, game.mode);
       return `<div class="fly-modal" data-testid="fly-bulk-modal">
         <div class="modal-card">
           <h2>批次編輯 48 格</h2>
@@ -619,8 +619,22 @@
       const rows = game.board.map((cell, index) => {
         const special = hot ? FlyRules.hotSpecialIndex(index) : -1;
         const orig = hot ? FlyRules.hotOriginalIndex(index) : index;
-        const title = special >= 0 ? `⭐特別處罰${special + 1}` : `第 ${orig + 1} 格${cell.label ? " · " + cell.label : ""}`;
-        return `<label class="fly-cell-row"><span>${KG.esc(title)}</span><textarea id="fly-board-${index}" rows="2" data-testid="fly-board-${index}">${KG.esc(cell.text || "")}</textarea></label>`;
+        const title = special >= 0 ? "⭐特別處罰" + (special + 1) : "第 " + (orig + 1) + " 格";
+        if (special >= 0) {
+          return '<label class="fly-cell-row"><span>' + KG.esc(title) + '</span><textarea id="fly-board-' + index + '" rows="2" data-testid="fly-board-' + index + '">' + KG.esc(cell.text || "") + '</textarea></label>';
+        }
+        const effect = FlyRules.cellEffect(game.mode, index, cell);
+        const moving = effect.kind !== "task";
+        const steps = effect.steps || 1;
+        const options = [["task","處罰"],["forward","前進"],["back","後退"],["reroll","重搖一次"]].map(([v,n]) => '<option value="' + v + '"' + (effect.kind === v ? " selected" : "") + '>' + n + '</option>').join("");
+        const nums = [1,2,3,4,5,6].map(n => '<option value="' + n + '"' + (steps === n ? " selected" : "") + '>' + n + ' 格</option>').join("");
+        return '<div class="fly-cell-row" data-cell-row="' + index + '" data-changed="0">'
+          + '<div class="fly-cell-head"><label for="fly-board-' + index + '">' + KG.esc(title) + '</label>'
+          + '<select id="fly-board-type-' + index + '" data-cell-type="' + index + '" data-testid="fly-cell-type-' + index + '" aria-label="' + KG.esc(title) + '類型">' + options + '</select>'
+          + '<select id="fly-board-steps-' + index + '" class="fly-cell-steps" data-cell-steps="' + index + '" data-testid="fly-cell-steps-' + index + '" aria-label="' + KG.esc(title) + '格數"' + (effect.kind === "forward" || effect.kind === "back" ? "" : " hidden") + '>' + nums + '</select></div>'
+          + '<textarea id="fly-board-' + index + '" rows="2" data-testid="fly-board-' + index + '" placeholder="輸入這格的處罰"' + (moving ? " hidden" : "") + '>' + KG.esc(cell.text || "") + '</textarea>'
+          + '<div class="fly-cell-effect" id="fly-board-effect-' + index + '"' + (moving ? "" : " hidden") + '>' + KG.esc(moving ? FlyRules.effectLabel(effect.kind, effect.steps) : "") + '</div>'
+          + '</div>';
       }).join("");
       return `<div class="fly-modal" data-testid="fly-cells-modal">
         <div class="modal-card fly-cells-card">
@@ -629,7 +643,7 @@
           <button type="button" class="btn btn-ghost fly-cells-bulk-open" data-action="fly-cells-bulk" data-testid="fly-cells-bulk">批次貼上／批次修改</button>
           <p class="fly-cells-status" id="fly-cells-status" data-testid="fly-cells-status" aria-live="polite" hidden></p>
           <div class="fly-cells-bulk-panel" id="fly-cells-bulk-panel" hidden>
-            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
+            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
             <textarea id="fly-cells-bulk-text" data-testid="fly-cells-bulk-text" rows="12" aria-label="批次修改格子處罰"></textarea>
           </div>
           <div class="fly-cell-list">${rows}</div>

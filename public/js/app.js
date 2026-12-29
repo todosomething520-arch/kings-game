@@ -366,7 +366,7 @@
   }
 
   function autoSizeTextarea(el, trackCaret = false) {
-    if (!el) return;
+    if (!el || el.hidden || el.tagName !== "TEXTAREA") return;
     const saved = [];
     const seen = new Set();
     for (let node = el.parentElement; node; node = node.parentElement) {
@@ -427,6 +427,10 @@
     const cellsState = cellsCard ? {
       scroll: cellsCard.scrollTop,
       values: [...cellsCard.querySelectorAll("textarea")].map((el) => [el.id, el.value, el.dataset.initial]),
+      types: [...cellsCard.querySelectorAll("[data-cell-row]")].map((row) => {
+        const index = row.dataset.cellRow;
+        return { index, kind: document.getElementById("fly-board-type-" + index).value, steps: document.getElementById("fly-board-steps-" + index).value, changed: row.dataset.changed, punishment: row.dataset.punishment };
+      }),
       bulkOpen: !document.getElementById("fly-cells-bulk-panel")?.hidden,
       status: document.getElementById("fly-cells-status")?.textContent || "",
       statusHidden: document.getElementById("fly-cells-status")?.hidden ?? true,
@@ -460,6 +464,13 @@
       for (const [id, value, initial] of cellsState.values) {
         const el = document.getElementById(id);
         if (el) { el.value = value; if (initial !== undefined) el.dataset.initial = initial; }
+      }
+      for (const state of cellsState.types) {
+        const row = nextCells.querySelector('[data-cell-row="' + state.index + '"]');
+        if (!row) continue;
+        row.dataset.changed = state.changed;
+        if (state.punishment !== undefined) row.dataset.punishment = state.punishment;
+        showCellEditorType(state.index, state.kind, Number(state.steps));
       }
       const panel = document.getElementById("fly-cells-bulk-panel");
       if (cellsState.bulkOpen && panel) {
@@ -977,6 +988,26 @@
   });
 
   document.addEventListener("change", (event) => {
+    const cellTarget = event.target;
+    if (cellTarget?.dataset && (cellTarget.dataset.cellType !== undefined || cellTarget.dataset.cellSteps !== undefined)) {
+      const row = cellTarget.closest("[data-cell-row]");
+      if (!row) return;
+      const index = row.dataset.cellRow;
+      const restore = rememberCellScroll(cellTarget);
+      const type = document.getElementById("fly-board-type-" + index);
+      const num = document.getElementById("fly-board-steps-" + index);
+      const area = document.getElementById("fly-board-" + index);
+      if (cellTarget.dataset.cellType !== undefined) {
+        if (!area.hidden) row.dataset.punishment = area.value;
+        if (type.value === "task") {
+          if (!cellTarget.matches(":focus") || area.hidden) area.value = row.dataset.punishment ?? "";
+        }
+      }
+      row.dataset.changed = "1";
+      showCellEditorType(index, type.value, Number(num.value));
+      restore();
+      return;
+    }
     if (event.target?.id !== "bald-count") return;
     Bald.readSetupForm();
     paint();
@@ -990,7 +1021,7 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
-    if (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-")) autoSizeTextarea(target, true);
+    if (target?.tagName === "TEXTAREA" && (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-"))) autoSizeTextarea(target, true);
     if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target, true);
     if (target?.id === "custom-text") {
       const ctx = draftContext();
@@ -1413,6 +1444,75 @@
     paint({ resetScroll: true });
   }
 
+  function showCellEditorType(index, kind, steps) {
+    const type = document.getElementById("fly-board-type-" + index);
+    if (!type) return;
+    const num = document.getElementById("fly-board-steps-" + index);
+    const area = document.getElementById("fly-board-" + index);
+    const output = document.getElementById("fly-board-effect-" + index);
+    type.value = kind;
+    if (steps) num.value = String(steps);
+    num.hidden = kind !== "forward" && kind !== "back";
+    area.hidden = kind !== "task";
+    output.hidden = kind === "task";
+    output.textContent = kind === "task" ? "" : FlyRules.effectLabel(kind, Number(num.value));
+    if (kind === "task") autoSizeTextarea(area);
+  }
+
+  function rememberCellScroll(el) {
+    const saved = [];
+    for (let node = el?.parentElement; node; node = node.parentElement) saved.push([node, node.scrollTop, node.scrollLeft]);
+    const x = window.scrollX, y = window.scrollY;
+    return () => {
+      for (const [node, top, left] of saved) {
+        if (node.scrollTop !== top) node.scrollTop = top;
+        if (node.scrollLeft !== left) node.scrollLeft = left;
+      }
+      if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+    };
+  }
+
+  function collectCellEditor(game) {
+    const hot = FlyRules.isHotDiceMode(game.mode);
+    return game.board.map((cell, index) => {
+      const el = document.getElementById("fly-board-" + index);
+      const text = el ? el.value : cell.text;
+      const type = document.getElementById("fly-board-type-" + index);
+      const row = type?.closest("[data-cell-row]");
+      if (!type || !row || (hot && FlyRules.hotSpecialIndex(index) >= 0)) return { ...cell, text };
+      const kind = type.value;
+      const steps = Number(document.getElementById("fly-board-steps-" + index).value) || 1;
+      const old = FlyRules.cellEffect(game.mode, index, cell);
+      if (kind !== "task") {
+        if (row.dataset.changed !== "1") return { ...cell };
+        return FlyRules.makeCellEffect(kind, steps, text);
+      }
+      if (row.dataset.changed === "1" || old.kind !== "task") {
+        return FlyRules.makeCellEffect("task", 0, text, old.kind === "task" ? cell.label : "");
+      }
+      return { ...cell, text };
+    });
+  }
+
+  function setBulkCellEditor(game, index, text) {
+    const el = document.getElementById("fly-board-" + index);
+    if (!el) return;
+    const type = document.getElementById("fly-board-type-" + index);
+    const milestone = FlyRules.isHotDiceMode(game.mode) && FlyRules.hotSpecialIndex(index) >= 0;
+    el.value = text;
+    if (!type || milestone) { autoSizeTextarea(el); return; }
+    const effect = FlyRules.parseCellEffect(text);
+    const current = FlyRules.cellEffect(game.mode, index, collectCellEditor(game)[index]);
+    const row = type.closest("[data-cell-row]");
+    const same = current.kind === effect.kind && (effect.kind === "task" || effect.kind === "reroll" || current.steps === effect.steps);
+    // Explicitly store a punishment parsed from bulk text, overriding legacy movement.
+    if (!same || (effect.kind === "task" && FlyRules.cellEffect(game.mode, index, game.board[index]).kind !== "task")) {
+      row.dataset.changed = "1";
+    }
+    if (effect.kind === "task") row.dataset.punishment = text;
+    showCellEditorType(index, effect.kind, effect.steps);
+  }
+
   function toggleCellsBulk() {
     const game = Fly.game();
     const panel = document.getElementById("fly-cells-bulk-panel");
@@ -1421,9 +1521,9 @@
     const list = card.querySelector(".fly-cell-list");
     const open = panel.hidden;
     if (open) {
-      const current = game.board.map((cell, index) => ({ text: document.getElementById("fly-board-" + index)?.value ?? cell.text }));
+      const current = collectCellEditor(game);
       const ta = document.getElementById("fly-cells-bulk-text");
-      ta.value = FlyRules.formatBulkTasks(current);
+      ta.value = FlyRules.formatBulkTasks(current, game.mode);
       ta.dataset.initial = ta.value;
     } else if (document.getElementById("fly-cells-bulk-text").value !== document.getElementById("fly-cells-bulk-text").dataset.initial) {
       applyCellsBulk(false);
@@ -1453,8 +1553,7 @@
       return;
     }
     result.texts.forEach((text, index) => {
-      const el = document.getElementById("fly-board-" + index);
-          if (el) { el.value = text; autoSizeTextarea(el); }
+      setBulkCellEditor(game, index, text);
     });
     let message = `已套用 ${result.texts.length} 格`;
     if (result.mismatch) {
@@ -1479,13 +1578,12 @@
     if (bulkPanel && !bulkPanel.hidden && bulkText && bulkText.value !== bulkText.dataset.initial) applyCellsBulk(true);
     const hot = FlyRules.isHotDiceMode(game.mode);
     const specials = hot ? FlyRules.normalizeSpecialPunishments(game.specialPunishments) : null;
-    game.board = game.board.map((cell, index) => {
-      const el = document.getElementById("fly-board-" + index);
-      const text = el ? el.value : cell.text;
-      const milestone = hot ? FlyRules.hotSpecialIndex(index) : -1;
-      if (milestone >= 0 && specials) specials[milestone] = text;
-      return { ...cell, text };
+    game.board = collectCellEditor(game);
+    if (hot && specials) game.board.forEach((cell, index) => {
+      const milestone = FlyRules.hotSpecialIndex(index);
+      if (milestone >= 0) specials[milestone] = cell.text;
     });
+    game.board = FlyRules.normalizeBoard(game.mode, game.board);
     if (hot && specials) {
       const next = FlyRules.normalizeSpecialPunishments(specials);
       FlyRules.applySpecialPunishments(game, next);
@@ -1514,7 +1612,10 @@
     try {
       const texts = reset ? FlyRules.defaultBoard(game.mode).map((cell) => cell.text) : FlyRules.parseBulkTasks(document.getElementById("fly-bulk-text")?.value || "");
       const fallback = FlyRules.defaultBoard(game.mode);
-      game.board = texts.map((text, index) => ({ text, label: reset ? fallback[index].label : (game.board[index]?.label || "") }));
+      game.board = reset ? fallback : texts.map((text, index) => {
+        if (FlyRules.isHotDiceMode(game.mode) && FlyRules.hotSpecialIndex(index) >= 0) return { ...game.board[index], text };
+        return FlyRules.parseCellLine(text);
+      });
       const boards = FlyStore.loadBoards();
       boards[game.mode] = game.board;
       FlyStore.saveBoards(boards);
@@ -1821,11 +1922,13 @@
       paint();
       return;
     }
-    game.board[Fly.editCell] = { text, label: [...label].slice(0, 8).join("") };
+    const oldCell = game.board[Fly.editCell];
+    game.board[Fly.editCell] = reset ? { ...fallback } : { ...oldCell, text, label: [...label].slice(0, 8).join("") };
+    game.board = FlyRules.normalizeBoard(game.mode, game.board);
     const boards = FlyStore.loadBoards();
     boards[game.mode] = game.board;
     FlyStore.saveBoards(boards);
-    if (Fly.mode === "online") await flyEmit("fly:cell", { mode: game.mode, cell: Fly.editCell, text, label });
+    if (Fly.mode === "online") await flyEmit("fly:cell", { mode: game.mode, cell: Fly.editCell, text, label, ...(reset ? { reset: true } : {}) });
     Fly.editCell = null;
     paint();
   }
