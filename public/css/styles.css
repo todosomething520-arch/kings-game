@@ -1457,3 +1457,15 @@ body .fly-modal textarea { font-size: 16px; }
 .bald-q-dice-row { display: flex; gap: 12px; justify-content: center; margin: 6px 0; }
 .bald-q-tier { display: block; opacity: 0.8; margin-bottom: 4px; }
 .bald-q-duration { margin: 4px 0; font-weight: 700; }
+
+.bald-ver-row { flex-wrap: wrap; }
+.bald-ver-use { flex: 1 1 90px; min-width: 0; overflow-wrap: anywhere; }
+.bald-ver-dice { white-space: nowrap; flex: 0 0 auto; }
+.bald-ver-dice span { white-space: nowrap; }
+.bald-ver-confirm { flex: 1 0 100%; padding: 6px 0; }
+.bald-ver-confirm p { margin: 0 0 6px; font-size: 14px; }
+.bald-ver-confirm .btn-row { display: grid; gap: 6px; }
+.bald-deck-context { margin: 8px 0; padding: 10px; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; font-size: 15px; overflow-wrap: anywhere; }
+.bald-all-decks { margin: 12px 0; }
+.bald-all-decks summary { cursor: pointer; padding: 10px 0; }
+.bald-q-deck .bald-q-bulk { margin-top: 14px; }

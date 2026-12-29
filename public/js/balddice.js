@@ -251,7 +251,103 @@
     targetRolling: false,
     targetTick: "",
 
-    q() { if (!this.qsetup) this.qsetup = loadQingqu(); return this.qsetup; },
+    q() {
+      if (!this.qsetup) { this.qsetup = loadQingqu(); this.ensureVersionDecks(); }
+      return this.qsetup;
+    },
+    ensureVersionDecks() {
+      const s = this.qsetup;
+      if (!s || !s.versions || !s.versions.length || !window.PartyDeckStore || !window.FlyRules) return;
+      try {
+        const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
+        const missing = s.versions.some((v) => { const d = v.deckId && PartyDecks.findDeck(store, v.deckId); return !d || d.builtin; });
+        if (!missing) return;
+        const linked = BaldRules.linkBaldVersionDecks(s, store, PartyDecks, (v) => {
+          if (String(v.base).startsWith("fly:")) return builtinFlyCards(v.base.slice(4));
+          if (v.base === "custom") return BaldRules.drawableCards(PartyDecks.activeDeckCards(store, "balddice"));
+          return [];
+        });
+        if (linked.changed) {
+          PartyDeckStore.save(linked.store);
+          this.qsetup = linked.setup;
+          saveQingqu(this.qsetup);
+        }
+      } catch (err) {
+        if (window.KG) KG.toast("版本卡組儲存失敗，請稍後再試");
+      }
+    },
+    versionInfo(id) {
+      const s = this.qsetup || loadQingqu();
+      return BaldRules.baldVersionList(s).find((v) => v.id === id) || null;
+    },
+    versionDeckId(id) {
+      if (String(id).startsWith("fly:")) return id;
+      if (id === "custom") return PartyDecks.activeDeckId(this.dstore(), "balddice");
+      const v = this.versionInfo(id);
+      return v && v.deckId ? v.deckId : "default";
+    },
+    openVersionCards(id) {
+      this.q();
+      if (this.mode === "qingqu" && this.screen === "lobby") this.readQingquForm();
+      if (!this.versionInfo(id)) id = "custom";
+      this.ensureVersionDecks();
+      const store = this.dstore();
+      const deckId = this.versionDeckId(id);
+      this.dm = PartyDeckUI.stateFor(store, PartyDecks.findDeck(store, deckId) ? deckId : "default");
+      this.dm.versionId = id;
+      this.screen = "deck";
+    },
+    createVersion(base) {
+      this.q();
+      this.readQingquForm();
+      if ((this.qsetup.versions || []).length >= 30) { KG.toast("最多 30 個自訂版本"); return; }
+      const store = this.dstore();
+      if (store.decks.filter((d) => !d.builtin).length >= 50) { KG.toast("卡組已達上限，請先刪除不用的卡組"); return; }
+      let n = Date.now().toString(36);
+      while ((this.qsetup.versions || []).some((v) => v.id === "bv-" + n)) n += "a";
+      const id = "bv-" + n;
+      const cards = base !== "blank" ? this.versionCards(base) : [];
+      const baseInfo = this.versionInfo(base);
+      const name = base === "blank" ? "自訂版本" : [...((baseInfo && baseInfo.name) || "版本")].slice(0, 9).join("") + "新版";
+      const s = BaldRules.normalizeQingqu({ ...this.qsetup, versions: [...(this.qsetup.versions || []), { id, name, cards, base: base === "blank" ? "blank" : base }], activeVersion: id });
+      const linked = BaldRules.linkBaldVersionDecks(s, store, PartyDecks, null);
+      try {
+        PartyDeckStore.save(linked.store);
+        saveQingqu(linked.setup);
+      } catch (err) { KG.toast("版本儲存失敗"); return; }
+      this.qsetup = linked.setup;
+      this.versionAddOpen = false;
+    },
+    renameVersion(id, name) {
+      this.q();
+      const v = (this.qsetup.versions || []).find((x) => x.id === id);
+      if (!v) return;
+      const clean = String(name || "").trim();
+      if (!clean || clean === v.name) return;
+      const versions = this.qsetup.versions.map((x) => x.id === id ? { ...x, name: clean } : x);
+      this.qsetup = BaldRules.normalizeQingqu({ ...this.qsetup, versions });
+      const next = this.qsetup.versions.find((x) => x.id === id);
+      if (next.deckId) PartyDeckStore.save(PartyDecks.renameDeck(this.dstore(), next.deckId, next.name));
+      saveQingqu(this.qsetup);
+    },
+    deleteVersion(id, deleteDeck) {
+      this.q();
+      const v = (this.qsetup.versions || []).find((x) => x.id === id);
+      if (!v) return;
+      if (deleteDeck && v.deckId && !this.qsetup.versions.some((x) => x.id !== id && x.deckId === v.deckId)) {
+        PartyDeckStore.save(PartyDecks.removeDeck(this.dstore(), v.deckId));
+      }
+      const versions = this.qsetup.versions.filter((x) => x.id !== id);
+      const diceToggles = { ...(this.qsetup.diceToggles || {}) };
+      delete diceToggles[id];
+      const activeVersion = this.qsetup.activeVersion === id ? "custom" : this.qsetup.activeVersion;
+      this.qsetup = BaldRules.normalizeQingqu({ ...this.qsetup, versions, activeVersion, diceToggles });
+      saveQingqu(this.qsetup);
+      this.versionDeleteConfirm = null;
+    },
+    linkedVersion(deckId) {
+      return (this.q().versions || []).find((v) => v.deckId === deckId) || null;
+    },
 
     readQingquForm() {
       const s = { ...this.q() };
@@ -344,9 +440,8 @@
     },
 
     openDeck() {
-      if (this.mode === "qingqu" && this.screen === "lobby") this.readQingquForm();
-      this.dm = PartyDeckUI.openState(this.dstore(), "balddice");
-      this.screen = "deck";
+      if (this.screen === "play" && this.qgame) { this.openVersionCards(this.qgame.versionId || "custom"); return; }
+      this.openVersionCards(this.q().activeVersion || "custom");
     },
     applyBulk() {
       const st = this.dm;
@@ -395,7 +490,17 @@
       this.saveDstore();
     },
     syncGameDeck() {
-      if (this.qgame) BaldRules.setQingquDeck(this.qgame, this.activeCards());
+      if (this.qsetup && this.qsetup.versions && this.qsetup.versions.length) {
+        const store = this.dstore();
+        let changed = false;
+        for (const v of this.qsetup.versions) {
+          const d = v.deckId && PartyDecks.findDeck(store, v.deckId);
+          if (d && JSON.stringify(d.cards) !== JSON.stringify(v.cards)) { v.cards = d.cards.slice(); changed = true; }
+        }
+        if (changed) { try { saveQingqu(this.qsetup); } catch { /* shared deck is already saved */ } }
+        this.ensureVersionDecks();
+      }
+      if (this.qgame) BaldRules.setQingquDeck(this.qgame, this.versionCards(this.qgame.versionId || "custom"));
     },
     selectDeck(id) {
       if (this.screen === "deck") PartyDeckUI.readDraft(this.dm, "bald-q");
@@ -429,6 +534,13 @@
     deleteDeck(id) {
       const st = this.dm;
       if (st.deckDeleteConfirm !== id) { PartyDeckUI.readDraft(st, "bald-q"); this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q"); st.deckDeleteConfirm = id; window.App.repaint(); return; }
+      const linked = this.linkedVersion(id);
+      if (linked) {
+        st.deckDeleteConfirm = null;
+        KG.toast("這個卡組屬於版本「" + linked.name + "」，請到版本列表刪除該版本");
+        window.App.repaint();
+        return;
+      }
       const editing = st.editId === id;
       this.deckStore = PartyDecks.removeDeck(this.dstore(), id);
       this.saveDstore();
@@ -475,8 +587,7 @@
         + '<div class="bald-q-rules" data-testid="bald-q-target-rules"><b>對象骰</b><small>預設單人：隨機一位其他玩家</small>'
         + '<div class="bald-q-checks">' + check("allowMM", "允許 男男") + check("allowMF", "允許 男女") + check("allowFF", "允許 女女") + check("multi", "多人（兩位／三位／所有人）") + '</div></div>'
         + this.versionsHtml()
-        + '<label class="field"><span class="field-label">自訂版本使用的卡組</span>' + PartyDeckUI.selectHtml(this.dstore(), "balddice", "bald-q") + '</label>'
-        + '<button type="button" class="btn btn-ghost" data-action="bald-q-deck" data-testid="bald-q-deck">處罰卡片設定（' + KG.esc(PartyDecks.findDeck(this.dstore(), PartyDecks.activeDeckId(this.dstore(), "balddice")).name) + '・' + this.activeCards().length + ' 張）</button>'
+        + this.deckSettingsLine()
         + '<button type="button" class="btn btn-primary" data-action="bald-q-start" data-testid="bald-q-start">開始情趣模式</button>'
         + '<p class="fine">僅限 18 歲以上。對方說停就停。</p>'
         + '</div>';
@@ -489,37 +600,60 @@
       if (String(versionId).startsWith("fly:")) return builtinFlyCards(versionId.slice(4));
       const v = (s.versions || []).find((x) => x.id === versionId);
       if (!v) return BaldRules.drawableCards(this.activeCards());
+      const deck = v.deckId ? PartyDecks.findDeck(this.dstore(), v.deckId) : null;
+      if (deck) {
+        if (deck.cards.length) return BaldRules.drawableCards(deck.cards);
+        return BaldRules.drawableCards(this.activeCards());
+      }
       if (v.cards && v.cards.length) return BaldRules.drawableCards(v.cards);
       if (String(v.base).startsWith("fly:")) return builtinFlyCards(v.base.slice(4));
-      if (v.base === "custom") return BaldRules.drawableCards(this.activeCards());
       return BaldRules.drawableCards(this.activeCards());
+    },
+    deckSettingsLine() {
+      const id = this.q().activeVersion || "custom";
+      const v = this.versionInfo(id);
+      const deck = PartyDecks.findDeck(this.dstore(), this.versionDeckId(id));
+      const selector = id === "custom"
+        ? '<label class="field"><span class="field-label">「自訂」版本使用的卡組</span>' + PartyDeckUI.selectHtml(this.dstore(), "balddice", "bald-q") + '</label>'
+        : "";
+      return selector + '<button type="button" class="btn btn-ghost" data-action="bald-q-deck" data-testid="bald-q-deck">處罰卡片設定（' + KG.esc(v ? v.name : "") + '・卡組「' + KG.esc(deck ? deck.name : "") + '」・' + (deck ? deck.cards.length : 0) + ' 張）</button>';
     },
     versionsHtml() {
       const s = this.q();
-      const list = BaldRules.baldVersionList(s);
-      const active = s.activeVersion || "custom";
+      this.ensureVersionDecks();
+      const store = this.dstore();
+      const list = BaldRules.baldVersionList(this.qsetup || s);
+      const active = (this.qsetup || s).activeVersion || "custom";
       const rows = list.map((v) => {
         const on = v.id === active;
-        const dice = BaldRules.baldDiceOn(s, v.id);
+        const dice = BaldRules.baldDiceOn(this.qsetup, v.id);
+        const tid = v.id.replace(":", "-");
+        const deck = PartyDecks.findDeck(store, this.versionDeckId(v.id));
+        const editable = Boolean(deck && !deck.builtin && (!v.builtin || v.id === "custom"));
         const lock = v.builtin ? '<span class="bald-ver-lock">🔒 原始</span>' : '';
-        let actions = '';
+        const cardsBtn = '<button type="button" class="fly-version-mini" data-action="bald-ver-cards" data-id="' + v.id + '" data-testid="bald-ver-cards-' + tid + '">' + (editable ? "編輯卡片" : "查看卡片") + '</button>';
+        let actions = cardsBtn;
+        let confirm = "";
         if (!v.builtin) {
-          const del = this.versionDeleteConfirm === v.id
-            ? '<button type="button" class="fly-version-mini is-danger" data-action="bald-ver-delete" data-id="' + v.id + '" data-testid="bald-ver-delete-yes">確定刪除？</button>'
-            : '<button type="button" class="fly-version-mini" data-action="bald-ver-delete" data-id="' + v.id + '" data-testid="bald-ver-delete-' + v.id + '">刪除</button>';
-          actions = '<input class="bald-ver-name" id="bald-ver-name-' + v.id + '" maxlength="12" value="' + KG.esc(v.name) + '" aria-label="版本名稱" />' + del;
+          actions = '<input class="bald-ver-name" id="bald-ver-name-' + v.id + '" maxlength="12" value="' + KG.esc(v.name) + '" aria-label="版本名稱" data-testid="bald-ver-name-' + v.id + '" />' + cardsBtn
+            + '<button type="button" class="fly-version-mini" data-action="bald-ver-delete" data-id="' + v.id + '" data-testid="bald-ver-delete-' + v.id + '">刪除</button>';
+          if (this.versionDeleteConfirm === v.id) {
+            confirm = '<div class="bald-ver-confirm" data-testid="bald-ver-delete-confirm"><p>確定刪除「' + KG.esc(v.name) + '」？對應的卡組「' + KG.esc(deck ? deck.name : v.name) + '」要一起刪除嗎？</p>'
+              + '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="bald-ver-delete-keep" data-id="' + v.id + '" data-testid="bald-ver-delete-yes">刪除版本，保留卡組</button>'
+              + '<button type="button" class="btn btn-ghost" data-action="bald-ver-delete-both" data-id="' + v.id + '" data-testid="bald-ver-delete-both">版本和卡組都刪除</button>'
+              + '<button type="button" class="btn btn-ghost" data-action="bald-ver-delete-cancel" data-id="' + v.id + '">取消</button></div></div>';
+          }
         }
-        return '<div class="bald-ver-row ' + (on ? "is-on" : "") + '" data-testid="bald-ver-' + v.id.replace(":", "-") + '">'
-          + '<button type="button" class="bald-ver-use" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + v.id.replace(":", "-") + '">' + (on ? "● " : "○ ") + KG.esc(v.name) + '</button>'
+        return '<div class="bald-ver-row ' + (on ? "is-on" : "") + '" data-testid="bald-ver-' + tid + '">'
+          + '<button type="button" class="bald-ver-use" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '">' + (on ? "● " : "○ ") + KG.esc(v.name) + '</button>'
           + lock + actions
-          + '<label class="bald-ver-dice"><input type="checkbox" data-bald-dice="' + v.id + '" data-testid="bald-ver-dice-' + v.id.replace(":", "-") + '" ' + (dice ? "checked" : "") + ' /><span>四骰</span></label>'
-          + '</div>';
+          + '<label class="bald-ver-dice"><input type="checkbox" data-bald-dice="' + v.id + '" data-testid="bald-ver-dice-' + tid + '" ' + (dice ? "checked" : "") + ' /><span>四骰</span></label>'
+          + confirm + '</div>';
       }).join("");
-      const bases = list.filter((v) => v.builtin).map((v) => '<option value="' + v.id + '">' + KG.esc(v.name) + '</option>').join("");
+      const bases = list.filter((v) => v.builtin).map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
       const add = this.versionAddOpen
-        ? '<div class="bald-ver-add" data-testid="bald-ver-add-panel"><label class="field-label">以哪個版本為底</label><select id="bald-ver-base" data-testid="bald-ver-base"><option value="blank">空白</option>' + bases + '</select><button type="button" class="btn btn-primary" data-action="bald-ver-add-yes" data-testid="bald-ver-add-yes">新增</button></div>'
+        ? '<div class="bald-ver-add" data-testid="bald-ver-add-panel"><label class="field-label" for="bald-ver-base">以哪個版本為底</label><select id="bald-ver-base" data-testid="bald-ver-base"><option value="blank">空白</option>' + bases + '</select><button type="button" class="btn btn-primary" data-action="bald-ver-add-yes" data-testid="bald-ver-add-yes">新增</button></div>'
         : '<button type="button" class="btn btn-ghost" data-action="bald-ver-add" data-testid="bald-ver-add">＋新增版本</button>';
-      const tier = BaldRules.baldDurationTier(1);
       return '<div class="bald-versions" data-testid="bald-versions"><b>版本</b><small class="fine">🔒 原始版本不能改名或刪除。四骰開啟時，受罰的人先選天意（抽卡）或機率（四骰）。時數依輪數分段：第 1–3 輪第 1 段、4–6 輪第 2 段、第 7 輪起第 3 段。</small>'
         + rows + add
         + '<button type="button" class="btn btn-ghost" data-action="bald-dur-edit" data-testid="bald-dur-edit">編輯「' + KG.esc((list.find((v) => v.id === active) || {}).name || "") + '」的時數骰</button>'
@@ -628,9 +762,28 @@
 
     deckHtml() {
       if (!this.dm) this.dm = PartyDeckUI.openState(this.dstore(), "balddice");
+      const store = this.dstore();
+      const deck = PartyDecks.findDeck(store, this.dm.editId) || store.decks[0];
+      const linked = this.linkedVersion(deck.id);
+      const opening = this.dm.versionId ? this.versionInfo(this.dm.versionId) : null;
+      let label;
+      if (deck.builtin) {
+        const users = BaldRules.baldVersionList(this.q()).filter((v) => v.builtin && this.versionDeckId(v.id) === deck.id).map((v) => v.name);
+        label = (users.length ? "版本「" + users.join("、") + "」・" : "") + "卡組「" + deck.name + "」";
+      } else if (linked) {
+        label = "版本「" + linked.name + "」・卡組「" + deck.name + "」";
+      } else {
+        const custom = this.versionDeckId("custom") === deck.id;
+        label = (custom ? "版本「自訂」・" : "") + "卡組「" + deck.name + "」";
+      }
+      const context = '<p class="bald-deck-context" data-testid="bald-deck-context"><b>' + (deck.builtin ? "目前查看：" : "目前編輯：") + KG.esc(label) + '</b>'
+        + (deck.builtin ? '<br><small>🔒 原始卡組，只能查看。</small>' : '')
+        + (opening && this.versionDeckId(opening.id) !== deck.id ? '<br><small>從版本「' + KG.esc(opening.name) + '」開啟，你已切換到其他卡組。</small>' : '')
+        + '</p>';
       return '<section class="screen bald-screen bald-q-deck" data-testid="bald-q-deck-editor">'
         + '<div class="bald-top"><button type="button" class="text-btn" data-action="bald-q-deck-close" data-testid="bald-q-deck-close">返回</button><b>處罰卡片設定</b><span></span></div>'
-        + PartyDeckUI.managerHtml(this.dstore(), this.dm, { game: "balddice", prefix: "bald-q" })
+        + context
+        + PartyDeckUI.managerHtml(store, this.dm, { game: "balddice", prefix: "bald-q", editorFirst: true })
         + '</section>';
     },
   });

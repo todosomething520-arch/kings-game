@@ -650,7 +650,8 @@
     if (action === "bald-q-mode") { if (Bald.qgame?.current) BaldRules.chooseQingquMode(Bald.qgame, el.dataset.mode); paint(); return; }
     if (action === "bald-q-chance-roll") { if (Bald.qgame?.current) BaldRules.rollQingquChance(Bald.qgame, Bald.qgame.pools); paint(); return; }
     if (action === "bald-ver-use") return baldVersionAction(action, el);
-    if (action === "bald-ver-add" || action === "bald-ver-add-yes" || action === "bald-ver-delete" || action === "bald-dur-edit" || action === "bald-dur-save") return baldVersionAction(action, el);
+    if (action === "bald-ver-cards") { Bald.deckReturn = "lobby"; Bald.openVersionCards(el.dataset.id); paint({ resetScroll: true }); return; }
+    if (action.startsWith("bald-ver-") || action === "bald-dur-edit" || action === "bald-dur-save") return baldVersionAction(action, el);
     if (action === "bald-q-target") return Bald.rollTarget();
     if (action === "bald-q-done") return Bald.finishPunish("done");
     if (action === "bald-q-skip") return Bald.finishPunish("skip");
@@ -1118,10 +1119,7 @@
       return;
     }
     if (event.target?.id?.startsWith("bald-ver-name-")) {
-      const id = event.target.id.slice("bald-ver-name-".length);
-      const versions = (Bald.qsetup.versions || []).map((v) => v.id === id ? { ...v, name: event.target.value.trim() || v.name } : v);
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions });
-      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      Bald.renameVersion(event.target.id.slice("bald-ver-name-".length), event.target.value);
       paint();
       return;
     }
@@ -2552,6 +2550,8 @@
     }
     if (action === "pdeck-delete") {
       const id = el.dataset.id;
+      const linkedVersion = window.Bald && Bald.linkedVersion ? Bald.linkedVersion(id) : null;
+      if (linkedVersion) { KG.toast("這個卡組屬於光頭骰子版本「" + linkedVersion.name + "」，請到該版本列表刪除"); return; }
       if (st.deckDeleteConfirm !== id) { PartyDeckUI.readDraft(st, prefix); st.deckDeleteConfirm = id; paint(); return; }
       PartyDeckStore.save(PartyDecks.removeDeck(store, id));
       app.partyDm = PartyDeckUI.stateFor(partyStore(), "default");
@@ -2625,27 +2625,22 @@
     }
     if (action === "bald-ver-add") { Bald.versionAddOpen = true; paint(); return; }
     if (action === "bald-ver-add-yes") {
-      Bald.readQingquForm();
       const base = document.getElementById("bald-ver-base")?.value || "blank";
-      const versions = (Bald.qsetup.versions || []).slice();
-      const id = "bv-" + Date.now().toString(36);
-      let cards = [];
-      if (base !== "blank") cards = Bald.versionCards(base);
-      const baseName = base === "blank" ? "自訂版本" : ((BaldRules.baldVersionList(Bald.qsetup).find((v) => v.id === base) || {}).name || "版本") + " 版本";
-      versions.push({ id, name: baseName, cards, base });
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions, activeVersion: id });
-      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
-      Bald.versionAddOpen = false;
+      Bald.createVersion(base);
       paint();
       return;
     }
     if (action === "bald-ver-delete") {
-      const id = el.dataset.id;
-      if (Bald.versionDeleteConfirm !== id) { Bald.versionDeleteConfirm = id; paint(); return; }
-      const versions = (Bald.qsetup.versions || []).filter((v) => v.id !== id);
-      const activeVersion = Bald.qsetup.activeVersion === id ? "custom" : Bald.qsetup.activeVersion;
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions, activeVersion });
-      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      Bald.versionDeleteConfirm = el.dataset.id;
+      paint();
+      return;
+    }
+    if (action === "bald-ver-delete-keep" || action === "bald-ver-delete-both") {
+      Bald.deleteVersion(el.dataset.id, action === "bald-ver-delete-both");
+      paint();
+      return;
+    }
+    if (action === "bald-ver-delete-cancel") {
       Bald.versionDeleteConfirm = null;
       paint();
       return;

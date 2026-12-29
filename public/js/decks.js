@@ -124,17 +124,24 @@
         body = note + '<p class="fine" data-testid="' + prefix + '-deck-fixed-note">「' + esc(deck.name) + '」是原始卡組，不能修改。要自訂請按「＋新增卡組（複製目前）」。</p>'
           + '<div class="bald-q-cards">' + rows + '</div>';
       } else {
-        body = '<div class="bald-q-bulk"><label class="field-label" for="' + prefix + '-bulk">批次匯入／批次修改（一張一行，開頭編號會自動去掉，1–200 張）</label>'
+        const bulkHtml = '<div class="bald-q-bulk"><label class="field-label" for="' + prefix + '-bulk">批次匯入／批次修改（一張一行，開頭編號會自動去掉，1–200 張）</label>'
           + '<textarea id="' + prefix + '-bulk" rows="5" data-testid="' + prefix + '-bulk">' + esc(state.bulkText) + '</textarea>'
-          + '<button type="button" class="btn btn-ghost" data-action="pdeck-bulk" data-testid="' + prefix + '-bulk-apply">套用批次內容</button></div>'
-          + note
-          + '<div class="bald-q-cards">' + (rows || '<p class="fine">這個卡組還沒有卡片。</p>') + '</div>'
-          + '<button type="button" class="btn btn-ghost" data-action="pdeck-card-add" data-testid="' + prefix + '-card-add">＋新增卡片</button>'
+          + '<button type="button" class="btn btn-ghost" data-action="pdeck-bulk" data-testid="' + prefix + '-bulk-apply">套用批次內容</button></div>';
+        const cardsHtml =  '<div class="bald-q-cards">' + (rows || '<p class="fine">這個卡組還沒有卡片。</p>') + '</div>'
+          + '<button type="button" class="btn btn-ghost" data-action="pdeck-card-add" data-testid="' + prefix + '-card-add">＋新增卡片</button>';
+        body = (opts.editorFirst ? note + cardsHtml + bulkHtml : bulkHtml + note + cardsHtml)
           + '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="pdeck-save" data-testid="' + prefix + '-deck-save">儲存</button>'
           + (state.resetConfirm
             ? '<button type="button" class="btn btn-ghost" data-action="pdeck-reset" data-testid="' + prefix + '-deck-reset-yes">確定還原預設？</button>'
             : '<button type="button" class="btn btn-ghost" data-action="pdeck-reset" data-testid="' + prefix + '-deck-reset">還原預設</button>')
           + '</div>';
+      }
+      if (opts.editorFirst) {
+        return '<p class="fine" data-testid="' + prefix + '-deck-editing">正在' + (fixed ? "查看" : "編輯") + '：「' + esc(deck.name) + '」・' + draft.length + ' 張</p>'
+          + body
+          + '<details class="bald-all-decks" data-testid="' + prefix + '-all-decks"><summary>其他卡組與卡組管理</summary>'
+          + (opts.game === "balddice" ? '<p class="fine">勾選「使用中」只會影響「自訂」版本。</p>' : '')
+          + this.listHtml(store, state, opts) + '</details>';
       }
       return this.listHtml(store, state, opts)
         + '<p class="fine" data-testid="' + prefix + '-deck-editing">正在' + (fixed ? "查看" : "編輯") + '：「' + esc(deck.name) + '」・' + draft.length + ' 張</p>'

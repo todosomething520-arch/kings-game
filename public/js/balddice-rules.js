@@ -224,10 +224,30 @@
       const id = String(item.id || "");
       if (!/^bv-[a-z0-9]+$/.test(id) || seen.has(id)) continue;
       seen.add(id);
-      out.push({ id, name: cleanName(item.name, "自訂版本"), cards: cleanDeckCards(item.cards), base: typeof item.base === "string" ? item.base : "" });
+      const v = { id, name: cleanName(item.name, "自訂版本"), cards: cleanDeckCards(item.cards), base: typeof item.base === "string" ? item.base : "" };
+      if (/^deck-[a-z0-9]+$/.test(String(item.deckId || ""))) v.deckId = item.deckId;
+      out.push(v);
       if (out.length >= 30) break;
     }
     return out;
+  }
+
+  // Link every custom version to a shared custom deck. Re-running keeps existing links.
+  function linkBaldVersionDecks(setupInput, storeInput, P, fallbackCards) {
+    const setup = normalizeQingqu(setupInput);
+    let store = storeInput;
+    let changed = false;
+    setup.versions = setup.versions.map((v) => {
+      const linked = v.deckId ? P.findDeck(store, v.deckId) : null;
+      if (linked && !linked.builtin) return { ...v, cards: linked.cards.slice() };
+      let cards = v.cards.slice();
+      if (!cards.length && !v.deckId && typeof fallbackCards === "function") cards = fallbackCards(v) || [];
+      const added = P.addDeck(store, v.name, cards);
+      store = added.store;
+      changed = true;
+      return { ...v, deckId: added.id, cards: cards.slice() };
+    });
+    return { setup, store, changed };
   }
 
   function baldDurationTier(round) {
@@ -615,7 +635,7 @@
     return deck ? deck.cards.slice() : [];
   }
 
-  const api = { FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName, baldDiceOn, chooseQingquMode, rollQingquDuration, rollQingquChance, BALD_BUILTIN_VERSIONS, isBaldBuiltinVersion, baldVersionList, baldDurationTier, drawableCards, isMoveCardText };
+  const api = { FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName, baldDiceOn, chooseQingquMode, rollQingquDuration, rollQingquChance, linkBaldVersionDecks, BALD_BUILTIN_VERSIONS, isBaldBuiltinVersion, baldVersionList, baldDurationTier, drawableCards, isMoveCardText };
   root.BaldRules = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
