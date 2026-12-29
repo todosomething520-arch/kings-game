@@ -714,7 +714,12 @@
           ${resize && game.players.length < 10 ? `<button type="button" class="btn btn-ghost fly-add-btn" data-action="fly-add-player" data-testid="fly-add-player">＋ 新增玩家（目前 ${game.players.length} 人）</button>` : ""}
           ${game.kind === "spiral" ? `<div class="fly-rules" data-testid="fly-rules">
             <p class="fly-rules-title">對象骰禁止配對</p>
-            <div class="fly-rules-row">${box("forbidMM", "禁止男男")}${box("forbidMF", "禁止男女")}${box("forbidFF", "禁止女女")}${box("multi", "多人")}</div>
+            <div class="fly-rules-row">${box("forbidMM", "禁止男男")}${box("forbidMF", "禁止男女")}${box("forbidFF", "禁止女女")}</div>
+          </div>
+          <div class="fly-rules fly-multi-option" data-testid="fly-multi-option">
+            <p class="fly-rules-title">多人選項</p>
+            <div class="fly-rules-row">${box("multi", "允許多人")}</div>
+            <p class="fly-multi-hint" data-testid="fly-multi-hint">打勾後對象骰可能骰出 兩位／三位／所有人</p>
           </div>` : ""}
           <div class="stack">
             <button type="button" class="btn btn-primary" data-action="fly-names-save" data-testid="fly-names-save">儲存設定</button>

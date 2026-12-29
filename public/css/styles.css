@@ -1087,6 +1087,8 @@ body:has(.fly-play) .orb-amber { color: rgba(255, 193, 77, 0.22); }
 .fly-rules-row { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .fly-rule { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
 .fly-rule input { width: 18px; height: 18px; accent-color: #ff4d8d; }
+.fly-multi-option { margin-top: 8px; }
+.fly-multi-hint { margin: 4px 0 0; font-size: 0.78rem; line-height: 1.4; color: #bdb6c8; }
 .fly-players-card .btn { min-height: 40px; }
 
 /* 光頭骰子 — flat, lightweight, single-screen */
