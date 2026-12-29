@@ -1445,3 +1445,15 @@ body .fly-modal textarea { font-size: 16px; }
 .fly-deck-confirm { margin-top: 8px; }
 
 .partner-alt-note { margin: 6px 0 4px; font-size: 13px; line-height: 1.4; color: #d9a441; }
+.bald-versions { display: grid; gap: 6px; margin: 8px 0; }
+.bald-ver-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 6px; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; }
+.bald-ver-row.is-on { border-color: #ffc14d; }
+.bald-ver-use { flex: 1; min-width: 90px; text-align: left; background: transparent; border: 0; color: inherit; font-size: 15px; padding: 6px 2px; }
+.bald-ver-lock { font-size: 12px; opacity: 0.75; }
+.bald-ver-name { width: 96px; font-size: 16px; min-height: 34px; }
+.bald-ver-dice { display: flex; align-items: center; gap: 4px; font-size: 13px; margin-left: auto; }
+.bald-ver-add { display: grid; gap: 6px; }
+.bald-ver-add select, .bald-dur-editor textarea { font-size: 16px; }
+.bald-q-dice-row { display: flex; gap: 12px; justify-content: center; margin: 6px 0; }
+.bald-q-tier { display: block; opacity: 0.8; margin-bottom: 4px; }
+.bald-q-duration { margin: 4px 0; font-weight: 700; }

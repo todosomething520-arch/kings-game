@@ -192,6 +192,61 @@
     "對對象輕輕揮手，並說「下一輪見」，對方說停就停。"
 ];
 
+
+  const BALD_BUILTIN_VERSIONS = [
+    { id: "fly:couple-simple", name: "單純", modeId: "couple-simple" },
+    { id: "fly:couple-warm", name: "熱情", modeId: "couple-warm" },
+    { id: "fly:couple-hot", name: "火辣版", modeId: "couple-hot" },
+    { id: "fly:ktv", name: "KTV版", modeId: "ktv" },
+    { id: "fly:private", name: "私密派對版", modeId: "private" },
+    { id: "fly:sub", name: "女M版", modeId: "sub" },
+    { id: "fly:sm", name: "SM版", modeId: "sm" },
+    { id: "fly:double", name: "雙飛", modeId: "double" },
+    { id: "fly:trio", name: "3P版", modeId: "trio" },
+    { id: "fly:couple-mix", name: "熱門", modeId: "couple-mix" },
+    { id: "custom", name: "自訂", modeId: null },
+  ];
+
+  function isBaldBuiltinVersion(id) {
+    return BALD_BUILTIN_VERSIONS.some((v) => v.id === id);
+  }
+
+  function baldVersionList(setup) {
+    const custom = Array.isArray(setup?.versions) ? setup.versions : [];
+    return BALD_BUILTIN_VERSIONS.map((v) => ({ ...v, builtin: true })).concat(custom.map((v) => ({ ...v, builtin: false })));
+  }
+
+  function normalizeBaldVersions(input) {
+    const out = [];
+    const seen = new Set();
+    for (const item of Array.isArray(input) ? input : []) {
+      if (!item || typeof item !== "object") continue;
+      const id = String(item.id || "");
+      if (!/^bv-[a-z0-9]+$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, name: cleanName(item.name, "自訂版本"), cards: cleanDeckCards(item.cards), base: typeof item.base === "string" ? item.base : "" });
+      if (out.length >= 30) break;
+    }
+    return out;
+  }
+
+  function baldDurationTier(round) {
+    const n = Math.max(1, Math.round(Number(round) || 1));
+    if (n <= 3) return 0;
+    if (n <= 6) return 1;
+    return 2;
+  }
+
+  function isMoveCardText(text) {
+    return /^(前進|後退|重搖)/.test(String(text || "").trim());
+  }
+
+  function drawableCards(cards) {
+    const list = (cards || []).map(cleanCard).filter(Boolean);
+    const kept = list.filter((t) => !isMoveCardText(t));
+    return kept.length ? kept : list;
+  }
+
   function defaultQingqu() {
     return {
       count: 4,
@@ -233,7 +288,14 @@
     }
     const active = decks.find((d) => d.id === activeDeck);
     const deck = active && active.cards.length ? active.cards.slice() : DEFAULT_QINGQU_CARDS.slice();
-    return { count, names, genders, allowMM: flag("allowMM"), allowMF: flag("allowMF"), allowFF: flag("allowFF"), multi: flag("multi"), deck, decks, activeDeck };
+    const versions = normalizeBaldVersions(src.versions);
+    let activeVersion = typeof src.activeVersion === "string" ? src.activeVersion : "custom";
+    if (!isBaldBuiltinVersion(activeVersion) && !versions.some((v) => v.id === activeVersion)) activeVersion = "custom";
+    const diceToggles = {};
+    if (src.diceToggles && typeof src.diceToggles === "object") {
+      for (const [k, v] of Object.entries(src.diceToggles)) if (typeof v === "boolean") diceToggles[k] = v;
+    }
+    return { count, names, genders, allowMM: flag("allowMM"), allowMF: flag("allowMF"), allowFF: flag("allowFF"), multi: flag("multi"), deck, decks, activeDeck, versions, activeVersion, diceToggles };
   }
 
   function parseQingquBulk(input) {
@@ -351,7 +413,8 @@
   }
 
   function rollQingquTarget(game, random, pick) {
-    if (!game.current || !game.current.card) return null;
+    if (!game.current) return null;
+    if (!game.current.card && game.current.punishMode !== "chance") return null;
     const rnd = typeof random === "function" ? random : Math.random;
     const options = qingquTargetOptions(game, game.current.playerIndex);
     if (!options.length) {
@@ -367,6 +430,58 @@
     }
     game.current.target = { empty: false, kind: opt.kind, indices, label: qingquTargetLabel(game, opt.kind, indices) };
     return game.current.target;
+  }
+
+
+  function baldDiceOn(setup, versionId) {
+    const id = versionId || setup?.activeVersion || "custom";
+    if (setup?.diceToggles && typeof setup.diceToggles[id] === "boolean") return setup.diceToggles[id];
+    return id === "fly:couple-mix";
+  }
+
+  function pickFrom(list, random) {
+    const arr = Array.isArray(list) && list.length ? list : ["—"];
+    const r = typeof random === "function" ? random() : Math.random();
+    const idx = Math.floor(r * arr.length);
+    return { value: arr[idx], face: (idx % 6) + 1 };
+  }
+
+  function chooseQingquMode(game, mode) {
+    const cur = game?.current;
+    if (!cur || !game.diceOn) return null;
+    if (cur.punishMode === "destiny" || cur.punishMode === "chance") return cur.punishMode;
+    if (mode !== "destiny" && mode !== "chance") return null;
+    cur.punishMode = mode;
+    if (mode === "chance") cur.card = null;
+    return mode;
+  }
+
+  function rollQingquDuration(game, pools, random) {
+    const cur = game?.current;
+    if (!cur) return null;
+    const tier = baldDurationTier(game.round);
+    const list = pools?.[tier]?.durations;
+    const pick = pickFrom(list, random);
+    cur.duration = pick.value;
+    cur.durationFace = pick.face;
+    cur.tier = tier;
+    return cur.duration;
+  }
+
+  function rollQingquChance(game, pools, random) {
+    const cur = game?.current;
+    if (!cur || cur.punishMode !== "chance") return null;
+    const tier = baldDurationTier(game.round);
+    const pool = pools?.[tier] || {};
+    cur.tier = tier;
+    cur.action = pickFrom(pool.actions, random).value;
+    cur.part = pickFrom(pool.parts, random).value;
+    if (!cur.target) rollQingquTarget(game, random);
+    if (!cur.duration) rollQingquDuration(game, pools, random);
+    const who = game.players[cur.playerIndex]?.name || "";
+    const target = cur.target?.label || "";
+    cur.sentence = cur.target?.empty ? "沒有符合的對象，罰喝一杯" : who + " 對 " + target + " 的 " + cur.part + " 執行「" + cur.action + "」× " + cur.duration;
+    return cur.sentence;
   }
 
   function finishPunishment(game, outcome) {
@@ -500,7 +615,7 @@
     return deck ? deck.cards.slice() : [];
   }
 
-  const api = { FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName };
+  const api = { FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName, baldDiceOn, chooseQingquMode, rollQingquDuration, rollQingquChance, BALD_BUILTIN_VERSIONS, isBaldBuiltinVersion, baldVersionList, baldDurationTier, drawableCards, isMoveCardText };
   root.BaldRules = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -647,6 +647,10 @@
     if (action === "bald-q-start") { Bald.startQingqu(); paint({ resetScroll: true }); return; }
     if (action === "bald-q-gender") return Bald.setGender(Number(el.dataset.index), el.dataset.gender);
     if (action === "bald-q-draw") return Bald.drawCard();
+    if (action === "bald-q-mode") { if (Bald.qgame?.current) BaldRules.chooseQingquMode(Bald.qgame, el.dataset.mode); paint(); return; }
+    if (action === "bald-q-chance-roll") { if (Bald.qgame?.current) BaldRules.rollQingquChance(Bald.qgame, Bald.qgame.pools); paint(); return; }
+    if (action === "bald-ver-use") return baldVersionAction(action, el);
+    if (action === "bald-ver-add" || action === "bald-ver-add-yes" || action === "bald-ver-delete" || action === "bald-dur-edit" || action === "bald-dur-save") return baldVersionAction(action, el);
     if (action === "bald-q-target") return Bald.rollTarget();
     if (action === "bald-q-done") return Bald.finishPunish("done");
     if (action === "bald-q-skip") return Bald.finishPunish("skip");
@@ -1105,6 +1109,22 @@
     if (event.target?.id === "bald-q-active-deck") { Bald.readQingquForm(); Bald.selectDeck(event.target.value); return; }
     if (event.target?.id?.startsWith("bald-q-deckname-")) { Bald.commitDeckNames(); paint(); return; }
     if (event.target?.id?.startsWith("bald-q-allow") || event.target?.id === "bald-q-multi") { Bald.readQingquForm(); return; }
+    if (event.target?.dataset?.baldDice) {
+      const id = event.target.dataset.baldDice;
+      const toggles = { ...(Bald.qsetup.diceToggles || {}) };
+      toggles[id] = event.target.checked;
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, diceToggles: toggles });
+      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      return;
+    }
+    if (event.target?.id?.startsWith("bald-ver-name-")) {
+      const id = event.target.id.slice("bald-ver-name-".length);
+      const versions = (Bald.qsetup.versions || []).map((v) => v.id === id ? { ...v, name: event.target.value.trim() || v.name } : v);
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions });
+      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      paint();
+      return;
+    }
     if (event.target?.id !== "bald-count") return;
     Bald.readSetupForm();
     paint();
@@ -2591,6 +2611,67 @@
   async function syncTodPartyDecks() {
     if (app.mode !== "tod-online" || !Tod.state?.you?.isHost) return;
     await Tod.emit("tod:party-decks", { truth: selectedPartyCards("truth"), dare: selectedPartyCards("dare") });
+  }
+
+
+  function baldVersionAction(action, el) {
+    const s = Bald.q();
+    if (action === "bald-ver-use") {
+      Bald.readQingquForm();
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, activeVersion: el.dataset.id });
+      Bald.saveQingqu ? Bald.saveQingqu(Bald.qsetup) : localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      paint();
+      return;
+    }
+    if (action === "bald-ver-add") { Bald.versionAddOpen = true; paint(); return; }
+    if (action === "bald-ver-add-yes") {
+      Bald.readQingquForm();
+      const base = document.getElementById("bald-ver-base")?.value || "blank";
+      const versions = (Bald.qsetup.versions || []).slice();
+      const id = "bv-" + Date.now().toString(36);
+      let cards = [];
+      if (base !== "blank") cards = Bald.versionCards(base);
+      const baseName = base === "blank" ? "自訂版本" : ((BaldRules.baldVersionList(Bald.qsetup).find((v) => v.id === base) || {}).name || "版本") + " 版本";
+      versions.push({ id, name: baseName, cards, base });
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions, activeVersion: id });
+      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      Bald.versionAddOpen = false;
+      paint();
+      return;
+    }
+    if (action === "bald-ver-delete") {
+      const id = el.dataset.id;
+      if (Bald.versionDeleteConfirm !== id) { Bald.versionDeleteConfirm = id; paint(); return; }
+      const versions = (Bald.qsetup.versions || []).filter((v) => v.id !== id);
+      const activeVersion = Bald.qsetup.activeVersion === id ? "custom" : Bald.qsetup.activeVersion;
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, versions, activeVersion });
+      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      Bald.versionDeleteConfirm = null;
+      paint();
+      return;
+    }
+    if (action === "bald-dur-edit") { Bald.durEditOpen = !Bald.durEditOpen; paint(); return; }
+    if (action === "bald-dur-save") {
+      const id = Bald.qsetup.activeVersion || "custom";
+      const pools = flyPoolsForSafe(id);
+      for (let i = 0; i < 3; i += 1) {
+        const ta = document.getElementById("bald-dur-" + i);
+        if (ta) pools[i].durations = FlyRules.parseHotItems(ta.value);
+      }
+      let all = {};
+      try { all = JSON.parse(localStorage.getItem("flychess-hot-dice-v1") || "{}") || {}; } catch { all = {}; }
+      all["bald:" + id] = FlyRules.normalizeHotPools(pools);
+      localStorage.setItem("flychess-hot-dice-v1", JSON.stringify(all));
+      Bald.durEditOpen = false;
+      KG.toast("已儲存時數");
+      paint();
+    }
+  }
+  function flyPoolsForSafe(versionId) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem("flychess-hot-dice-v1") || "{}") || {}; } catch { all = {}; }
+    const saved = all["bald:" + versionId] || all["version:" + versionId.replace(/^fly:/, "")] || all.couple;
+    return FlyRules.normalizeHotPools(saved);
   }
 
   window.App = {
