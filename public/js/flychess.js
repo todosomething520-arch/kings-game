@@ -571,6 +571,7 @@
           </div>
           <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">${showChance ? "🎲 同時擲四顆骰子" : "🎲 擲對象＆時數骰"}</button>
           <p class="fine">對方說停就停。點擊單顆骰子可單獨重抽。</p>
+          <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
           <div class="hot-actions-row">
             <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
             <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
@@ -583,6 +584,7 @@
         <p class="command-text">${KG.esc(game.task.text)}</p>
         ${FlyRules.hasPartnerDice(game.mode) && !FlyRules.diceActive(game) ? this.partnerHtml(game, true) : ""}
         <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
+        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
         <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
       </section>`;

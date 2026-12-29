@@ -218,6 +218,7 @@
         <p class="eyebrow">第 ${state.round} 回合</p>
         ${KG.commandBanner(state.command)}
         <p class="fine consent-note">任何人都可以跳過，也可以喝酒代替。</p>
+        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         <p class="hint-private">${KG.esc(this.privateHint(state))}</p>
         ${chip}
         <div class="dock">
@@ -234,6 +235,7 @@
         ${KG.commandBanner(state.command)}
         ${KG.revealBoard(state.players)}
         <p class="fine consent-note">不想做就直接說。可以跳過，也可以喝酒代替。</p>
+        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         <div class="dock">
           ${state.you?.isHost
             ? `<button type="button" class="btn btn-primary" data-action="next" data-testid="next-round">下一回合</button>`

@@ -258,6 +258,7 @@
         body = `<section class="glass command-banner" data-testid="tod-card">
           <div class="banner-top"><span class="pill">${state.card.kind === "dare" ? "大冒險" : "真心話"}</span><span class="banner-kicker">${KG.esc(levelName)}</span></div>
           <p class="command-text">${KG.esc(state.card.text)}</p>
+          <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         </section>
         ${state.reshuffled ? `<p class="fine">這一層抽完了，已經重新洗牌。</p>` : ""}
         <div class="stack">

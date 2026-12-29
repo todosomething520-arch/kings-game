@@ -170,6 +170,7 @@
       return `<section class="screen">
         <p class="eyebrow">第 ${this.model.round} 回合</p>
         ${KG.commandBanner(this.model.command)}
+        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         <p class="fine">先讓大家聽清楚。準備好再揭曉是誰拿到那些號碼。</p>
         <div class="dock">
           <button type="button" class="btn btn-primary" data-action="solo-reveal" data-testid="reveal-button">揭曉誰被點到</button>
@@ -193,6 +194,7 @@
         ${KG.commandBanner(this.model.command)}
         ${KG.revealBoard(players)}
         <p class="fine consent-note">不想做就直接說。可以跳過，也可以喝酒代替。</p>
+        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
         <div class="dock">
           <button type="button" class="btn btn-primary" data-action="solo-again">再來一回合</button>
           <button type="button" class="btn btn-ghost" data-action="solo-setup">改名單</button>

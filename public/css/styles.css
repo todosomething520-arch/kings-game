@@ -1443,3 +1443,5 @@ body .fly-modal textarea { font-size: 16px; }
 .party-deck-bar .field-label { width: 100%; }
 .party-deck-manager { width: 100%; }
 .fly-deck-confirm { margin-top: 8px; }
+
+.partner-alt-note { margin: 6px 0 4px; font-size: 13px; line-height: 1.4; color: #d9a441; }

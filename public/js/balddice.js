@@ -484,6 +484,7 @@
             html += '<button type="button" class="btn btn-primary" data-action="bald-q-target" data-testid="bald-q-target" ' + (this.targetRolling ? "disabled" : "") + '>' + (this.targetRolling ? "對象骰滾動中…" : "搖對象骰") + '</button>';
           } else {
             html += '<p class="bald-q-target ' + (c.target.empty ? "is-empty" : "") + '" data-testid="bald-q-target-result">對象：' + KG.esc(c.target.label) + '</p>';
+            html += '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>';
             html += '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="bald-q-done" data-testid="bald-q-done">完成</button>'
               + '<button type="button" class="btn btn-ghost" data-action="bald-q-skip" data-testid="bald-q-skip">略過／罰喝一杯</button></div>';
           }
