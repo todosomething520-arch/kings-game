@@ -24,13 +24,29 @@
     localStorage.setItem("flychess-hot-dice-v1", JSON.stringify(all));
   }
   function builtinFlyCards(modeId) {
-    const board = FlyRules.defaultBoard(modeId);
+    let board;
+    let specials;
+    try {
+      board = window.FlyStore ? FlyStore.boardFor(modeId) : FlyRules.defaultBoard(modeId);
+      specials = window.FlyStore ? FlyStore.loadSpecialsFor(modeId) : FlyRules.defaultSpecials(modeId);
+    } catch {
+      board = FlyRules.defaultBoard(modeId);
+      specials = FlyRules.defaultSpecials(modeId);
+    }
     const cards = [];
+    const add = (text) => {
+      if (text && !BaldRules.isMoveCardText(text)) cards.push(text);
+    };
     board.forEach((cell, i) => {
-      if (FlyRules.specialKind(modeId, i, board) !== "task") return;
-      if (cell.text) cards.push(cell.text);
+      if (FlyRules.cellEffect(modeId, i, cell).kind === "task") add(cell.text);
+      (specials || []).forEach((sp) => {
+        if (sp.after === i + 1) add(sp.text);
+      });
     });
-    return cards.length ? cards : board.map((c) => c.text);
+    (specials || []).forEach((sp) => {
+      if (!(sp.after >= 1 && sp.after <= board.length)) add(sp.text);
+    });
+    return cards;
   }
 
   const Bald = {
@@ -423,7 +439,21 @@
 
 
     versionCards(versionId) {
+      if (BaldRules.isBaldBuiltinVersion(versionId)) {
+        let override = null;
+        try { override = BaldRules.baldBuiltinOverride(localStorage, versionId); } catch { /* use default */ }
+        if (override) return override.length ? BaldRules.drawableCards(override) : BaldRules.drawableCards(this.defaultBuiltinCards(versionId));
+        return this.defaultBuiltinCards(versionId);
+      }
       const s = this.q();
+      return this.customVersionCards(versionId, s);
+    },
+    defaultBuiltinCards(versionId) {
+      if (versionId === "custom") return BaldRules.drawableCards(this.activeCards());
+      if (String(versionId).startsWith("fly:")) return builtinFlyCards(versionId.slice(4));
+      return BaldRules.drawableCards(this.activeCards());
+    },
+    customVersionCards(versionId, s) {
       if (versionId === "custom") return BaldRules.drawableCards(this.activeCards());
       if (String(versionId).startsWith("fly:")) return builtinFlyCards(versionId.slice(4));
       const v = (s.versions || []).find((x) => x.id === versionId);
@@ -558,7 +588,8 @@
     },
     qEditable(id) {
       const v = this.versionInfo(id);
-      if (!v || v.builtin) return false;
+      if (v && v.builtin) return true;
+      if (!v) return false;
       const d = v.deckId && PartyDecks.findDeck(this.dstore(), v.deckId);
       return Boolean(d && !d.builtin);
     },
@@ -711,9 +742,14 @@
       this.ensureVersionDecks();
       const editable = this.qEditable(id);
       let cards;
-      if (editable) cards = PartyDecks.deckCards(this.dstore(), this.versionDeckId(id));
+      const builtin = BaldRules.isBaldBuiltinVersion(id);
+      if (builtin) {
+        let override = null;
+        try { override = BaldRules.baldBuiltinOverride(localStorage, id); } catch { /* use default */ }
+        cards = override || this.defaultBuiltinCards(id);
+      } else if (editable) cards = PartyDecks.deckCards(this.dstore(), this.versionDeckId(id));
       else cards = this.versionCards(id);
-      this.qCards = { versionId: id, editable, draft: cards.slice(), original: cards.slice(), bulkOpen: false, bulkText: "", bulkInitial: "", status: "", deleteConfirm: null };
+      this.qCards = { versionId: id, builtin, editable, draft: cards.slice(), original: cards.slice(), bulkOpen: false, bulkText: "", bulkInitial: "", status: "", deleteConfirm: null, resetConfirm: false, resetPending: false };
     },
     syncQCards() {
       const c = this.qCards;
@@ -748,7 +784,14 @@
       if (!this.qEditable(c.versionId)) return false;
       const cards = PartyDecks.cleanDeckCards(c.draft);
       try {
-        if (JSON.stringify(cards) !== JSON.stringify(c.original)) {
+        if (c.builtin) {
+          const changed = JSON.stringify(cards) !== JSON.stringify(c.original);
+          if (c.resetPending || changed) {
+            const restore = c.resetPending && JSON.stringify(cards) === JSON.stringify(PartyDecks.cleanDeckCards(this.defaultBuiltinCards(c.versionId)));
+            BaldRules.saveBaldBuiltinOverride(localStorage, c.versionId, restore ? null : cards);
+            if (this.qgame && this.qgame.versionId === c.versionId) BaldRules.setQingquDeck(this.qgame, this.versionCards(c.versionId));
+          }
+        } else if (JSON.stringify(cards) !== JSON.stringify(c.original)) {
           const store = PartyDecks.setDeckCards(this.dstore(), this.versionDeckId(c.versionId), cards);
           PartyDeckStore.save(store);
           this.deckStore = store;
@@ -760,6 +803,8 @@
       c.draft = cards.slice();
       c.original = cards.slice();
       c.bulkOpen = false;
+      c.resetPending = false;
+      c.resetConfirm = false;
       return true;
     },
     openVersionCards(id) {
@@ -773,12 +818,26 @@
       const c = this.qCards;
       const esc = (v) => KG.esc(v);
       const wizard = this.screen === "qwizard";
+      let hasOverride = false;
+      if (c.builtin) { try { hasOverride = BaldRules.baldBuiltinOverride(localStorage, c.versionId) !== null; } catch { /* use default */ } }
+      const sourceHint = c.builtin && c.versionId !== "custom"
+        ? '<p class="fine" data-testid="bald-q-source-hint">預設內容與飛行棋同版本相同。' + (hasOverride ? "此版本已儲存光頭骰子自己的修改，修改不會影響飛行棋。" : "尚未修改時，會自動跟著飛行棋的內容更新。") + '</p>'
+        : "";
+      const reset = c.builtin
+        ? '<div class="bald-builtin-tools"><span class="fine" data-testid="bald-q-builtin-lock">🔒 原始版本（名稱固定）</span>'
+          + '<button type="button" class="fly-version-mini" data-action="bq-cards-reset" data-testid="bald-q-cards-reset">還原預設</button></div>'
+          + (c.resetConfirm ? '<div class="hot-reset-confirm" data-testid="bald-q-cards-reset-confirm"><p>確定要把「' + esc((this.versionInfo(c.versionId) || {}).name || "") + '」的處罰卡片還原成預設嗎？</p>'
+            + '<div class="hot-reset-confirm-btns"><button type="button" class="btn hot-reset-yes" data-action="bq-cards-reset-yes" data-testid="bald-q-cards-reset-yes">確定還原</button>'
+            + '<button type="button" class="btn btn-ghost" data-action="bq-cards-reset-no" data-testid="bald-q-cards-reset-no">取消</button></div></div>' : "")
+        : "";
       const rows = c.draft.map((text, i) => '<div class="fly-cell-row" data-bald-card-row="' + i + '">'
         + '<div class="fly-cell-head"><label for="bald-q-card-' + i + '">第 ' + (i + 1) + ' 張</label>'
         + (c.editable ? '<button type="button" class="fly-version-mini' + (c.deleteConfirm === i ? " is-danger" : "") + '" data-action="bq-card-delete" data-index="' + i + '" data-testid="bald-q-card-delete-' + i + '">' + (c.deleteConfirm === i ? "確定刪除？" : "刪除") + '</button>' : "")
         + '</div><textarea id="bald-q-card-' + i + '" rows="2" maxlength="80" data-testid="bald-q-card-' + i + '" placeholder="輸入這張的處罰"' + (c.editable ? "" : " readonly") + '>' + esc(text) + '</textarea></div>').join("");
       return '<div class="fly-modal" data-testid="bald-q-deck-editor"><div class="modal-card fly-cells-card" data-bald-cards="1">'
         + '<h2>處罰卡片設定</h2>'
+        + reset
+        + sourceHint
         + (c.editable
           ? '<p class="fine">每一張都可以直接改。共 ' + c.draft.length + ' 張。</p>'
             + '<button type="button" class="btn btn-ghost fly-cells-bulk-open" data-action="bq-cards-bulk" data-testid="bald-q-cards-bulk">' + (c.bulkOpen ? "返回逐張編輯" : "批次貼上／批次修改") + '</button>'
@@ -786,7 +845,7 @@
             + '<div class="fly-cells-bulk-panel" id="bald-q-bulk-panel"' + (c.bulkOpen ? "" : " hidden") + '>'
             + '<p class="fine">一行一張，最多 200 張。可保留 1. 這樣的編號，也可以直接貼上文字。' + (wizard ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存」就會儲存修改。") + '</p>'
             + '<textarea id="bald-q-bulk" data-testid="bald-q-bulk" rows="12" aria-label="批次修改處罰卡片">' + esc(c.bulkText) + '</textarea></div>'
-          : '<p class="fine" data-testid="bald-q-cards-readonly">原始版本不可修改，可新增自訂版本</p><p class="fine">共 ' + c.draft.length + ' 張。</p>')
+          : '<p class="fine">共 ' + c.draft.length + ' 張。</p>')
         + '<div class="fly-cell-list"' + (c.bulkOpen ? " hidden" : "") + '>' + rows
         + (c.editable ? '<button type="button" class="btn btn-ghost fly-add-btn" data-action="bq-card-add" data-testid="bald-q-card-add">＋新增卡片</button>' : "")
         + '</div>'
@@ -805,7 +864,7 @@
       const rows = list.map((v) => {
         const tid = v.id.replace(":", "-");
         if (editing) {
-          if (v.builtin) return '<div class="fly-version-edit is-fixed" data-testid="bald-ver-' + tid + '"><span class="fly-version-fixed-name">🎲 ' + KG.esc(v.name) + '</span><span class="fly-version-lock">🔒 原始</span></div>';
+          if (v.builtin) return '<div class="fly-version-edit is-fixed" data-testid="bald-ver-' + tid + '"><span class="fly-version-fixed-name">🎲 ' + KG.esc(v.name) + '</span><span class="fly-version-lock">🔒 原始版本（名稱固定）</span></div>';
           const confirm = this.versionDeleteConfirm === v.id
             ? '<div class="fly-version-confirm" data-testid="bald-ver-delete-confirm"><p>確定刪除「' + KG.esc(v.name) + '」？這個版本的處罰卡片要一起刪除嗎？</p>'
               + '<button type="button" class="fly-version-mini" data-action="bald-ver-delete-keep" data-id="' + v.id + '" data-testid="bald-ver-delete-yes">刪除版本，保留處罰卡片</button>'
@@ -815,8 +874,10 @@
           return '<div class="fly-version-edit" data-testid="bald-ver-' + tid + '"><input id="bald-ver-name-' + v.id + '" class="fly-version-name" maxlength="12" value="' + KG.esc(v.name) + '" aria-label="版本名稱" data-testid="bald-ver-name-' + v.id + '" />' + confirm + '</div>';
         }
         const deck = PartyDecks.findDeck(store, this.versionDeckId(v.id));
-        const count = v.builtin ? this.versionCards(v.id).length : deck ? deck.cards.length : (v.cards || []).length;
-        return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.builtin ? "🔒 原始版本" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
+        let override = null;
+        if (v.builtin) { try { override = BaldRules.baldBuiltinOverride(localStorage, v.id); } catch { /* use default */ } }
+        const count = v.builtin ? (override ? BaldRules.drawableCards(override).length : this.versionCards(v.id).length) : deck ? deck.cards.length : (v.cards || []).length;
+        return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.builtin ? "🔒 原始版本（名稱固定）" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
       }).join("");
       const bases = list.map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
       const add = this.versionAddOpen
@@ -1066,6 +1127,22 @@
         this.closeQModal(); repaint(); KG.toast("已儲存四骰設定"); return;
       }
       if (a === "hot-close") { this.closeQModal(); repaint(); return; }
+      if (a === "cards-reset" || a === "cards-reset-no" || a === "cards-reset-yes") {
+        this.syncQCards();
+        const c = this.qCards;
+        if (!c || !c.builtin) return;
+        c.resetConfirm = a === "cards-reset";
+        if (a === "cards-reset-yes") {
+          c.draft = this.defaultBuiltinCards(c.versionId).slice();
+          c.bulkOpen = false;
+          c.bulkText = "";
+          c.bulkInitial = "";
+          c.deleteConfirm = null;
+          c.resetPending = true;
+          c.status = this.screen === "qwizard" ? "已還原預設，離開此步驟或開始遊戲時會儲存。" : "已還原預設，按下方「儲存」就會儲存。";
+        }
+        repaint(); return;
+      }
       if (a === "cards-bulk") {
         this.syncQCards();
         const c = this.qCards;

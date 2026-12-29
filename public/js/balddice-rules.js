@@ -250,6 +250,31 @@
     return { setup, store, changed };
   }
 
+  const BALD_BUILTIN_CARDS_KEY = "balddice-builtin-cards-v1";
+
+  function loadBaldBuiltinOverrides(storage) {
+    try {
+      const raw = JSON.parse(storage.getItem(BALD_BUILTIN_CARDS_KEY) || "{}");
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    } catch { return {}; }
+  }
+
+  function baldBuiltinOverride(storage, id) {
+    if (!isBaldBuiltinVersion(id)) return null;
+    const all = loadBaldBuiltinOverrides(storage);
+    return Array.isArray(all[id]) ? cleanDeckCards(all[id]) : null;
+  }
+
+  // cards === null restores the derived default for this version only.
+  function saveBaldBuiltinOverride(storage, id, cards) {
+    if (!isBaldBuiltinVersion(id)) throw new Error("Unknown built-in version");
+    const all = loadBaldBuiltinOverrides(storage);
+    if (cards === null) delete all[id];
+    else all[id] = cleanDeckCards(cards);
+    storage.setItem(BALD_BUILTIN_CARDS_KEY, JSON.stringify(all));
+    return all;
+  }
+
   function baldDurationTier(round) {
     const n = Math.max(1, Math.round(Number(round) || 1));
     if (n <= 3) return 0;
@@ -636,7 +661,7 @@
     return deck ? deck.cards.slice() : [];
   }
 
-  const api = { FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName, baldDiceOn, chooseQingquMode, rollQingquDuration, rollQingquChance, linkBaldVersionDecks, BALD_BUILTIN_VERSIONS, isBaldBuiltinVersion, baldVersionList, baldDurationTier, drawableCards, isMoveCardText };
+  const api = { BALD_BUILTIN_CARDS_KEY, baldBuiltinOverride, saveBaldBuiltinOverride, FACES, rollDie, rollAll, totalOf, isValidRoll, defaultSetup, normalizeSetup, createPoolGame, applyRoll, conservedTotal, standings, DEFAULT_QINGQU_CARDS, defaultQingqu, normalizeQingqu, normalizeDeck, parseQingquBulk, formatQingquBulk, createQingquGame, applyQingquRoll, qingquRoundOutcome, drawQingquCard, eligibleQingquTargets, qingquTargetOptions, rollQingquTarget, finishPunishment, nextQingquRound, setQingquDeck, addQingquDeck, renameQingquDeck, removeQingquDeck, setQingquDeckCards, selectQingquDeck, qingquDeckCards, uniqueDeckName, baldDiceOn, chooseQingquMode, rollQingquDuration, rollQingquChance, linkBaldVersionDecks, BALD_BUILTIN_VERSIONS, isBaldBuiltinVersion, baldVersionList, baldDurationTier, drawableCards, isMoveCardText };
   root.BaldRules = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
