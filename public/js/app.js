@@ -377,7 +377,7 @@
     if (doc && !seen.has(doc)) saved.push({ node: doc, top: doc.scrollTop, left: doc.scrollLeft });
 
     const measured = measureFlyTextarea(el, trackCaret);
-    const min = el.closest && el.closest(".fly-cell-row") ? 64 : 120;
+    const min = el.closest && el.closest(".fly-cell-row") ? 64 : el.closest && el.closest(".bald-q-card-row") ? 40 : 120;
     const height = Math.max(min, Math.ceil(measured.height) + 2);
     const next = height + "px";
     if (el.style.height !== next) el.style.height = next;
@@ -489,6 +489,7 @@
       sizedCells.querySelectorAll(".fly-cell-row textarea").forEach((area) => autoSizeTextarea(area));
       sizedCells.scrollTop = savedTop;
     }
+    document.querySelectorAll(".bald-q-deck textarea, .bald-q-deckname-input").forEach((area) => { if (area.tagName === "TEXTAREA") autoSizeTextarea(area); });
     if (app.mode === "login") mountGoogle();
   }
 
@@ -643,6 +644,25 @@
     if (action === "bald-lobby") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.screen = "lobby"; Bald.rulesOpen = false; paint({ resetScroll: true }); return; }
     if (action === "bald-rules") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.rulesOpen = true; paint(); return; }
     if (action === "bald-rules-close") { Bald.rulesOpen = false; paint(); return; }
+    if (action === "bald-q-start") { Bald.startQingqu(); paint({ resetScroll: true }); return; }
+    if (action === "bald-q-gender") return Bald.setGender(Number(el.dataset.index), el.dataset.gender);
+    if (action === "bald-q-draw") return Bald.drawCard();
+    if (action === "bald-q-target") return Bald.rollTarget();
+    if (action === "bald-q-done") return Bald.finishPunish("done");
+    if (action === "bald-q-skip") return Bald.finishPunish("skip");
+    if (action === "bald-q-next") return Bald.nextRound();
+    if (action === "bald-q-deck") { Bald.deckReturn = Bald.screen === "play" ? "play" : "lobby"; Bald.openDeck(); paint({ resetScroll: true }); return; }
+    if (action === "bald-q-deck-close") { Bald.closeDeck(); paint({ resetScroll: true }); return; }
+    if (action === "pdeck-bulk") return Bald.applyBulk();
+    if (action === "pdeck-save") return Bald.saveDeck();
+    if (action === "pdeck-reset") return Bald.resetDeck();
+    if (action === "pdeck-use") return Bald.selectDeck(el.dataset.id);
+    if (action === "pdeck-edit") return Bald.openDeckForEdit(el.dataset.id);
+    if (action === "pdeck-add") return Bald.addDeck(false);
+    if (action === "pdeck-copy") return Bald.addDeck(true);
+    if (action === "pdeck-delete") return Bald.deleteDeck(el.dataset.id);
+    if (action === "pdeck-card-add") return Bald.addCard();
+    if (action === "pdeck-card-delete") return Bald.deleteCard(Number(el.dataset.index));
     if (action === "fly-menu") { app.mode = "fly-menu"; paint({ resetScroll: true }); return; }
     if (action === "fly-create") { app.mode = "fly-setup"; app.flySetup = "create"; paint({ resetScroll: true }); return; }
     if (action === "fly-join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
@@ -1067,6 +1087,10 @@
       restore();
       return;
     }
+    if (event.target?.id === "bald-q-count") { Bald.readQingquForm(); paint(); return; }
+    if (event.target?.id === "bald-q-active-deck") { Bald.readQingquForm(); Bald.selectDeck(event.target.value); return; }
+    if (event.target?.id?.startsWith("bald-q-deckname-")) { Bald.commitDeckNames(); paint(); return; }
+    if (event.target?.id?.startsWith("bald-q-allow") || event.target?.id === "bald-q-multi") { Bald.readQingquForm(); return; }
     if (event.target?.id !== "bald-count") return;
     Bald.readSetupForm();
     paint();
@@ -1081,7 +1105,7 @@
   document.addEventListener("input", (event) => {
     const target = event.target;
     if (target?.id === "fly-version-new-name") Fly.specialNewName = target.value;
-    if (target?.tagName === "TEXTAREA" && (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-"))) autoSizeTextarea(target, true);
+    if (target?.tagName === "TEXTAREA" && (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-") || target?.id === "bald-q-bulk" || target?.id?.startsWith("bald-q-card-"))) autoSizeTextarea(target, true);
     if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target, true);
     if (target?.id === "custom-text") {
       const ctx = draftContext();

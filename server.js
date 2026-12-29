@@ -282,6 +282,12 @@ export function createServerApp(options = {}) {
     res.type("application/javascript").send(`(() => {\n${source}\nwindow.DeckCore = {\n  LEVELS, BUILTIN, defaultCustomDeck, normalizeCustomDeck, canonicalDeck,\n  addEntry, updateEntry, deleteEntry, renameLevel, commandsFor, slotsOf,\n  fillTemplate, rollNumbers, labelFor, levelMeta\n};\n})();\n`);
   });
 
+  app.get("/js/party-decks.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "party-decks.js"), "utf8").replace(/^export /gm, "");
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send(`(() => {\n${source}\nwindow.PartyDecks = {\n  PARTY_DECKS_KEY, BUILTIN_DECK_ID, cleanDeckCard, cleanDeckCards, parseDeckBulk, formatDeckBulk, migrateBaldQingqu, normalizePartyDecks, findDeck, activeDeckId, activeDeckCards, deckCards, uniqueDeckName, addDeck, renameDeck, removeDeck, setDeckCards, selectDeck\n};\n})();\n`);
+  });
+
   app.get("/js/tod-deck.js", (_req, res) => {
     const source = fs.readFileSync(path.join(__dirname, "lib", "tod-deck.js"), "utf8").replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");

@@ -1377,3 +1377,55 @@ body .fly-modal textarea { font-size: 16px; }
 .fly-share-import input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 6px 8px; font-size: 16px; border-radius: 8px; border: 1px solid #ffffff40; background: #1c1826; color: #fff; }
 .fly-share-link { width: 100%; font-size: 13px; word-break: break-all; resize: none; }
 .fly-share-card .btn-row { margin: 8px 0; }
+
+/* 光頭骰子・情趣模式 */
+.bald-tabs { grid-template-columns: repeat(3, 1fr); border-radius: 16px; }
+.bald-tab { font-size: 0.76rem; padding: 7px 2px; border-radius: 12px; white-space: nowrap; }
+.bald-q-players { display: grid; gap: 6px; }
+.bald-q-player { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 6px; }
+.bald-q-player i { width: 12px; height: 12px; border-radius: 50%; }
+.bald-q-player input, .bald-q-deck textarea, #bald-q-count { width: 100%; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: #16101f; color: #fff; padding: 8px; font-size: 16px; }
+.bald-q-gender { display: inline-flex; gap: 4px; }
+.bald-q-g { min-width: 38px; min-height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); background: #16101f; color: var(--muted); font-size: 1.05rem; }
+.bald-q-g.is-on { border-color: #6aa4ff; color: #fff; background: #16233d; }
+.bald-q-g.is-f.is-on { border-color: #ff4d8d; background: #3a1628; }
+.bald-q-rules { border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.bald-q-rules small { color: var(--muted); }
+.bald-q-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bald-q-turn b { font-size: 2rem; }
+.bald-score em { font-style: normal; color: var(--muted); }
+.bald-score.is-bald b { color: #ff9ec0; }
+.bald-q-summary, .bald-q-card { border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; background: #16101f; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.bald-q-lines { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.9rem; }
+.bald-q-summary p { margin: 0; }
+.bald-q-bald { color: #ff9ec0; font-weight: 800; font-size: 1.05rem; }
+.bald-q-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.bald-q-card-head small { color: var(--muted); }
+.bald-q-card-text { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.45; }
+.bald-q-target-die { align-self: center; min-width: 96px; min-height: 56px; padding: 6px 12px; border-radius: 12px; border: 2px solid #ffc14d; background: #fff8e8; color: #1a1a1a; display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; text-align: center; }
+.bald-q-target { margin: 0; text-align: center; font-weight: 800; color: #ffe7a3; font-size: 1.05rem; }
+.bald-q-target.is-empty { color: #ff9ec0; }
+.bald-q-log { margin: 0; padding-left: 18px; font-size: 0.86rem; display: flex; flex-direction: column; gap: 4px; }
+.bald-q-history { font-size: 0.84rem; color: var(--muted); }
+.bald-q-history p { margin: 4px 0; }
+.bald-q-bulk { display: flex; flex-direction: column; gap: 6px; }
+.bald-q-cards { display: flex; flex-direction: column; gap: 6px; }
+.bald-q-card-row { display: grid; grid-template-columns: 28px 1fr; gap: 6px; align-items: start; }
+.bald-q-card-row span { color: var(--muted); font-size: 0.82rem; padding-top: 10px; text-align: right; }
+.bald-q-card-row textarea, .bald-q-bulk textarea { resize: none; overflow: hidden; line-height: 1.4; }
+.bald-q-decks { display: flex; flex-direction: column; gap: 6px; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px; }
+.bald-q-deckrow { display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: center; gap: 6px; padding: 4px; border-radius: 10px; }
+.bald-q-deckrow.is-editing { background: #22162e; }
+.bald-q-deckrow small { color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
+.bald-q-use { border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; background: #16101f; color: var(--muted); font-size: 0.76rem; padding: 5px 8px; white-space: nowrap; }
+.bald-q-use.is-on { border-color: #3dffb0; color: #3dffb0; }
+.bald-q-deckname { font-weight: 700; }
+.bald-q-deckname-input { width: 100%; min-width: 0; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; background: #16101f; color: #fff; padding: 6px; font-size: 16px; }
+.bald-q-lock { font-size: 0.74rem; color: var(--muted); white-space: nowrap; }
+.bald-q-card-row { grid-template-columns: 28px 1fr auto; }
+.bald-q-card-row.is-fixed { grid-template-columns: 28px 1fr; }
+.bald-q-card-fixed { margin: 0; padding: 8px; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-size: 0.92rem; line-height: 1.4; }
+.fly-version-mini.is-danger { border-color: #ff4d8d; color: #ff9ec0; }
+#bald-q-active-deck { width: 100%; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: #16101f; color: #fff; padding: 8px; font-size: 16px; }
+.bald-q-decks .btn-row { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.bald-q-decks .btn { white-space: nowrap; font-size: 0.9rem; }

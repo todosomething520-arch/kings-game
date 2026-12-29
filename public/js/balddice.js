@@ -54,6 +54,7 @@
       this.screen = "play";
     },
     roll() {
+      if (this.mode === "qingqu") return this.qingquRoll();
       if (this.rolling) return;
       if (this.mode === "pool" && (!this.game || this.game.status !== "play")) return;
       this.rolling = true;
@@ -90,6 +91,7 @@
       return `<div class="bald-tabs" data-testid="bald-tabs">
         <button type="button" class="bald-tab ${this.mode === "pool" ? "is-on" : ""}" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool">經典彩池積分</button>
         <button type="button" class="bald-tab ${this.mode === "free" ? "is-on" : ""}" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free">自由搖骰碗</button>
+        <button type="button" class="bald-tab ${this.mode === "qingqu" ? "is-on" : ""}" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu">情趣模式</button>
       </div>`;
     },
     lobbyHtml() {
@@ -116,7 +118,7 @@
         <h1>盲公骰・單面骰子</h1>
         <p class="fine">6 顆單面骰，每顆只有一面有點數，其餘五面是光頭。純派對積分，不涉及金錢。</p>
         ${this.tabsHtml()}
-        ${this.mode === "pool" ? setup : `<div class="bald-setup"><p class="fine">單機純骰碗，適合搭配現場籌碼或飲料。搖出總點數，全部光頭就是 0 點。</p><button type="button" class="btn btn-primary" data-action="bald-start-free" data-testid="bald-start-free">開始自由搖骰</button></div>`}
+        ${this.mode === "qingqu" ? this.qingquSetupHtml() : this.mode === "pool" ? setup : `<div class="bald-setup"><p class="fine">單機純骰碗，適合搭配現場籌碼或飲料。搖出總點數，全部光頭就是 0 點。</p><button type="button" class="btn btn-primary" data-action="bald-start-free" data-testid="bald-start-free">開始自由搖骰</button></div>`}
         <button type="button" class="text-btn" data-action="bald-rules" data-testid="bald-rules">規則說明</button>
         <button type="button" class="text-btn" data-action="go-lobby">回派對大廳</button>
         ${this.rulesHtml()}
@@ -190,16 +192,344 @@
       </section>`;
     },
     html() {
+      if (this.screen === "deck") return this.deckHtml();
+      if (this.screen === "play" && this.mode === "qingqu" && this.qgame) return this.qingquPlayHtml();
       if (this.screen === "play") return this.mode === "pool" ? this.poolPlayHtml() : this.freePlayHtml();
       return this.lobbyHtml();
     },
     switchMode(mode) {
       if (this.screen === "lobby" && this.mode === "pool") this.readSetupForm();
-      this.mode = mode === "free" ? "free" : "pool";
+      if (this.screen === "lobby" && this.mode === "qingqu") this.readQingquForm();
+      this.mode = mode === "free" || mode === "qingqu" ? mode : "pool";
+      if (this.screen === "deck") this.screen = "lobby";
+      if (this.screen === "play" && this.mode === "qingqu" && !this.qgame) this.qgame = BaldRules.createQingquGame(this.q());
       if (this.screen === "play" && this.mode === "pool" && !this.game) this.game = BaldRules.createPoolGame(this.setup);
       window.App.repaint();
     },
   };
+
+
+  const QKEY = "balddice-qingqu-v1";
+  function loadQingqu() {
+    try { return BaldRules.normalizeQingqu(JSON.parse(localStorage.getItem(QKEY) || "null")); } catch { return BaldRules.defaultQingqu(); }
+  }
+  function saveQingqu(setup) {
+    localStorage.setItem(QKEY, JSON.stringify(BaldRules.normalizeQingqu(setup)));
+  }
+  const genderMark = (g) => (g === "F" ? "♀" : "♂");
+
+  Object.assign(Bald, {
+    qsetup: null,
+    qgame: null,
+    deckDraft: null,
+    bulkText: "",
+    bulkNote: "",
+    resetConfirm: false,
+    targetRolling: false,
+    targetTick: "",
+
+    q() { if (!this.qsetup) this.qsetup = loadQingqu(); return this.qsetup; },
+
+    readQingquForm() {
+      const s = { ...this.q() };
+      const count = Number(document.getElementById("bald-q-count")?.value);
+      if (count) s.count = count;
+      s.names = Array.from({ length: 10 }, (_, i) => document.getElementById("bald-q-name-" + i)?.value ?? s.names[i]);
+      for (const key of ["allowMM", "allowMF", "allowFF", "multi"]) {
+        const el = document.getElementById("bald-q-" + key);
+        if (el) s[key] = el.checked;
+      }
+      this.qsetup = BaldRules.normalizeQingqu({ ...s, genders: this.q().genders });
+      saveQingqu(this.qsetup);
+    },
+    setGender(index, gender) {
+      this.readQingquForm();
+      const genders = this.qsetup.genders.slice();
+      genders[index] = gender === "F" ? "F" : "M";
+      this.qsetup = BaldRules.normalizeQingqu({ ...this.qsetup, genders });
+      saveQingqu(this.qsetup);
+      window.App.repaint();
+    },
+    dstore() {
+      this.deckStore = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
+      return this.deckStore;
+    },
+    saveDstore() { PartyDeckStore.save(this.deckStore); },
+    activeCards() { return PartyDecks.activeDeckCards(this.dstore(), "balddice"); },
+    startQingqu() {
+      this.readQingquForm();
+      this.qgame = BaldRules.createQingquGame(this.qsetup);
+      BaldRules.setQingquDeck(this.qgame, this.activeCards());
+      this.mode = "qingqu";
+      this.screen = "play";
+    },
+    qingquRoll() {
+      const g = this.qgame;
+      if (this.rolling || !g || g.phase !== "roll") return;
+      this.rolling = true;
+      this.sound();
+      window.App.repaint();
+      setTimeout(() => {
+        BaldRules.applyQingquRoll(g, BaldRules.rollAll());
+        this.rolling = false;
+        window.App.repaint();
+      }, 420);
+    },
+    drawCard() {
+      const g = this.qgame;
+      if (!g?.current || g.current.card) return;
+      BaldRules.drawQingquCard(g);
+      window.App.repaint();
+    },
+    rollTarget() {
+      const g = this.qgame;
+      if (!g?.current || !g.current.card || g.current.target || this.targetRolling) return;
+      this.targetRolling = true;
+      this.sound();
+      const names = g.players.map((p) => p.name);
+      let n = 0;
+      const timer = setInterval(() => {
+        this.targetTick = names[n % names.length];
+        n += 1;
+        const el = document.querySelector('[data-testid="bald-q-target-die"]');
+        if (el) el.textContent = this.targetTick;
+      }, 80);
+      window.App.repaint();
+      setTimeout(() => {
+        clearInterval(timer);
+        BaldRules.rollQingquTarget(g);
+        this.targetRolling = false;
+        window.App.repaint();
+      }, 640);
+    },
+    finishPunish(outcome) {
+      if (!this.qgame?.current?.target) return;
+      BaldRules.finishPunishment(this.qgame, outcome);
+      window.App.repaint();
+    },
+    nextRound() {
+      if (!this.qgame || this.qgame.phase !== "roundDone") return;
+      BaldRules.nextQingquRound(this.qgame);
+      window.App.repaint({ resetScroll: true });
+    },
+
+    openDeck() {
+      if (this.mode === "qingqu" && this.screen === "lobby") this.readQingquForm();
+      this.dm = PartyDeckUI.openState(this.dstore(), "balddice");
+      this.screen = "deck";
+    },
+    applyBulk() {
+      const st = this.dm;
+      if (st.editId === "default") return;
+      PartyDeckUI.readDraft(st, "bald-q");
+      try {
+        st.draft = PartyDecks.parseDeckBulk(st.bulkText);
+        st.note = "已套用 " + st.draft.length + " 張，按「儲存」才會保存。";
+      } catch (err) {
+        st.note = err.message;
+      }
+      window.App.repaint();
+    },
+    saveDeck() {
+      const st = this.dm;
+      if (st.editId === "default") return;
+      PartyDeckUI.readDraft(st, "bald-q");
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      const cards = st.draft.map((t) => String(t || "").trim()).filter(Boolean);
+      this.deckStore = PartyDecks.setDeckCards(this.deckStore, st.editId, cards);
+      this.saveDstore();
+      this.syncGameDeck();
+      const id = st.editId;
+      this.dm = PartyDeckUI.stateFor(this.deckStore, id);
+      this.dm.note = cards.length ? "已儲存 " + cards.length + " 張卡片。" : "已儲存。空白卡組使用時會改用預設卡組。";
+      window.App.repaint();
+    },
+    resetDeck() {
+      const st = this.dm;
+      if (st.editId === "default") return;
+      if (!st.resetConfirm) { PartyDeckUI.readDraft(st, "bald-q"); st.resetConfirm = true; window.App.repaint(); return; }
+      st.draft = BaldRules.DEFAULT_QINGQU_CARDS.slice();
+      st.bulkText = PartyDecks.formatDeckBulk(st.draft);
+      st.resetConfirm = false;
+      st.note = "已還原成預設 50 張，按「儲存」才會保存。";
+      window.App.repaint();
+    },
+    closeDeck() {
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      this.saveDstore();
+      this.syncGameDeck();
+      this.screen = this.qgame && this.deckReturn === "play" ? "play" : "lobby";
+    },
+    commitDeckNames() {
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      this.saveDstore();
+    },
+    syncGameDeck() {
+      if (this.qgame) BaldRules.setQingquDeck(this.qgame, this.activeCards());
+    },
+    selectDeck(id) {
+      if (this.screen === "deck") PartyDeckUI.readDraft(this.dm, "bald-q");
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      this.deckStore = PartyDecks.selectDeck(this.deckStore, "balddice", id);
+      this.saveDstore();
+      this.syncGameDeck();
+      if (this.screen === "deck") this.dm = PartyDeckUI.stateFor(this.deckStore, id);
+      window.App.repaint();
+    },
+    openDeckForEdit(id) {
+      PartyDeckUI.readDraft(this.dm, "bald-q");
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      this.saveDstore();
+      this.dm = PartyDeckUI.stateFor(this.deckStore, id);
+      window.App.repaint({ resetScroll: true });
+    },
+    addDeck(copy) {
+      const st = this.dm;
+      PartyDeckUI.readDraft(st, "bald-q");
+      this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q");
+      const sourceDeck = PartyDecks.findDeck(this.deckStore, st.editId);
+      const source = copy ? (st.draft || []) : [];
+      const added = PartyDecks.addDeck(this.deckStore, copy ? (sourceDeck?.name || "預設卡組") + " 複本" : "自訂卡組", source);
+      this.deckStore = added.store;
+      this.saveDstore();
+      this.dm = PartyDeckUI.stateFor(this.deckStore, added.id);
+      this.dm.note = copy ? "已複製成新卡組，可以修改後按「儲存」。" : "已新增空白卡組，按「＋新增卡片」或批次匯入。";
+      window.App.repaint();
+    },
+    deleteDeck(id) {
+      const st = this.dm;
+      if (st.deckDeleteConfirm !== id) { PartyDeckUI.readDraft(st, "bald-q"); this.deckStore = PartyDeckUI.commitNames(this.dstore(), "bald-q"); st.deckDeleteConfirm = id; window.App.repaint(); return; }
+      const editing = st.editId === id;
+      this.deckStore = PartyDecks.removeDeck(this.dstore(), id);
+      this.saveDstore();
+      this.syncGameDeck();
+      if (editing) this.dm = PartyDeckUI.stateFor(this.deckStore, PartyDecks.activeDeckId(this.deckStore, "balddice"));
+      else st.deckDeleteConfirm = null;
+      window.App.repaint();
+    },
+    addCard() {
+      const st = this.dm;
+      if (st.editId === "default") return;
+      PartyDeckUI.readDraft(st, "bald-q");
+      if (st.draft.length >= 200) { st.note = "最多 200 張。"; window.App.repaint(); return; }
+      st.draft.push("");
+      window.App.repaint();
+      const el = document.getElementById("bald-q-card-" + (st.draft.length - 1));
+      if (el) el.focus({ preventScroll: false });
+    },
+    deleteCard(index) {
+      const st = this.dm;
+      if (st.editId === "default") return;
+      PartyDeckUI.readDraft(st, "bald-q");
+      if (st.cardDeleteConfirm !== index) { st.cardDeleteConfirm = index; window.App.repaint(); return; }
+      st.draft.splice(index, 1);
+      st.cardDeleteConfirm = null;
+      st.bulkText = PartyDecks.formatDeckBulk(st.draft);
+      window.App.repaint();
+    },
+
+    qingquSetupHtml() {
+      const s = this.q();
+      const rows = Array.from({ length: s.count }, (_, i) => '<div class="bald-q-player">'
+        + '<i style="background:' + COLORS[i] + '"></i>'
+        + '<input id="bald-q-name-' + i + '" maxlength="12" value="' + KG.esc(s.names[i]) + '" aria-label="玩家 ' + (i + 1) + ' 名字" data-testid="bald-q-name-' + i + '" />'
+        + '<span class="bald-q-gender" role="group" aria-label="性別">'
+        + '<button type="button" class="bald-q-g ' + (s.genders[i] !== "F" ? "is-on" : "") + '" data-action="bald-q-gender" data-index="' + i + '" data-gender="M" data-testid="bald-q-gender-m-' + i + '">♂</button>'
+        + '<button type="button" class="bald-q-g is-f ' + (s.genders[i] === "F" ? "is-on" : "") + '" data-action="bald-q-gender" data-index="' + i + '" data-gender="F" data-testid="bald-q-gender-f-' + i + '">♀</button>'
+        + '</span></div>').join("");
+      const check = (key, label) => '<label class="bald-check"><input type="checkbox" id="bald-q-' + key + '" data-testid="bald-q-' + key + '" ' + (s[key] ? "checked" : "") + ' /><span>' + label + '</span></label>';
+      return '<div class="bald-setup" data-testid="bald-q-setup">'
+        + '<p class="fine">每人輪流搖骰碗。搖到光頭喝一杯 🍺；點數最小（光頭不算）的人抽處罰卡片，再搖對象骰。同分的人都要抽，一次一位。對方說停就停，可以略過或罰喝一杯。</p>'
+        + '<label class="field"><span class="field-label">人數</span><select id="bald-q-count" data-testid="bald-q-count">' + Array.from({ length: 9 }, (_, i) => '<option value="' + (i + 2) + '" ' + (s.count === i + 2 ? "selected" : "") + '>' + (i + 2) + ' 人</option>').join("") + '</select></label>'
+        + '<div class="bald-q-players">' + rows + '</div>'
+        + '<div class="bald-q-rules" data-testid="bald-q-target-rules"><b>對象骰</b><small>預設單人：隨機一位其他玩家</small>'
+        + '<div class="bald-q-checks">' + check("allowMM", "允許 男男") + check("allowMF", "允許 男女") + check("allowFF", "允許 女女") + check("multi", "多人（兩位／三位／所有人）") + '</div></div>'
+        + '<label class="field"><span class="field-label">使用卡組</span>' + PartyDeckUI.selectHtml(this.dstore(), "balddice", "bald-q") + '</label>'
+        + '<button type="button" class="btn btn-ghost" data-action="bald-q-deck" data-testid="bald-q-deck">處罰卡片設定（' + KG.esc(PartyDecks.findDeck(this.dstore(), PartyDecks.activeDeckId(this.dstore(), "balddice")).name) + '・' + this.activeCards().length + ' 張）</button>'
+        + '<button type="button" class="btn btn-primary" data-action="bald-q-start" data-testid="bald-q-start">開始情趣模式</button>'
+        + '<p class="fine">僅限 18 歲以上。對方說停就停。</p>'
+        + '</div>';
+    },
+
+    qScoresHtml(g) {
+      return '<div class="bald-scores" data-testid="bald-q-scores">' + g.players.map((p, i) => {
+        const r = g.rolls[i];
+        const on = g.phase === "roll" && g.turn === i;
+        const label = r ? (r.total === 0 ? "光頭" : r.total + " 點") : "—";
+        return '<span class="bald-score ' + (on ? "is-on" : "") + ' ' + (r && r.total === 0 ? "is-bald" : "") + '" data-testid="bald-q-score-' + i + '"><i style="background:' + COLORS[i] + '"></i>' + KG.esc(p.name) + '<em>' + genderMark(p.gender) + '</em><b>' + label + '</b></span>';
+      }).join("") + '</div>';
+    },
+
+    qResultHtml(g) {
+      const res = g.result;
+      const name = (i) => KG.esc(g.players[i].name);
+      let html = '<div class="bald-q-summary" data-testid="bald-q-summary"><b>第 ' + g.round + ' 輪結果</b>';
+      html += '<div class="bald-q-lines">' + g.players.map((p, i) => '<span>' + KG.esc(p.name) + '：' + (g.rolls[i].total === 0 ? "光頭" : g.rolls[i].total + " 點") + '</span>').join("") + '</div>';
+      if (res.bald.length) html += '<p class="bald-q-bald" data-testid="bald-q-bald">光頭喝一杯 🍺：' + res.bald.map(name).join("、") + '</p>';
+      if (res.allBald) html += '<p data-testid="bald-q-allbald">全部都是光頭，這一輪沒有人抽處罰卡片。</p>';
+      else html += '<p class="fine">最低 ' + res.lowest + ' 點：' + res.punished.map(name).join("、") + ' 抽處罰卡片</p>';
+      html += '</div>';
+
+      if (g.current) {
+        const c = g.current;
+        const p = g.players[c.playerIndex];
+        html += '<div class="bald-q-card" data-testid="bald-q-punish"><div class="bald-q-card-head"><b>' + KG.esc(p.name) + ' ' + genderMark(p.gender) + ' 抽處罰卡片</b><small>第 ' + (g.queueAt + 1) + ' / ' + g.queue.length + ' 位・剩 ' + g.pile.length + ' 張</small></div>';
+        if (!c.card) {
+          html += '<button type="button" class="btn btn-primary" data-action="bald-q-draw" data-testid="bald-q-draw">抽處罰卡片</button>';
+        } else {
+          html += '<p class="bald-q-card-text" data-testid="bald-q-card">' + KG.esc(c.card) + '</p>';
+          if (g.reshuffled) html += '<small class="fine">牌抽完了，已重新洗牌。</small>';
+          if (!c.target) {
+            html += '<div class="bald-q-target-die ' + (this.targetRolling ? "is-rolling" : "") + '" data-testid="bald-q-target-die">' + (this.targetRolling ? KG.esc(this.targetTick || "？") : "🎯") + '</div>';
+            html += '<button type="button" class="btn btn-primary" data-action="bald-q-target" data-testid="bald-q-target" ' + (this.targetRolling ? "disabled" : "") + '>' + (this.targetRolling ? "對象骰滾動中…" : "搖對象骰") + '</button>';
+          } else {
+            html += '<p class="bald-q-target ' + (c.target.empty ? "is-empty" : "") + '" data-testid="bald-q-target-result">對象：' + KG.esc(c.target.label) + '</p>';
+            html += '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="bald-q-done" data-testid="bald-q-done">完成</button>'
+              + '<button type="button" class="btn btn-ghost" data-action="bald-q-skip" data-testid="bald-q-skip">略過／罰喝一杯</button></div>';
+          }
+        }
+        html += '</div>';
+      }
+
+      if (g.punishLog.length) {
+        html += '<ul class="bald-q-log" data-testid="bald-q-log">' + g.punishLog.map((e) => '<li>' + KG.esc(e.name) + '：' + KG.esc(e.card || "") + '（對象：' + KG.esc(e.target) + '）' + (e.outcome === "skip" ? "・略過／罰喝一杯" : "・完成") + '</li>').join("") + '</ul>';
+      }
+      if (g.phase === "roundDone") html += '<button type="button" class="btn btn-primary bald-roll-btn" data-action="bald-q-next" data-testid="bald-q-next">下一輪</button>';
+      return html;
+    },
+
+    qHistoryHtml(g) {
+      if (!g.history.length) return "";
+      return '<details class="bald-q-history" data-testid="bald-q-history"><summary>輪次紀錄（' + g.history.length + '）</summary>' + g.history.map((h) => '<p>第 ' + h.round + ' 輪：' + h.scores.map((s) => KG.esc(s.name) + " " + (s.total === 0 ? "光頭" : s.total)).join("、") + (h.bald.length ? "｜光頭喝一杯：" + h.bald.map(KG.esc).join("、") : "") + (h.punished.length ? "｜" + h.punished.map((e) => KG.esc(e.name) + "→" + KG.esc(e.target)).join("、") : "") + '</p>').join("") + '</details>';
+    },
+
+    qingquPlayHtml() {
+      const g = this.qgame;
+      const top = '<div class="bald-top"><button type="button" class="text-btn" data-action="bald-lobby">返回</button>' + this.tabsHtml() + '<button type="button" class="text-btn" data-action="bald-rules">規則</button></div>';
+      let body = "";
+      if (g.phase === "roll") {
+        const p = g.players[g.turn];
+        const last = g.rolled && !this.rolling ? "" : "";
+        body = '<div class="bald-pool bald-q-turn" data-testid="bald-q-turn"><small>第 ' + g.round + ' 輪・處罰卡片剩 ' + g.pile.length + ' 張</small><b>' + KG.esc(p.name) + '</b><span>' + (this.rolling ? "骰子滾動中…" : "輪到你搖骰碗") + '</span></div>'
+          + this.qScoresHtml(g)
+          + this.bowlHtml(g.dice)
+          + '<button type="button" class="btn btn-primary bald-roll-btn" data-action="bald-roll" data-testid="bald-roll" ' + (this.rolling ? "disabled" : "") + '>擲骰</button>';
+      } else {
+        body = this.qResultHtml(g);
+      }
+      return '<section class="screen bald-play" data-testid="bald-q-play">' + top + body + this.qHistoryHtml(g)
+        + '<button type="button" class="text-btn" data-action="bald-q-deck" data-testid="bald-q-deck-play">處罰卡片設定</button>'
+        + this.rulesHtml() + '</section>';
+    },
+
+    deckHtml() {
+      if (!this.dm) this.dm = PartyDeckUI.openState(this.dstore(), "balddice");
+      return '<section class="screen bald-screen bald-q-deck" data-testid="bald-q-deck-editor">'
+        + '<div class="bald-top"><button type="button" class="text-btn" data-action="bald-q-deck-close" data-testid="bald-q-deck-close">返回</button><b>處罰卡片設定</b><span></span></div>'
+        + PartyDeckUI.managerHtml(this.dstore(), this.dm, { game: "balddice", prefix: "bald-q" })
+        + '</section>';
+    },
+  });
 
   window.Bald = Bald;
 })();
