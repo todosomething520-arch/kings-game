@@ -188,8 +188,23 @@
       });
       socket.on("fly:state", (state) => {
         if (!this.active) return;
+        const prevGame = this.state?.game;
+        const nextGame = state?.game;
+        const hotChanged = Boolean(prevGame && nextGame && prevGame.status === "task" && nextGame.status === "task" && nextGame.task?.hotResult && JSON.stringify(prevGame.task?.hotResult || null) !== JSON.stringify(nextGame.task.hotResult));
+        const rolledNow = Boolean(prevGame && nextGame && nextGame.lastMove && JSON.stringify(prevGame.lastMove || null) !== JSON.stringify(nextGame.lastMove));
         this.state = state;
         this.mode = "online";
+        if (rolledNow && nextGame.lastMove?.dice) this.shownDice = nextGame.lastMove.dice;
+        if (hotChanged && !this.hotSpin) {
+          this.hotSpin = "all";
+          clearTimeout(this.hotSpinTimer);
+          this.hotSpinTimer = setTimeout(() => { this.hotSpin = null; window.App.repaint(); }, Dice3D.rollDuration(180));
+        }
+        if (rolledNow && !this.spinning) {
+          this.spinning = true;
+          clearTimeout(this.onlineSpinTimer);
+          this.onlineSpinTimer = setTimeout(() => { this.spinning = false; this.paintDice(); }, Dice3D.rollDuration());
+        }
         if (state?.specialVersions) FlyRules.setSpecialVersions(state.specialVersions);
         window.App.showFlyOnline();
       });
@@ -222,11 +237,9 @@
       return turns[face] || turns[1];
     },
     diceHtml(face, rolling, landed, action, testid) {
-      const faces = [1, 2, 3, 4, 5, 6].map((n) => `<span class="cube-face face-${n}${n === 1 ? " is-one" : ""}"><span class="dice-face">${this.facePips(n)}</span></span>`).join("");
-      return `<button type="button" class="dice-3d ${rolling ? "is-rolling" : ""} ${landed ? "is-landed" : ""}" data-action="${action}" data-testid="${testid}" data-face="${face}" aria-label="擲骰 ${face}">
-        <span class="cube" style="transform:${this.faceTurn(face)}">${faces}</span>
-        <span class="dice-shadow"></span>
-      </button>`;
+      return '<button type="button" class="dice-3d ' + (rolling ? "is-rolling" : "") + " " + (landed ? "is-landed" : "") + '" data-action="' + action + '" data-testid="' + testid + '" data-face="' + face + '" aria-label="擲骰 ' + face + '">'
+        + Dice3D.dieHtml({ kind: "pips", face, rolling })
+        + '</button>';
     },
     spinTargets() {
       const all = [...document.querySelectorAll(".dice-3d")];
@@ -237,36 +250,35 @@
       const targets = this.spinTargets();
       if (!targets.length) { window.App.repaint(); return; }
       for (const el of targets) {
-        el.classList.toggle("is-rolling", this.spinning);
         el.classList.toggle("is-landed", this.diceLanded && !this.partnerSpin);
         el.dataset.face = String(this.shownDice);
-        const cube = el.querySelector(".cube");
-        if (cube && !this.spinning) cube.style.transform = this.faceTurn(this.shownDice);
+        const holder = el.querySelector(".d3-die");
+        if (holder) holder.outerHTML = Dice3D.dieHtml({ kind: "pips", face: this.shownDice, rolling: this.spinning });
       }
+    },
+    diceSound() {
+      const fly = this;
+      return { on: () => fly.soundOn, blip: (f, d) => window.App && window.App.blip(f, d) };
     },
     playRoll(face, done) {
       if (this.spinning) return;
       this.spinning = true;
       this.diceLanded = false;
-      let ticks = 0;
+      this.shownDice = face;
       this.paintDice();
-      const timer = setInterval(() => {
-        ticks += 1;
-        this.beep(420 + ticks * 18);
-        if (ticks > 9) {
-          clearInterval(timer);
-          this.shownDice = face;
-          this.spinning = false;
-          this.diceLanded = true;
-          this.beep(760);
-          this.paintDice();
-          setTimeout(() => {
-            this.diceLanded = false;
-            for (const el of document.querySelectorAll(".dice-3d.is-landed")) el.classList.remove("is-landed");
-          }, 650);
-          done?.();
-        }
-      }, 70);
+      this.beep(420);
+      Dice3D.bounceTicks(this.diceSound(), 0, 3);
+      setTimeout(() => {
+        this.spinning = false;
+        this.diceLanded = true;
+        this.beep(760);
+        this.paintDice();
+        setTimeout(() => {
+          this.diceLanded = false;
+          for (const el of document.querySelectorAll(".dice-3d.is-landed")) el.classList.remove("is-landed");
+        }, 650);
+        done?.();
+      }, Dice3D.rollDuration());
     },
     tokenHtml(player, active) {
       const mark = [...(player.nickname || "?")][0];
@@ -524,36 +536,33 @@
             </div>
           </section>`;
         }
-        const dieIcon = (face) => ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][((face || 1) - 1) % 6];
         const spinA = this.hotSpin === "all" || this.hotSpin === "action";
         const spinT = this.hotSpin === "all" || this.hotSpin === "target";
         const spinP = this.hotSpin === "all" || this.hotSpin === "part";
         const spinD = this.hotSpin === "all" || this.hotSpin === "duration";
-        const targetDie = `<button type="button" class="hot-die-card ${spinT ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="target" data-testid="hot-die-target">
-              <span class="hot-die-face">${dieIcon(res?.targetFace || 2)}</span>
-              <small>對象骰</small>
-              <b>${KG.esc(res?.targetName || "點我抽")}</b>
-            </button>`;
-        const durationDie = `<button type="button" class="hot-die-card ${spinD ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="duration" data-testid="hot-die-duration">
-              <span class="hot-die-face">${dieIcon(res?.durationFace || 4)}</span>
-              <small>時數骰</small>
-              <b>${KG.esc(res?.duration || "點我抽")}</b>
-            </button>`;
-        const chanceDice = `<div class="hot-dice-grid" data-testid="hot-dice-grid">
-            <button type="button" class="hot-die-card ${spinA ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="action" data-testid="hot-die-action">
-              <span class="hot-die-face">${dieIcon(res?.actionFace || 1)}</span>
-              <small>動作骰</small>
-              <b>${KG.esc(res?.action || "點我抽")}</b>
-            </button>
-            ${targetDie}
-            <button type="button" class="hot-die-card ${spinP ? "is-tumbling" : ""}" data-action="fly-hot-roll" data-which="part" data-testid="hot-die-part">
-              <span class="hot-die-face">${dieIcon(res?.partFace || 3)}</span>
-              <small>部位骰</small>
-              <b>${KG.esc(res?.part || "點我抽")}</b>
-            </button>
-            ${durationDie}
-          </div>`;
-        const pairDice = `<div class="hot-dice-grid hot-dice-pair" data-testid="hot-dice-pair">${targetDie}${durationDie}</div>`;
+        const hotDie = (which, label, value, face, spinning, testid) => {
+          const tierPool = (game.hotPools && game.hotPools[tier]) || {};
+          let options = [];
+          if (which === "action") options = tierPool.actions || [];
+          else if (which === "part") options = tierPool.parts || [];
+          else if (which === "duration") options = tierPool.durations || [];
+          else options = game.players.map((player) => player.nickname || "").filter(Boolean);
+          const shown = value || "？";
+          return '<button type="button" class="hot-die-card d3-hot ' + (spinning ? "is-tumbling" : "") + '" data-action="fly-hot-roll" data-which="' + which + '" data-testid="' + testid + '">'
+            + Dice3D.dieHtml({ kind: "text", text: shown, options, rolling: spinning, label: label + "：" + shown })
+            + '<small>' + label + '</small>'
+            + '<b>' + KG.esc(value || "點我抽") + '</b>'
+            + '</button>';
+        };
+        const targetDie = hotDie("target", "對象骰", res?.targetName, res?.targetFace, spinT, "hot-die-target");
+        const durationDie = hotDie("duration", "時數骰", res?.duration, res?.durationFace, spinD, "hot-die-duration");
+        const chanceDice = '<div class="hot-dice-grid" data-testid="hot-dice-grid">'
+            + hotDie("action", "動作骰", res?.action, res?.actionFace, spinA, "hot-die-action")
+            + targetDie
+            + hotDie("part", "部位骰", res?.part, res?.partFace, spinP, "hot-die-part")
+            + durationDie
+          + '</div>';
+        const pairDice = '<div class="hot-dice-grid hot-dice-pair" data-testid="hot-dice-pair">' + targetDie + durationDie + '</div>';
         const switcher = special >= 0 ? "" : `<p class="punish-locked" data-testid="punish-locked">${modeKey === "chance" ? "🎲 機率" : "✨ 天意"}</p>`;
         const showChance = special < 0 && modeKey === "chance";
         const taskLine = showChance ? "" : `<p class="destiny-task" data-testid="destiny-task">${KG.esc(game.task.text)}</p>`;

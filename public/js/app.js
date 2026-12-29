@@ -648,7 +648,17 @@
     if (action === "bald-q-gender") return Bald.setGender(Number(el.dataset.index), el.dataset.gender);
     if (action === "bald-q-draw") return Bald.drawCard();
     if (action === "bald-q-mode") { if (Bald.qgame?.current) BaldRules.chooseQingquMode(Bald.qgame, el.dataset.mode); paint(); return; }
-    if (action === "bald-q-chance-roll") { if (Bald.qgame?.current) BaldRules.rollQingquChance(Bald.qgame, Bald.qgame.pools); paint(); return; }
+    if (action === "bald-q-chance-roll") {
+      const cur = Bald.qgame?.current;
+      if (!cur || cur.sentence || Bald.chanceRolling) return;
+      BaldRules.rollQingquChance(Bald.qgame, Bald.qgame.pools);
+      Bald.chanceRolling = true;
+      Bald.sound();
+      Dice3D.bounceTicks(Bald.diceSound(), 60, 3);
+      paint();
+      setTimeout(() => { Bald.chanceRolling = false; paint(); }, Dice3D.rollDuration(110));
+      return;
+    }
     if (action === "bald-ver-use") return baldVersionAction(action, el);
     if (action === "bald-ver-cards") { Bald.deckReturn = "lobby"; Bald.openVersionCards(el.dataset.id); paint({ resetScroll: true }); return; }
     if (action.startsWith("bald-ver-") || action === "bald-dur-edit" || action === "bald-dur-save") return baldVersionAction(action, el);
@@ -2200,11 +2210,17 @@
     if (Fly.hotSpin) return;
     Fly.hotSpin = which || "all";
     Fly.beep(580);
-    paint();
-    await new Promise((resolve) => setTimeout(resolve, 240));
-    Fly.hotSpin = null;
+    Dice3D.bounceTicks(Fly.diceSound(), 60, 3);
     if (Fly.mode === "solo") {
       FlyRules.rollHotDice(game, which || "all", game.hotPools, { punishMode: game.task.punishMode || null });
+      paint();
+      await new Promise((resolve) => setTimeout(resolve, Dice3D.rollDuration(180)));
+    } else {
+      paint();
+      await new Promise((resolve) => setTimeout(resolve, 240));
+    }
+    Fly.hotSpin = null;
+    if (Fly.mode === "solo") {
       Fly.beep(720);
       paint();
       return;

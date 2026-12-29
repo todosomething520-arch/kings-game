@@ -80,11 +80,10 @@
       if (this.mode === "qingqu") return this.qingquRoll();
       if (this.rolling) return;
       if (this.mode === "pool" && (!this.game || this.game.status !== "play")) return;
-      this.rolling = true;
-      this.sound();
-      window.App.repaint();
+      const dice = BaldRules.rollAll();
+      this.beginRoll(dice);
       setTimeout(() => {
-        const dice = BaldRules.rollAll();
+        this.pendingDice = null;
         if (this.mode === "pool") {
           BaldRules.applyRoll(this.game, dice);
         } else {
@@ -95,20 +94,43 @@
         }
         this.rolling = false;
         window.App.repaint();
-      }, 420);
+      }, Dice3D.rollDuration(120));
     },
     dieHtml(face, value, index) {
-      const blank = !value;
-      const red = value === 1 || value === 4;
-      const pips = blank ? "" : Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[value].includes(i) ? "on" : ""}${red ? " red" : ""}"></i>`).join("");
-      return `<span class="bald-die ${blank ? "is-blank" : ""} ${this.rolling ? "is-tumbling" : ""}" style="--d:${index}" data-testid="bald-die-${face}" data-value="${value || 0}" aria-label="第 ${face} 顆：${blank ? "光頭" : value}">
-        ${blank ? `<span class="bald-shine"></span>` : `<span class="bald-pips">${pips}</span>`}
-      </span>`;
+      const shown = this.rolling && this.pendingDice ? this.pendingDice[index] : value;
+      const blank = !shown;
+      const delay = this.rolling ? [0, 50, 90, 30, 120, 70][index % 6] : 0;
+      return '<span class="bald-die d3-bald-slot ' + (blank ? "is-blank" : "") + '" data-testid="bald-die-' + face + '" data-value="' + (shown || 0) + '" aria-label="第 ' + face + ' 顆：' + (blank ? "光頭" : shown) + '">'
+        + Dice3D.dieHtml({ kind: "bald", value: shown, pipFace: face, rolling: this.rolling, delay, scatter: 10 })
+        + '</span>';
     },
     bowlHtml(dice) {
-      return `<button type="button" class="bald-bowl" data-action="bald-roll" data-testid="bald-bowl" aria-label="搖骰碗，點一下擲骰">
-        ${dice.map((value, i) => this.dieHtml(i + 1, value, i)).join("")}
-      </button>`;
+      return '<button type="button" class="bald-bowl" data-action="bald-roll" data-testid="bald-bowl" aria-label="搖骰碗，點一下擲骰">'
+        + dice.map((value, i) => this.dieHtml(i + 1, value, i)).join("")
+        + '</button>';
+    },
+    textDie(label, value, options, rolling, delay, testid) {
+      const shown = value || "？";
+      return '<div class="bald-text-die" data-testid="' + testid + '">'
+        + Dice3D.dieHtml({ kind: "text", text: shown, options, rolling, delay })
+        + '<small>' + label + '</small><b>' + KG.esc(value || "？") + '</b></div>';
+    },
+    tierPool(g) {
+      const pools = g.pools || [];
+      return pools[BaldRules.baldDurationTier(g.round)] || {};
+    },
+    targetOptions(g) {
+      return g.players.map((p) => p.name);
+    },
+    diceSound() {
+      return { on: () => localStorage.getItem("kg-sound") !== "off", blip: (f, d) => window.App && window.App.blip(f, d) };
+    },
+    beginRoll(dice) {
+      this.pendingDice = dice;
+      this.rolling = true;
+      this.sound();
+      Dice3D.bounceTicks(this.diceSound(), 0, 3);
+      window.App.repaint();
     },
     tabsHtml() {
       return `<div class="bald-tabs" data-testid="bald-tabs">
@@ -389,14 +411,14 @@
     qingquRoll() {
       const g = this.qgame;
       if (this.rolling || !g || g.phase !== "roll") return;
-      this.rolling = true;
-      this.sound();
-      window.App.repaint();
+      const dice = BaldRules.rollAll();
+      this.beginRoll(dice);
       setTimeout(() => {
-        BaldRules.applyQingquRoll(g, BaldRules.rollAll());
+        this.pendingDice = null;
+        BaldRules.applyQingquRoll(g, dice);
         this.rolling = false;
         window.App.repaint();
-      }, 420);
+      }, Dice3D.rollDuration(120));
     },
     drawCard() {
       const g = this.qgame;
@@ -409,22 +431,14 @@
       if (!g?.current || !g.current.card || (g.current.target && g.current.duration) || this.targetRolling) return;
       this.targetRolling = true;
       this.sound();
-      const names = g.players.map((p) => p.name);
-      let n = 0;
-      const timer = setInterval(() => {
-        this.targetTick = names[n % names.length];
-        n += 1;
-        const el = document.querySelector('[data-testid="bald-q-target-die"]');
-        if (el) el.textContent = this.targetTick;
-      }, 80);
+      if (!g.current.target) BaldRules.rollQingquTarget(g);
+      if (!g.current.duration) BaldRules.rollQingquDuration(g, g.pools);
+      Dice3D.bounceTicks(this.diceSound(), 40, 3);
       window.App.repaint();
       setTimeout(() => {
-        clearInterval(timer);
-        if (!g.current.target) BaldRules.rollQingquTarget(g);
-        if (!g.current.duration) BaldRules.rollQingquDuration(g, g.pools);
         this.targetRolling = false;
         window.App.repaint();
-      }, 640);
+      }, Dice3D.rollDuration(80));
     },
     finishPunish(outcome) {
       const cur = this.qgame?.current;
@@ -716,7 +730,15 @@
           if (!c.sentence) {
             html += '<button type="button" class="btn btn-primary" data-action="bald-q-chance-roll" data-testid="bald-q-chance-roll">🎲 擲四骰</button>';
           } else {
-            html += '<p class="bald-q-card-text" data-testid="bald-q-chance-result">' + KG.esc(c.sentence) + '</p>';
+            const pool = this.tierPool(g);
+            const spin = Boolean(this.chanceRolling);
+            html += '<div class="bald-q-dice-row bald-q-four" data-testid="bald-q-four">'
+              + this.textDie("動作骰", c.action, pool.actions, spin, 0, "bald-q-die-action")
+              + this.textDie("對象骰", c.target ? c.target.label : "", this.targetOptions(g), spin, 70, "bald-q-die-target")
+              + this.textDie("部位骰", c.part, pool.parts, spin, 30, "bald-q-die-part")
+              + this.textDie("時數骰", c.duration, pool.durations, spin, 110, "bald-q-die-duration")
+              + '</div>';
+            if (!spin) html += '<p class="bald-q-card-text" data-testid="bald-q-chance-result">' + KG.esc(c.sentence) + '</p>';
             html += '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>';
             html += '<div class="btn-row"><button type="button" class="btn btn-primary" data-action="bald-q-done" data-testid="bald-q-done">完成</button>'
               + '<button type="button" class="btn btn-ghost" data-action="bald-q-skip" data-testid="bald-q-skip">略過／罰喝一杯</button></div>';
@@ -729,11 +751,17 @@
             html += '<p class="bald-q-card-text" data-testid="bald-q-card">' + KG.esc(c.card) + '</p>';
             if (g.reshuffled) html += '<small class="fine">牌抽完了，已重新洗牌。</small>';
             if (!c.target || !c.duration) {
-              html += '<div class="bald-q-dice-row"><div class="bald-q-target-die ' + (this.targetRolling ? "is-rolling" : "") + '" data-testid="bald-q-target-die">' + (this.targetRolling ? KG.esc(this.targetTick || "？") : (c.target ? "🎯" : "🎯")) + '</div>'
-                + '<div class="bald-q-target-die" data-testid="bald-q-duration-die">' + (c.duration ? KG.esc(c.duration) : "⏱") + '</div></div>';
+              html += '<div class="bald-q-dice-row" data-testid="bald-q-dice-row">'
+                + this.textDie("對象骰", c.target ? c.target.label : "", this.targetOptions(g), this.targetRolling, 0, "bald-q-target-die")
+                + this.textDie("時數骰", c.duration || "", this.tierPool(g).durations, this.targetRolling, 80, "bald-q-duration-die")
+                + '</div>';
               if (c.target) html += '<p class="bald-q-target" data-testid="bald-q-target-result">對象：' + KG.esc(c.target.label) + '</p>';
               html += '<button type="button" class="btn btn-primary" data-action="bald-q-target" data-testid="bald-q-target" ' + (this.targetRolling ? "disabled" : "") + '>' + (this.targetRolling ? "骰子滾動中…" : "搖對象骰＋時數骰") + '</button>';
             } else {
+              html += '<div class="bald-q-dice-row" data-testid="bald-q-dice-row">'
+                + this.textDie("對象骰", c.target ? c.target.label : "", this.targetOptions(g), false, 0, "bald-q-target-die")
+                + this.textDie("時數骰", c.duration || "", this.tierPool(g).durations, false, 0, "bald-q-duration-die")
+                + '</div>';
               html += '<p class="bald-q-target ' + (c.target.empty ? "is-empty" : "") + '" data-testid="bald-q-target-result">對象：' + KG.esc(c.target.label) + '</p>';
               html += '<p class="bald-q-duration" data-testid="bald-q-duration">時數：' + KG.esc(c.duration) + '</p>';
               html += '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>';
