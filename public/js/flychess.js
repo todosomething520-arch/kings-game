@@ -792,12 +792,6 @@
             <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
             <textarea id="fly-cells-bulk-text" data-testid="fly-cells-bulk-text" rows="12" aria-label="批次修改格子處罰"></textarea>
           </div>
-          <div class="fly-deck-apply" data-testid="fly-deck-apply">
-            <label class="field-label">從卡組套用（依序填入 50 格，多的忽略，少的保留原格）</label>
-            <div class="fly-deck-apply-row">${PartyDeckUI.selectHtml(PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS), "fly-apply", "fly-apply")}<button type="button" class="btn btn-ghost" data-action="fly-apply-deck" data-testid="fly-apply-deck-btn">套用</button></div>
-            <button type="button" class="btn btn-ghost" data-action="fly-save-deck" data-testid="fly-save-deck">存成卡組</button>
-            ${this.deckApplyConfirm ? '<div class="fly-deck-confirm" data-testid="fly-apply-deck-confirm"><p>確定用「' + KG.esc(this.deckApplyConfirm.name) + '」套用到這 50 格？</p><div class="btn-row"><button type="button" class="btn btn-primary" data-action="fly-apply-deck-yes" data-testid="fly-apply-deck-yes">確定套用</button><button type="button" class="btn btn-ghost" data-action="fly-apply-deck-no">取消</button></div></div>' : ""}
-          </div>
           <div class="fly-cell-list">${rows}</div>
           ${this.specialsEditorHtml(game)}
           <div class="btn-row">

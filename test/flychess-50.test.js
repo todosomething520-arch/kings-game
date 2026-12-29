@@ -61,19 +61,7 @@ test("share v2 carries specials and old v1 links still decode", async () => {
   assert.equal(old.board[3].text, "舊3");
 });
 
-test("deck apply fills first N of 50 regular cells and keeps the rest", () => {
-  const board = R.defaultBoard("couple-simple");
-  const cards = ["卡1", "卡2", "卡3"];
-  const next = board.map((cell, i) => (i < cards.length && i < 50 ? { ...cell, text: cards[i] } : cell));
-  assert.equal(next.length, 50);
-  assert.equal(next[0].text, "卡1");
-  assert.equal(next[3].text, board[3].text);
-  const many = Array.from({ length: 60 }, (_, i) => "多" + i);
-  const filled = board.map((cell, i) => (i < many.length && i < 50 ? { ...cell, text: many[i] } : cell));
-  assert.equal(filled[49].text, "多49");
-});
-
-test("shared library keeps fly built-in decks with stable fly: ids", () => {
+test("balddice keeps matching fly built-in cards with stable fly: ids", () => {
   const store = P.normalizePartyDecks({ decks: [], active: { kings: "level" } }, ["預設"], "預設卡組", [
     { id: "fly:couple-simple", name: "單純", cards: R.FLY_BOARDS["couple-simple"].map((c) => c.text) },
     { id: "builtin-kings-lv1", name: "國王・微醺破冰", cards: ["a"] },

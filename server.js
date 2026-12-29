@@ -591,7 +591,6 @@ export function createServerApp(options = {}) {
 
     socket.on("tod:settings", (payload = {}, ack) => todAction("setSettings", payload, ack));
     socket.on("tod:deck", (payload = {}, ack) => todAction("setCustomDeck", payload, ack));
-    socket.on("tod:party-decks", (payload = {}, ack) => todAction("setPartyDecks", payload, ack));
     socket.on("tod:start", (_payload = {}, ack) => todAction("start", undefined, ack));
     socket.on("tod:choose", (payload = {}, ack) => todAction("choose", payload.kind, ack));
     socket.on("tod:redraw", (_payload = {}, ack) => todAction("redraw", undefined, ack));

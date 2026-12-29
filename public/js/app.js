@@ -377,7 +377,7 @@
     if (doc && !seen.has(doc)) saved.push({ node: doc, top: doc.scrollTop, left: doc.scrollLeft });
 
     const measured = measureFlyTextarea(el, trackCaret);
-    const min = el.closest && el.closest(".fly-cell-row") ? 64 : el.closest && el.closest(".bald-q-card-row") ? 40 : 120;
+    const min = el.closest && el.closest(".fly-cell-row") ? 64 : 120;
     const height = Math.max(min, Math.ceil(measured.height) + 2);
     const next = height + "px";
     if (el.style.height !== next) el.style.height = next;
@@ -424,7 +424,7 @@
     const hotCard = document.querySelector(".hot-editor-card");
     const hotCardScroll = hotCard ? hotCard.scrollTop : 0;
     const cellsCard = document.querySelector(".fly-cells-card");
-    const cellsState = cellsCard ? {
+    const cellsState = cellsCard && !cellsCard.hasAttribute("data-bald-cards") ? {
       scroll: cellsCard.scrollTop,
       values: [...cellsCard.querySelectorAll("textarea")].map((el) => [el.id, el.value, el.dataset.initial]),
       types: [...cellsCard.querySelectorAll("[data-cell-row]")].map((row) => {
@@ -489,7 +489,8 @@
       sizedCells.querySelectorAll(".fly-cell-row textarea").forEach((area) => autoSizeTextarea(area));
       sizedCells.scrollTop = savedTop;
     }
-    document.querySelectorAll(".bald-q-deck textarea, .bald-q-deckname-input").forEach((area) => { if (area.tagName === "TEXTAREA") autoSizeTextarea(area); });
+    const baldBulkPanel = document.getElementById("bald-q-bulk-panel");
+    if (baldBulkPanel && !baldBulkPanel.hidden) autoSizeTextarea(document.getElementById("bald-q-bulk"));
     if (app.mode === "login") mountGoogle();
   }
 
@@ -621,6 +622,7 @@
   }
 
   async function route(action, el) {
+    if (action.startsWith("bq-")) return Bald.qAction(action, el);
     if (action === "confirm-yes") return KG.closeModal(true);
     if (action === "confirm-no" || action === "close-modal") return KG.closeModal(false);
     if (action === "go-home") return showHome({ clearUrl: false });
@@ -641,11 +643,9 @@
     if (action === "bald-start-free") { Bald.startFree(); paint({ resetScroll: true }); return; }
     if (action === "bald-roll") return Bald.roll();
     if (action === "bald-again") { Bald.game = BaldRules.createPoolGame(Bald.setup); Bald.game.round = (Bald.roundSeen || 1) + 1; Bald.roundSeen = Bald.game.round; paint(); return; }
-    if (action === "bald-lobby") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.screen = "lobby"; Bald.rulesOpen = false; paint({ resetScroll: true }); return; }
+    if (action === "bald-lobby") { if (Bald.mode === "qingqu") Bald.leaveQingqu(); if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.screen = "lobby"; Bald.rulesOpen = false; paint({ resetScroll: true }); return; }
     if (action === "bald-rules") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.rulesOpen = true; paint(); return; }
     if (action === "bald-rules-close") { Bald.rulesOpen = false; paint(); return; }
-    if (action === "bald-q-start") { Bald.startQingqu(); paint({ resetScroll: true }); return; }
-    if (action === "bald-q-gender") return Bald.setGender(Number(el.dataset.index), el.dataset.gender);
     if (action === "bald-q-draw") return Bald.drawCard();
     if (action === "bald-q-mode") { if (Bald.qgame?.current) BaldRules.chooseQingquMode(Bald.qgame, el.dataset.mode); paint(); return; }
     if (action === "bald-q-chance-roll") {
@@ -660,26 +660,11 @@
       return;
     }
     if (action === "bald-ver-use") return baldVersionAction(action, el);
-    if (action === "bald-ver-cards") { Bald.deckReturn = "lobby"; Bald.openVersionCards(el.dataset.id); paint({ resetScroll: true }); return; }
-    if (action.startsWith("bald-ver-") || action === "bald-dur-edit" || action === "bald-dur-save") return baldVersionAction(action, el);
+    if (action.startsWith("bald-ver-")) return baldVersionAction(action, el);
     if (action === "bald-q-target") return Bald.rollTarget();
     if (action === "bald-q-done") return Bald.finishPunish("done");
     if (action === "bald-q-skip") return Bald.finishPunish("skip");
     if (action === "bald-q-next") return Bald.nextRound();
-    if (action === "bald-q-deck") { Bald.deckReturn = Bald.screen === "play" ? "play" : "lobby"; Bald.openDeck(); paint({ resetScroll: true }); return; }
-    if (action === "bald-q-deck-close") { Bald.closeDeck(); paint({ resetScroll: true }); return; }
-    if (action.startsWith("pdeck-") && app.partyDeckOpen) return partyDeckAction(action, el);
-    if (action === "party-deck-open" || action === "party-deck-close") return partyDeckAction(action, el);
-    if (action === "pdeck-bulk") return Bald.applyBulk();
-    if (action === "pdeck-save") return Bald.saveDeck();
-    if (action === "pdeck-reset") return Bald.resetDeck();
-    if (action === "pdeck-use") return Bald.selectDeck(el.dataset.id);
-    if (action === "pdeck-edit") return Bald.openDeckForEdit(el.dataset.id);
-    if (action === "pdeck-add") return Bald.addDeck(false);
-    if (action === "pdeck-copy") return Bald.addDeck(true);
-    if (action === "pdeck-delete") return Bald.deleteDeck(el.dataset.id);
-    if (action === "pdeck-card-add") return Bald.addCard();
-    if (action === "pdeck-card-delete") return Bald.deleteCard(Number(el.dataset.index));
     if (action === "fly-menu") { app.mode = "fly-menu"; paint({ resetScroll: true }); return; }
     if (action === "fly-create") { app.mode = "fly-setup"; app.flySetup = "create"; paint({ resetScroll: true }); return; }
     if (action === "fly-join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
@@ -762,8 +747,8 @@
     if (action === "fly-restart-yes") return confirmRestartFly();
     if (action === "fly-restart-no") { Fly.restartConfirm = false; paint(); return; }
     if (action === "fly-menu-toggle") { Fly.settingsMenuOpen = !Fly.settingsMenuOpen; paint(); return; }
-    if (action === "fly-cells-editor") { if (Fly.game()?.kind !== "spiral") { Fly.settingsMenuOpen = false; paint(); return; } Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; Fly.specialsDraft = null; Fly.specialDeleteConfirm = null; Fly.deckApplyConfirm = null; paint(); return; }
-    if (action === "fly-special-add" || action === "fly-special-del" || action === "fly-apply-deck" || action === "fly-apply-deck-yes" || action === "fly-apply-deck-no" || action === "fly-save-deck") return flySpecialOrDeckAction(action, el);
+    if (action === "fly-cells-editor") { if (Fly.game()?.kind !== "spiral") { Fly.settingsMenuOpen = false; paint(); return; } Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; Fly.specialsDraft = null; Fly.specialDeleteConfirm = null; paint(); return; }
+    if (action === "fly-special-add" || action === "fly-special-del") return flySpecialAction(action, el);
     if (action === "fly-cells-save") return saveCellsEditor(false);
     if (action === "fly-cells-bulk") return toggleCellsBulk();
     if (action === "fly-cells-close") { Fly.cellsEditorOpen = false; paint(); return; }
@@ -817,7 +802,7 @@
     if (action === "tod-solo-start") return startTodSolo();
     if (action === "tod-level") return setTodLevel(el.dataset.level);
     if (action === "tod-mode") return setTodMode(el.dataset.mode);
-    if (action === "tod-start") { await syncTodPartyDecks(); return todEmit("tod:start"); }
+    if (action === "tod-start") { return todEmit("tod:start"); }
     if (action === "tod-truth") return todChoose("truth");
     if (action === "tod-dare") return todChoose("dare");
     if (action === "tod-random") return todChoose("random");
@@ -1072,6 +1057,10 @@
   }
 
   document.addEventListener("click", (event) => {
+    if (window.Bald && Bald.qMenuOpen && !event.target.closest(".fly-menu-wrap")) {
+      Bald.qMenuOpen = false;
+      if (!event.target.closest("[data-action]")) { paint(); return; }
+    }
     if (Fly.settingsMenuOpen && !event.target.closest(".fly-menu-wrap")) {
       Fly.settingsMenuOpen = false;
       if (!event.target.closest("[data-action]")) { paint(); return; }
@@ -1083,15 +1072,6 @@
   });
 
   document.addEventListener("change", (event) => {
-    const partySel = event.target;
-    if (partySel?.dataset?.partyGame) {
-      const store = partyStore();
-      store.active[partySel.dataset.partyGame] = partySel.value;
-      PartyDeckStore.save(store);
-      void syncTodPartyDecks();
-      paint();
-      return;
-    }
     if (event.target?.classList?.contains("fly-version-name")) {
       if (commitVersionNames()) { paint(); void syncSpecialVersionsOnline(); }
       return;
@@ -1114,28 +1094,6 @@
       row.dataset.changed = "1";
       showCellEditorType(index, type.value, Number(num.value));
       restore();
-      return;
-    }
-    if (event.target?.id === "bald-q-count") { Bald.readQingquForm(); paint(); return; }
-    if (event.target?.id === "bald-q-active-deck") { Bald.readQingquForm(); Bald.selectDeck(event.target.value); return; }
-    if (event.target?.id?.startsWith("bald-q-deckname-")) { Bald.commitDeckNames(); paint(); return; }
-    if (event.target?.id?.startsWith("bald-q-allow") || event.target?.id === "bald-q-multi") { Bald.readQingquForm(); return; }
-    if (event.target?.id === "bald-q-version-select") {
-      const id = event.target.value;
-      Bald.readQingquForm();
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, activeVersion: id });
-      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
-      paint();
-      return;
-    }
-    if (event.target?.dataset?.baldDice) {
-      const id = event.target.dataset.baldDice;
-      const toggles = { ...(Bald.qsetup.diceToggles || {}) };
-      toggles[id] = event.target.checked;
-      Bald.readQingquForm();
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, diceToggles: toggles });
-      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
-      paint();
       return;
     }
     if (event.target?.id?.startsWith("bald-ver-name-")) {
@@ -1870,7 +1828,7 @@
   }
 
 
-  async function flySpecialOrDeckAction(action, el) {
+  async function flySpecialAction(action, el) {
     const game = Fly.game();
     if (!game) return;
     if (action === "fly-special-add") {
@@ -1890,40 +1848,6 @@
       Fly.specialDeleteConfirm = null;
       paint();
       return;
-    }
-    if (action === "fly-apply-deck") {
-      const sel = document.getElementById("fly-apply-active-deck");
-      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
-      const deck = store.decks.find((d) => d.id === sel?.value) || store.decks[0];
-      if (!deck) return;
-      syncSpecialsDraft(game);
-      game.board = collectCellEditor(game);
-      Fly.deckApplyConfirm = { id: deck.id, name: deck.name };
-      paint();
-      return;
-    }
-    if (action === "fly-apply-deck-no") { Fly.deckApplyConfirm = null; paint(); return; }
-    if (action === "fly-apply-deck-yes") {
-      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
-      const deck = store.decks.find((d) => d.id === Fly.deckApplyConfirm?.id);
-      Fly.deckApplyConfirm = null;
-      if (!deck) { paint(); return; }
-      const cards = deck.cards || [];
-      game.board = collectCellEditor(game);
-      game.board = game.board.map((cell, i) => (i < cards.length && i < 50 ? { ...cell, text: cards[i] } : cell));
-      KG.toast("已套用「" + deck.name + "」，按儲存後生效");
-      paint();
-      return;
-    }
-    if (action === "fly-save-deck") {
-      const cells = collectCellEditor(game).slice(0, 50).map((c) => String(c.text || "").trim()).filter(Boolean);
-      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
-      const mode = FlyRules.modeById(game.mode);
-      const name = (mode.name || "飛行棋").slice(0, 10) + " 卡組";
-      const added = PartyDecks.addDeck(store, name, cells);
-      PartyDeckStore.save(added.store);
-      KG.toast("已存成卡組「" + name + "」");
-      paint();
     }
   }
 
@@ -2519,142 +2443,20 @@
 
   Deck.getCustom = activeCustomDeck;
 
-  const PARTY_BAR_LABEL = { kings: "使用卡組", truth: "真心話使用卡組", dare: "大冒險使用卡組" };
-  function partyStore() { return PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS); }
-  function partyDeckBar(game) {
-    const store = partyStore();
-    const cur = store.active?.[game] || "level";
-    const opts = ['<option value="level" ' + (cur === "level" ? "selected" : "") + '>依目前等級（預設）</option>']
-      .concat(store.decks.map((d) => '<option value="' + d.id + '" ' + (cur === d.id ? "selected" : "") + '>' + KG.esc(d.name) + (d.builtin ? "（🔒 原始・" + d.cards.length + " 張）" : "（" + d.cards.length + " 張）") + '</option>')).join("");
-    const manager = app.partyDeckOpen === game
-      ? '<div class="party-deck-manager" data-testid="' + game + '-deck-manager">' + PartyDeckUI.managerHtml(store, app.partyDm, { game, prefix: "party" }) + '<button type="button" class="btn btn-ghost" data-action="party-deck-close" data-testid="party-deck-close">關閉卡組管理</button></div>'
-      : "";
-    return '<div class="party-deck-bar" data-testid="' + game + '-deck-bar"><label class="field-label" for="party-deck-' + game + '">' + PARTY_BAR_LABEL[game] + '</label><select id="party-deck-' + game + '" data-party-game="' + game + '" data-testid="' + game + '-deck-select">' + opts + '</select><button type="button" class="btn btn-ghost" data-action="party-deck-open" data-game="' + game + '" data-testid="' + game + '-deck-manage">卡組管理</button>' + manager + '</div>';
-  }
-
-  function partyDeckAction(action, el) {
-    const store = partyStore();
-    const prefix = "party";
-    const st = app.partyDm;
-    if (action === "party-deck-open") {
-      app.partyDeckOpen = el.dataset.game;
-      app.partyDm = PartyDeckUI.openState(store, el.dataset.game === "kings" || el.dataset.game === "truth" || el.dataset.game === "dare" ? "balddice" : el.dataset.game);
-      paint();
-      return;
-    }
-    if (action === "party-deck-close") {
-      if (st) PartyDeckStore.save(PartyDeckUI.commitNames(store, prefix));
-      app.partyDeckOpen = null;
-      paint();
-      return;
-    }
-    if (!st) return;
-    if (action === "pdeck-use") {
-      PartyDeckUI.readDraft(st, prefix);
-      const next = PartyDeckUI.commitNames(store, prefix);
-      PartyDeckStore.save(PartyDecks.selectDeck(next, app.partyDeckOpen, el.dataset.id));
-      app.partyDm = PartyDeckUI.stateFor(partyStore(), el.dataset.id);
-      paint();
-      return;
-    }
-    if (action === "pdeck-edit") {
-      PartyDeckUI.readDraft(st, prefix);
-      PartyDeckStore.save(PartyDeckUI.commitNames(store, prefix));
-      app.partyDm = PartyDeckUI.stateFor(partyStore(), el.dataset.id);
-      paint({ resetScroll: true });
-      return;
-    }
-    if (action === "pdeck-add" || action === "pdeck-copy") {
-      PartyDeckUI.readDraft(st, prefix);
-      const next = PartyDeckUI.commitNames(store, prefix);
-      const sourceDeck = PartyDecks.findDeck(next, st.editId);
-      const copy = action === "pdeck-copy";
-      const added = PartyDecks.addDeck(next, copy ? (sourceDeck?.name || "卡組") + " 複本" : "自訂卡組", copy ? (st.draft || []) : []);
-      PartyDeckStore.save(added.store);
-      app.partyDm = PartyDeckUI.stateFor(added.store, added.id);
-      paint();
-      return;
-    }
-    if (action === "pdeck-delete") {
-      const id = el.dataset.id;
-      const linkedVersion = window.Bald && Bald.linkedVersion ? Bald.linkedVersion(id) : null;
-      if (linkedVersion) { KG.toast("這個卡組屬於光頭骰子版本「" + linkedVersion.name + "」，請到該版本列表刪除"); return; }
-      if (st.deckDeleteConfirm !== id) { PartyDeckUI.readDraft(st, prefix); st.deckDeleteConfirm = id; paint(); return; }
-      PartyDeckStore.save(PartyDecks.removeDeck(store, id));
-      app.partyDm = PartyDeckUI.stateFor(partyStore(), "default");
-      paint();
-      return;
-    }
-    if (action === "pdeck-card-add") {
-      if (st.editId === "default" || String(st.editId).startsWith("builtin-")) return;
-      PartyDeckUI.readDraft(st, prefix);
-      st.draft.push("");
-      paint();
-      return;
-    }
-    if (action === "pdeck-card-delete") {
-      PartyDeckUI.readDraft(st, prefix);
-      const i = Number(el.dataset.index);
-      if (st.cardDeleteConfirm !== i) { st.cardDeleteConfirm = i; paint(); return; }
-      st.draft.splice(i, 1);
-      st.cardDeleteConfirm = null;
-      paint();
-      return;
-    }
-    if (action === "pdeck-bulk") {
-      PartyDeckUI.readDraft(st, prefix);
-      try { st.draft = PartyDecks.parseDeckBulk(st.bulkText); st.note = "已套用 " + st.draft.length + " 張，按「儲存」才會保存。"; }
-      catch (err) { st.note = err.message; }
-      paint();
-      return;
-    }
-    if (action === "pdeck-save") {
-      if (st.editId === "default" || String(st.editId).startsWith("builtin-")) return;
-      PartyDeckUI.readDraft(st, prefix);
-      let next = PartyDeckUI.commitNames(store, prefix);
-      const cards = st.draft.map((t) => String(t || "").trim()).filter(Boolean);
-      next = PartyDecks.setDeckCards(next, st.editId, cards);
-      PartyDeckStore.save(next);
-      app.partyDm = PartyDeckUI.stateFor(next, st.editId);
-      app.partyDm.note = "已儲存 " + cards.length + " 張卡片。";
-      paint();
-      return;
-    }
-    if (action === "pdeck-reset") {
-      if (!st.resetConfirm) { PartyDeckUI.readDraft(st, prefix); st.resetConfirm = true; paint(); return; }
-      st.resetConfirm = false;
-      paint();
-    }
-  }
-
-
-  function selectedPartyCards(game) {
-    const store = partyStore();
-    const id = store.active?.[game];
-    if (!id || id === "level") return null;
-    const deck = PartyDecks.findDeck(store, id);
-    return deck && deck.cards.length ? deck.cards.slice() : null;
-  }
-  async function syncTodPartyDecks() {
-    if (app.mode !== "tod-online" || !Tod.state?.you?.isHost) return;
-    await Tod.emit("tod:party-decks", { truth: selectedPartyCards("truth"), dare: selectedPartyCards("dare") });
-  }
-
-
   function baldVersionAction(action, el) {
     const s = Bald.q();
-    if (action === "bald-ver-use") {
-      Bald.readQingquForm();
-      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, activeVersion: el.dataset.id });
-      Bald.saveQingqu ? Bald.saveQingqu(Bald.qsetup) : localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
-      paint();
-      return;
-    }
+    if (action === "bald-ver-use") { Bald.openQWizard(el.dataset.id); paint({ resetScroll: true }); return; }
+    if (action === "bald-ver-manage") { Bald.qVersionEdit = !Bald.qVersionEdit; Bald.versionDeleteConfirm = null; paint(); return; }
     if (action === "bald-ver-add") { Bald.versionAddOpen = true; paint(); return; }
     if (action === "bald-ver-add-yes") {
       const base = document.getElementById("bald-ver-base")?.value || "blank";
+      const count = (Bald.qsetup.versions || []).length;
       Bald.createVersion(base);
-      paint();
+      if ((Bald.qsetup.versions || []).length > count) {
+        Bald.qVersionEdit = false;
+        Bald.openQWizard(Bald.qsetup.activeVersion, 1);
+        paint({ resetScroll: true });
+      } else paint();
       return;
     }
     if (action === "bald-ver-delete") {
@@ -2672,32 +2474,9 @@
       paint();
       return;
     }
-    if (action === "bald-dur-edit") { Bald.durEditOpen = !Bald.durEditOpen; paint(); return; }
-    if (action === "bald-dur-save") {
-      const id = Bald.qsetup.activeVersion || "custom";
-      const pools = flyPoolsForSafe(id);
-      for (let i = 0; i < 3; i += 1) {
-        const ta = document.getElementById("bald-dur-" + i);
-        if (ta) pools[i].durations = FlyRules.parseHotItems(ta.value);
-      }
-      let all = {};
-      try { all = JSON.parse(localStorage.getItem("flychess-hot-dice-v1") || "{}") || {}; } catch { all = {}; }
-      all["bald:" + id] = FlyRules.normalizeHotPools(pools);
-      localStorage.setItem("flychess-hot-dice-v1", JSON.stringify(all));
-      Bald.durEditOpen = false;
-      KG.toast("已儲存時數");
-      paint();
-    }
-  }
-  function flyPoolsForSafe(versionId) {
-    let all = {};
-    try { all = JSON.parse(localStorage.getItem("flychess-hot-dice-v1") || "{}") || {}; } catch { all = {}; }
-    const saved = all["bald:" + versionId] || all["version:" + versionId.replace(/^fly:/, "")] || all.couple;
-    return FlyRules.normalizeHotPools(saved);
   }
 
   window.App = {
-    partyDeckBar,
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     todPick: () => app.todPick || "random",
     todLevel: () => app.todLevel || "lv1",

@@ -10,8 +10,6 @@ function loadFly() {
   const context = {
     FlyRules: F,
     Dice3D: globalThis.Dice3D,
-    PartyDeckUI: { selectHtml: () => "<select></select>" },
-    PartyDeckStore: { load: () => ({ decks: [] }) },
     BaldRules: { DEFAULT_QINGQU_CARDS: [] },
     KG: { esc: (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) },
     localStorage: {
