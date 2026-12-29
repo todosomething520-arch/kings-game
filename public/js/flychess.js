@@ -629,10 +629,8 @@
           <button type="button" class="btn btn-ghost fly-cells-bulk-open" data-action="fly-cells-bulk" data-testid="fly-cells-bulk">批次貼上／批次修改</button>
           <p class="fly-cells-status" id="fly-cells-status" data-testid="fly-cells-status" aria-live="polite" hidden></p>
           <div class="fly-cells-bulk-panel" id="fly-cells-bulk-panel" hidden>
-            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}</p>
-            <button type="button" class="btn btn-primary fly-cells-bulk-open" data-action="fly-cells-bulk-apply" data-testid="fly-cells-bulk-apply-top">套用到所有格子</button>
+            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
             <textarea id="fly-cells-bulk-text" data-testid="fly-cells-bulk-text" rows="12" aria-label="批次修改格子處罰"></textarea>
-            <button type="button" class="btn btn-primary fly-cells-bulk-open" data-action="fly-cells-bulk-apply" data-testid="fly-cells-bulk-apply">套用到所有格子</button>
           </div>
           <div class="fly-cell-list">${rows}</div>
           <div class="btn-row">

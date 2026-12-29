@@ -660,7 +660,6 @@
     if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; paint(); return; }
     if (action === "fly-cells-save") return saveCellsEditor(false);
     if (action === "fly-cells-bulk") return toggleCellsBulk();
-    if (action === "fly-cells-bulk-apply") { applyCellsBulk(true); return; }
     if (action === "fly-cells-close") { Fly.cellsEditorOpen = false; paint(); return; }
     if (action === "fly-wizard-next") return moveWizard(1);
     if (action === "fly-wizard-prev") return moveWizard(-1);

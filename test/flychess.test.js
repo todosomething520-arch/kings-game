@@ -711,3 +711,13 @@ test("auto-growing editor textareas measure without collapsing and restore scrol
   assert.match(body, /scrollTop/);
   assert.match(body, /document\.scrollingElement/);
 });
+
+test("bulk cell editor saves directly without separate apply buttons", () => {
+  const view = fs.readFileSync(new URL("../public/js/flychess.js", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../public/js/app.js", import.meta.url), "utf8");
+  assert.equal(view.includes("fly-cells-bulk-apply"), false);
+  assert.equal(app.includes("fly-cells-bulk-apply"), false);
+  assert.match(view, /data-action="fly-cells-save"/);
+  assert.match(app, /applyCellsBulk\(true\)/);
+  assert.match(app, /applyCellsBulk\(false\)/);
+});
