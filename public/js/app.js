@@ -320,10 +320,94 @@
   }
 
 
-  function autoSizeTextarea(el) {
+  function measureFlyTextarea(el, withCaret) {
+    const cs = getComputedStyle(el);
+    let mirror = document.getElementById("fly-textarea-mirror");
+    if (!mirror) {
+      mirror = document.createElement("div");
+      mirror.id = "fly-textarea-mirror";
+      mirror.setAttribute("aria-hidden", "true");
+      document.body.appendChild(mirror);
+    }
+    mirror.style.cssText = "position:fixed;top:0;left:-10000px;visibility:hidden;pointer-events:none;height:auto;min-height:0;max-height:none;margin:0;overflow:hidden;box-sizing:border-box;white-space:pre-wrap;contain:strict;contain:layout style;";
+    const width = el.getBoundingClientRect().width || parseFloat(cs.width) || 0;
+    mirror.style.width = width + "px";
+    for (const prop of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "wordSpacing", "textTransform", "textIndent", "textAlign", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderStyle", "tabSize"]) {
+      mirror.style[prop] = cs[prop];
+    }
+    mirror.style.borderStyle = "solid";
+    mirror.style.overflowWrap = cs.overflowWrap === "normal" ? "break-word" : cs.overflowWrap;
+    mirror.style.wordBreak = cs.wordBreak;
+    const value = el.value || "";
+    mirror.textContent = "";
+    const caret = Math.max(0, Math.min(value.length, el.selectionEnd ?? value.length));
+    let marker = null;
+    if (withCaret) {
+      mirror.appendChild(document.createTextNode(value.slice(0, caret)));
+      marker = document.createElement("span");
+      marker.textContent = "\u200b";
+      mirror.appendChild(marker);
+      mirror.appendChild(document.createTextNode(value.slice(caret)));
+    } else {
+      mirror.appendChild(document.createTextNode(value));
+    }
+    mirror.appendChild(document.createTextNode("\u200b"));
+    const height = mirror.getBoundingClientRect().height;
+    let caretTop = 0;
+    let caretBottom = 0;
+    if (marker) {
+      const m = marker.getBoundingClientRect();
+      const base = mirror.getBoundingClientRect();
+      caretTop = m.top - base.top;
+      caretBottom = m.bottom - base.top;
+    }
+    mirror.textContent = "";
+    return { height, caretTop, caretBottom };
+  }
+
+  function autoSizeTextarea(el, trackCaret = false) {
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = Math.max(120, el.scrollHeight + 4) + "px";
+    const saved = [];
+    const seen = new Set();
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      saved.push({ node, top: node.scrollTop, left: node.scrollLeft });
+      seen.add(node);
+    }
+    const doc = document.scrollingElement;
+    if (doc && !seen.has(doc)) saved.push({ node: doc, top: doc.scrollTop, left: doc.scrollLeft });
+
+    const measured = measureFlyTextarea(el, trackCaret);
+    const min = el.closest && el.closest(".fly-cell-row") ? 64 : 120;
+    const height = Math.max(min, Math.ceil(measured.height) + 2);
+    const next = height + "px";
+    if (el.style.height !== next) el.style.height = next;
+    for (const item of saved) {
+      if (item.node.scrollTop !== item.top) item.node.scrollTop = item.top;
+      if (item.node.scrollLeft !== item.left) item.node.scrollLeft = item.left;
+    }
+    if (el.scrollTop) el.scrollTop = 0;
+    if (!trackCaret || document.activeElement !== el) return;
+
+    let scroller = null;
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      const oy = getComputedStyle(node).overflowY;
+      if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight + 1) { scroller = node; break; }
+    }
+    scroller = scroller || doc;
+    if (!scroller) return;
+    const vv = window.visualViewport;
+    let visibleTop = vv ? vv.offsetTop : 0;
+    let visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    if (scroller !== doc && scroller !== document.documentElement && scroller !== document.body) {
+      const r = scroller.getBoundingClientRect();
+      visibleTop = Math.max(visibleTop, r.top + scroller.clientTop);
+      visibleBottom = Math.min(visibleBottom, r.top + scroller.clientTop + scroller.clientHeight);
+    }
+    const top = el.getBoundingClientRect().top;
+    const caretTop = top + measured.caretTop;
+    const caretBottom = top + measured.caretBottom;
+    if (caretBottom > visibleBottom - 4) scroller.scrollTop += Math.ceil(caretBottom - visibleBottom + 8);
+    else if (caretTop < visibleTop + 2) scroller.scrollTop -= Math.ceil(visibleTop + 8 - caretTop);
   }
 
   function preserveClosed() {
@@ -358,7 +442,7 @@
     if (focusId) {
       const next = document.getElementById(focusId);
       if (next) {
-        next.focus();
+        next.focus({ preventScroll: true });
         if (typeof selStart === "number" && next.setSelectionRange) {
           try { next.setSelectionRange(selStart, selEnd); } catch { /* ignore */ }
         }
@@ -387,6 +471,12 @@
       const status = document.getElementById("fly-cells-status");
       if (status) { status.textContent = cellsState.status; status.hidden = cellsState.statusHidden; }
       nextCells.scrollTop = cellsState.scroll;
+    }
+    const sizedCells = document.querySelector(".fly-cells-card");
+    if (sizedCells) {
+      const savedTop = cellsState ? cellsState.scroll : sizedCells.scrollTop;
+      sizedCells.querySelectorAll(".fly-cell-row textarea").forEach((area) => autoSizeTextarea(area));
+      sizedCells.scrollTop = savedTop;
     }
     if (app.mode === "login") mountGoogle();
   }
@@ -901,8 +991,8 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
-    if (target?.id === "fly-cells-bulk-text") autoSizeTextarea(target);
-    if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target);
+    if (target?.id === "fly-cells-bulk-text" || target?.id?.startsWith("fly-board-")) autoSizeTextarea(target, true);
+    if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target, true);
     if (target?.id === "custom-text") {
       const ctx = draftContext();
       if (!ctx) return;
@@ -1365,7 +1455,7 @@
     }
     result.texts.forEach((text, index) => {
       const el = document.getElementById("fly-board-" + index);
-      if (el) el.value = text;
+          if (el) { el.value = text; autoSizeTextarea(el); }
     });
     let message = `已套用 ${result.texts.length} 格`;
     if (result.mismatch) {

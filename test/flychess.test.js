@@ -701,3 +701,13 @@ test("bulk cell draft supports 50 hot cells and partial line counts", async () =
   assert.deepEqual(custom[1].parts, ["自訂部位"]);
   assert.deepEqual(rules.HOT_TIERS[1].parts, ["熱狗/海鮮", "奶奶", "屁屁"]);
 });
+
+test("auto-growing editor textareas measure without collapsing and restore scroll", () => {
+  const app = fs.readFileSync(new URL("../public/js/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("function autoSizeTextarea");
+  const body = app.slice(start, app.indexOf("function autoSizeHotTextareas", start));
+  assert.equal(body.includes('el.style.height = "auto"'), false);
+  assert.match(body, /measureFlyTextarea/);
+  assert.match(body, /scrollTop/);
+  assert.match(body, /document\.scrollingElement/);
+});

@@ -1336,3 +1336,9 @@ body:has(.fly-wizard) .stage { display: flex; flex-direction: column; }
 .fly-cells-card [hidden] { display: none !important; }
 .fly-cells-card #fly-cells-bulk-text { display: block; width: 100%; box-sizing: border-box; min-height: 240px; font-size: 16px; line-height: 1.5; overflow: hidden; resize: none; }
 .fly-cells-status { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: #2b2138; color: #ffe7a3; font-size: 15px; }
+
+.fly-cells-card .fly-cell-row textarea { resize: none; overflow: hidden; }
+.fly-wizard input:not([type="checkbox"]):not([type="radio"]),
+.fly-wizard textarea,
+body .fly-modal input:not([type="checkbox"]):not([type="radio"]),
+body .fly-modal textarea { font-size: 16px; }
