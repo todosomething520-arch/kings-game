@@ -455,8 +455,9 @@
 
   function baldDiceOn(setup, versionId) {
     const id = versionId || setup?.activeVersion || "custom";
+    // Only explicit user changes are stored in diceToggles; every version defaults to on.
     if (setup?.diceToggles && typeof setup.diceToggles[id] === "boolean") return setup.diceToggles[id];
-    return id === "fly:couple-mix";
+    return true;
   }
 
   function pickFrom(list, random) {

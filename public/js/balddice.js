@@ -580,13 +580,15 @@
         + '<button type="button" class="bald-q-g is-f ' + (s.genders[i] === "F" ? "is-on" : "") + '" data-action="bald-q-gender" data-index="' + i + '" data-gender="F" data-testid="bald-q-gender-f-' + i + '">♀</button>'
         + '</span></div>').join("");
       const check = (key, label) => '<label class="bald-check"><input type="checkbox" id="bald-q-' + key + '" data-testid="bald-q-' + key + '" ' + (s[key] ? "checked" : "") + ' /><span>' + label + '</span></label>';
+      const versions = this.versionsHtml();
       return '<div class="bald-setup" data-testid="bald-q-setup">'
+        + this.diceSetupHtml()
         + '<p class="fine">每人輪流搖骰碗。搖到光頭喝一杯 🍺；點數最小（光頭不算）的人抽處罰卡片，再搖對象骰。同分的人都要抽，一次一位。對方說停就停，可以略過或罰喝一杯。</p>'
         + '<label class="field"><span class="field-label">人數</span><select id="bald-q-count" data-testid="bald-q-count">' + Array.from({ length: 9 }, (_, i) => '<option value="' + (i + 2) + '" ' + (s.count === i + 2 ? "selected" : "") + '>' + (i + 2) + ' 人</option>').join("") + '</select></label>'
         + '<div class="bald-q-players">' + rows + '</div>'
         + '<div class="bald-q-rules" data-testid="bald-q-target-rules"><b>對象骰</b><small>預設單人：隨機一位其他玩家</small>'
         + '<div class="bald-q-checks">' + check("allowMM", "允許 男男") + check("allowMF", "允許 男女") + check("allowFF", "允許 女女") + check("multi", "多人（兩位／三位／所有人）") + '</div></div>'
-        + this.versionsHtml()
+        + versions
         + this.deckSettingsLine()
         + '<button type="button" class="btn btn-primary" data-action="bald-q-start" data-testid="bald-q-start">開始情趣模式</button>'
         + '<p class="fine">僅限 18 歲以上。對方說停就停。</p>'
@@ -617,6 +619,20 @@
         ? '<label class="field"><span class="field-label">「自訂」版本使用的卡組</span>' + PartyDeckUI.selectHtml(this.dstore(), "balddice", "bald-q") + '</label>'
         : "";
       return selector + '<button type="button" class="btn btn-ghost" data-action="bald-q-deck" data-testid="bald-q-deck">處罰卡片設定（' + KG.esc(v ? v.name : "") + '・卡組「' + KG.esc(deck ? deck.name : "") + '」・' + (deck ? deck.cards.length : 0) + ' 張）</button>';
+    },
+    diceSetupHtml() {
+      const s = this.q();
+      const active = s.activeVersion || "custom";
+      const list = BaldRules.baldVersionList(s);
+      const on = BaldRules.baldDiceOn(s, active);
+      return '<div class="bald-dice-setup" data-testid="bald-dice-setup">'
+        + '<label class="field bald-dice-version"><span class="field-label">目前版本</span><select id="bald-q-version-select" data-testid="bald-q-version-select">'
+        + list.map((v) => '<option value="' + KG.esc(v.id) + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("")
+        + '</select></label>'
+        + '<label class="bald-dice-switch"><span class="bald-dice-switch-text"><b>四骰（天意／機率）</b><small data-testid="bald-dice-switch-hint">' + (on ? "受罰時可選天意或機率" : "已關閉，受罰時直接抽處罰卡") + '</small></span>'
+        + '<span class="bald-dice-state" data-testid="bald-dice-state">' + (on ? "開" : "關") + '</span>'
+        + '<input type="checkbox" role="switch" class="bald-dice-input" data-bald-dice="' + KG.esc(active) + '" aria-label="四骰（天意／機率）" data-testid="bald-dice-switch" ' + (on ? "checked" : "") + ' /><span class="bald-switch-track" aria-hidden="true"></span></label>'
+        + '</div>';
     },
     versionsHtml() {
       const s = this.q();

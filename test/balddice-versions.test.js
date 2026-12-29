@@ -23,10 +23,15 @@ test("bald versions: builtins, custom versions, backward compatible", () => {
 test("duration tier by round and dice toggle defaults", () => {
   assert.deepEqual([1, 3, 4, 6, 7, 12].map((n) => B.baldDurationTier(n)), [0, 0, 1, 1, 2, 2]);
   const s = B.normalizeQingqu({});
-  assert.equal(B.baldDiceOn(s, "fly:couple-mix"), true);
-  assert.equal(B.baldDiceOn(s, "fly:ktv"), false);
-  assert.equal(B.baldDiceOn(s, "custom"), false);
+  const custom = { id: "bv-x1", name: "朋友局", cards: ["親一下"] };
+  const saved = B.normalizeQingqu({ versions: [custom], diceToggles: {} });
+  for (const v of B.baldVersionList(saved)) assert.equal(B.baldDiceOn(saved, v.id), true, v.name);
+  for (const v of B.baldVersionList(s)) assert.equal(B.baldDiceOn(s, v.id), true, v.name);
   assert.equal(B.baldDiceOn(B.normalizeQingqu({ diceToggles: { "fly:ktv": true } }), "fly:ktv"), true);
+  const off = B.normalizeQingqu({ versions: [custom], diceToggles: { custom: false, "bv-x1": false } });
+  assert.equal(B.baldDiceOn(off, "custom"), false);
+  assert.equal(B.baldDiceOn(off, "bv-x1"), false);
+  assert.equal(B.baldDiceOn(off, "fly:ktv"), true);
 });
 
 test("天意/機率 choice locks and duration rolls from tier pool", () => {

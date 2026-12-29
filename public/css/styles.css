@@ -1469,3 +1469,16 @@ body .fly-modal textarea { font-size: 16px; }
 .bald-all-decks { margin: 12px 0; }
 .bald-all-decks summary { cursor: pointer; padding: 10px 0; }
 .bald-q-deck .bald-q-bulk { margin-top: 14px; }
+.bald-dice-setup { display: grid; gap: 8px; margin: 8px 0 12px; padding: 10px; border: 1px solid rgba(255,193,77,0.45); border-radius: 12px; }
+.bald-dice-version { margin: 0; }
+.bald-dice-version select { width: 100%; font-size: 16px; min-height: 42px; }
+.bald-dice-switch { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
+.bald-dice-switch-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.bald-dice-switch-text small { font-size: 12px; opacity: 0.8; overflow-wrap: anywhere; }
+.bald-dice-state { font-size: 14px; font-weight: 700; }
+.bald-dice-input { position: absolute; opacity: 0; width: 48px; height: 28px; margin: 0; pointer-events: none; }
+.bald-switch-track { position: relative; flex: 0 0 auto; width: 48px; height: 28px; border-radius: 20px; background: #665b70; }
+.bald-switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.bald-dice-input:checked + .bald-switch-track { background: #a66b16; }
+.bald-dice-input:checked + .bald-switch-track::after { left: 23px; }
+.bald-dice-input:focus-visible + .bald-switch-track { outline: 2px solid #ffc14d; outline-offset: 2px; }

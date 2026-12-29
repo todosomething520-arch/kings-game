@@ -1110,12 +1110,22 @@
     if (event.target?.id === "bald-q-active-deck") { Bald.readQingquForm(); Bald.selectDeck(event.target.value); return; }
     if (event.target?.id?.startsWith("bald-q-deckname-")) { Bald.commitDeckNames(); paint(); return; }
     if (event.target?.id?.startsWith("bald-q-allow") || event.target?.id === "bald-q-multi") { Bald.readQingquForm(); return; }
+    if (event.target?.id === "bald-q-version-select") {
+      const id = event.target.value;
+      Bald.readQingquForm();
+      Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, activeVersion: id });
+      localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      paint();
+      return;
+    }
     if (event.target?.dataset?.baldDice) {
       const id = event.target.dataset.baldDice;
       const toggles = { ...(Bald.qsetup.diceToggles || {}) };
       toggles[id] = event.target.checked;
+      Bald.readQingquForm();
       Bald.qsetup = BaldRules.normalizeQingqu({ ...Bald.qsetup, diceToggles: toggles });
       localStorage.setItem("balddice-qingqu-v1", JSON.stringify(Bald.qsetup));
+      paint();
       return;
     }
     if (event.target?.id?.startsWith("bald-ver-name-")) {
