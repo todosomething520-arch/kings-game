@@ -326,6 +326,10 @@
     el.style.height = Math.max(120, el.scrollHeight + 4) + "px";
   }
 
+  function preserveClosed() {
+    return Boolean(Fly.skipCellsRestore);
+  }
+
   function autoSizeHotTextareas() {
     document.querySelectorAll(".hot-editor-card textarea").forEach(autoSizeTextarea);
   }
@@ -335,6 +339,14 @@
     const hotScroll = hotBody ? hotBody.scrollTop : 0;
     const hotCard = document.querySelector(".hot-editor-card");
     const hotCardScroll = hotCard ? hotCard.scrollTop : 0;
+    const cellsCard = document.querySelector(".fly-cells-card");
+    const cellsState = cellsCard ? {
+      scroll: cellsCard.scrollTop,
+      values: [...cellsCard.querySelectorAll("textarea")].map((el) => [el.id, el.value, el.dataset.initial]),
+      bulkOpen: !document.getElementById("fly-cells-bulk-panel")?.hidden,
+      status: document.getElementById("fly-cells-status")?.textContent || "",
+      statusHidden: document.getElementById("fly-cells-status")?.hidden ?? true,
+    } : null;
     const view = $("view");
     const active = document.activeElement;
     const focusId = active?.id;
@@ -359,6 +371,23 @@
     const nextCard = document.querySelector(".hot-editor-card");
     if (nextCard) nextCard.scrollTop = hotCardScroll;
     autoSizeHotTextareas();
+    const nextCells = document.querySelector(".fly-cells-card");
+    if (cellsState && nextCells && !preserveClosed(nextCells)) {
+      for (const [id, value, initial] of cellsState.values) {
+        const el = document.getElementById(id);
+        if (el) { el.value = value; if (initial !== undefined) el.dataset.initial = initial; }
+      }
+      const panel = document.getElementById("fly-cells-bulk-panel");
+      if (cellsState.bulkOpen && panel) {
+        panel.hidden = false;
+        nextCells.querySelector(".fly-cell-list").hidden = true;
+        nextCells.querySelector('[data-action="fly-cells-bulk"]').textContent = "返回逐格編輯";
+        autoSizeTextarea(document.getElementById("fly-cells-bulk-text"));
+      }
+      const status = document.getElementById("fly-cells-status");
+      if (status) { status.textContent = cellsState.status; status.hidden = cellsState.statusHidden; }
+      nextCells.scrollTop = cellsState.scroll;
+    }
     if (app.mode === "login") mountGoogle();
   }
 
@@ -540,6 +569,8 @@
     if (action === "fly-menu-toggle") { Fly.settingsMenuOpen = !Fly.settingsMenuOpen; paint(); return; }
     if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; paint(); return; }
     if (action === "fly-cells-save") return saveCellsEditor(false);
+    if (action === "fly-cells-bulk") return toggleCellsBulk();
+    if (action === "fly-cells-bulk-apply") { applyCellsBulk(true); return; }
     if (action === "fly-cells-close") { Fly.cellsEditorOpen = false; paint(); return; }
     if (action === "fly-wizard-next") return moveWizard(1);
     if (action === "fly-wizard-prev") return moveWizard(-1);
@@ -870,6 +901,7 @@
 
   document.addEventListener("input", (event) => {
     const target = event.target;
+    if (target?.id === "fly-cells-bulk-text") autoSizeTextarea(target);
     if (target && target.closest && target.closest(".hot-editor-card") && target.tagName === "TEXTAREA") autoSizeTextarea(target);
     if (target?.id === "custom-text") {
       const ctx = draftContext();
@@ -1292,9 +1324,70 @@
     paint({ resetScroll: true });
   }
 
+  function toggleCellsBulk() {
+    const game = Fly.game();
+    const panel = document.getElementById("fly-cells-bulk-panel");
+    if (!game || !panel) return;
+    const card = panel.closest(".fly-cells-card");
+    const list = card.querySelector(".fly-cell-list");
+    const open = panel.hidden;
+    if (open) {
+      const current = game.board.map((cell, index) => ({ text: document.getElementById("fly-board-" + index)?.value ?? cell.text }));
+      const ta = document.getElementById("fly-cells-bulk-text");
+      ta.value = FlyRules.formatBulkTasks(current);
+      ta.dataset.initial = ta.value;
+    } else if (document.getElementById("fly-cells-bulk-text").value !== document.getElementById("fly-cells-bulk-text").dataset.initial) {
+      applyCellsBulk(false);
+      return;
+    }
+    panel.hidden = !open;
+    list.hidden = open;
+    card.querySelector('[data-action="fly-cells-bulk"]').textContent = open ? "返回逐格編輯" : "批次貼上／批次修改";
+    const status = document.getElementById("fly-cells-status");
+    if (open && status) { status.hidden = true; status.textContent = ""; }
+    if (open) autoSizeTextarea(document.getElementById("fly-cells-bulk-text"));
+    card.scrollTop = 0;
+  }
+
+  function applyCellsBulk(keepOpen) {
+    const game = Fly.game();
+    const ta = document.getElementById("fly-cells-bulk-text");
+    if (!game || !ta) return;
+    const panel = document.getElementById("fly-cells-bulk-panel");
+    const card = panel.closest(".fly-cells-card");
+    const scroll = card.scrollTop;
+    const result = FlyRules.parseBulkDraft(ta.value, game.board.length);
+    const status = document.getElementById("fly-cells-status");
+    if (!result.texts.length) {
+      status.textContent = "沒有可套用的內容，請一行輸入一格處罰。";
+      status.hidden = false;
+      return;
+    }
+    result.texts.forEach((text, index) => {
+      const el = document.getElementById("fly-board-" + index);
+      if (el) el.value = text;
+    });
+    let message = `已套用 ${result.texts.length} 格`;
+    if (result.mismatch) {
+      message += `。行數不符：輸入 ${result.given} 行，棋盤共 ${game.board.length} 格，已依序套用` + (result.given < game.board.length ? "，其餘格子維持原內容。" : "，多出的行數未套用。");
+    }
+    status.textContent = message;
+    status.hidden = false;
+    ta.dataset.initial = ta.value;
+    if (!keepOpen) {
+      panel.hidden = true;
+      card.querySelector(".fly-cell-list").hidden = false;
+      card.querySelector('[data-action="fly-cells-bulk"]').textContent = "批次貼上／批次修改";
+      card.scrollTop = 0;
+    } else card.scrollTop = scroll;
+  }
+
   async function saveCellsEditor(silent) {
     const game = Fly.game();
     if (!game) return;
+    const bulkPanel = document.getElementById("fly-cells-bulk-panel");
+    const bulkText = document.getElementById("fly-cells-bulk-text");
+    if (bulkPanel && !bulkPanel.hidden && bulkText && bulkText.value !== bulkText.dataset.initial) applyCellsBulk(true);
     const hot = FlyRules.isHotDiceMode(game.mode);
     const specials = hot ? FlyRules.normalizeSpecialPunishments(game.specialPunishments) : null;
     game.board = game.board.map((cell, index) => {

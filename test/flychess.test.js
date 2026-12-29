@@ -681,9 +681,23 @@ test("single-tier reset leaves other tiers and specials intact, and suggestions 
   const c = rules.hotSuggestionsForTier(2);
   assert.deepEqual(a.actions, ["揉", "捏", "拍打", "愛撫", "親"]);
   assert.deepEqual(a.parts, ["脖子", "胸部", "屁股", "大腿內側"]);
-  assert.deepEqual(b.parts, ["木奉木奉/女未 女未", "口米 口米", "蜜桃"]);
+  assert.deepEqual(b.parts, ["熱狗/海鮮", "奶奶", "屁屁"]);
   assert.deepEqual(c.actions, ["女在上", "狗狗", "正常", "側身"]);
   assert.deepEqual(c.parts, ["XX", "咬咬"]);
   assert.notDeepEqual(a.durations, b.durations);
   assert.notDeepEqual(b.durations, c.durations);
+});
+
+test("bulk cell draft supports 50 hot cells and partial line counts", async () => {
+  const rules = await import("../lib/flychess-rules.js");
+  const board = rules.defaultBoard("trio-mix");
+  const full = rules.parseBulkDraft(rules.formatBulkTasks(board), board.length);
+  assert.equal(full.mismatch, false);
+  assert.deepEqual(full.texts, board.map((c) => c.text));
+  const partial = rules.parseBulkDraft("第一格新內容\r\n\n2. 第二格新內容", board.length);
+  assert.equal(partial.mismatch, true);
+  assert.deepEqual(partial.texts, ["第一格新內容", "第二格新內容"]);
+  const custom = rules.normalizeHotPools([{}, { parts: ["自訂部位"] }, {}]);
+  assert.deepEqual(custom[1].parts, ["自訂部位"]);
+  assert.deepEqual(rules.HOT_TIERS[1].parts, ["熱狗/海鮮", "奶奶", "屁屁"]);
 });

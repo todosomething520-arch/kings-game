@@ -1330,3 +1330,9 @@ body:has(.fly-wizard) .stage { display: flex; flex-direction: column; }
 .fly-wizard-body { flex: 1 1 auto; overflow: hidden; }
 .fly-wizard .fly-modal { height: 100%; overflow: hidden; }
 .fly-wizard .modal-card { overflow-y: auto; }
+
+.fly-cells-bulk-open { width: 100%; min-height: 44px; margin: 6px 0; font-size: 16px; flex: 0 0 auto; }
+.fly-cells-bulk-panel { display: flex; flex-direction: column; gap: 8px; }
+.fly-cells-card [hidden] { display: none !important; }
+.fly-cells-card #fly-cells-bulk-text { display: block; width: 100%; box-sizing: border-box; min-height: 240px; font-size: 16px; line-height: 1.5; overflow: hidden; resize: none; }
+.fly-cells-status { margin: 6px 0; padding: 10px 12px; border-radius: 10px; background: #2b2138; color: #ffe7a3; font-size: 15px; }

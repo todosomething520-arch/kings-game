@@ -626,10 +626,18 @@
         <div class="modal-card fly-cells-card">
           <h2>格子處罰設定</h2>
           <p class="fine">每一格都可以直接改。共 ${game.board.length} 格。</p>
+          <button type="button" class="btn btn-ghost fly-cells-bulk-open" data-action="fly-cells-bulk" data-testid="fly-cells-bulk">批次貼上／批次修改</button>
+          <p class="fly-cells-status" id="fly-cells-status" data-testid="fly-cells-status" aria-live="polite" hidden></p>
+          <div class="fly-cells-bulk-panel" id="fly-cells-bulk-panel" hidden>
+            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}</p>
+            <button type="button" class="btn btn-primary fly-cells-bulk-open" data-action="fly-cells-bulk-apply" data-testid="fly-cells-bulk-apply-top">套用到所有格子</button>
+            <textarea id="fly-cells-bulk-text" data-testid="fly-cells-bulk-text" rows="12" aria-label="批次修改格子處罰"></textarea>
+            <button type="button" class="btn btn-primary fly-cells-bulk-open" data-action="fly-cells-bulk-apply" data-testid="fly-cells-bulk-apply">套用到所有格子</button>
+          </div>
           <div class="fly-cell-list">${rows}</div>
           <div class="btn-row">
             <button type="button" class="btn btn-primary" data-action="fly-cells-save" data-testid="fly-cells-save">儲存格子</button>
-            <button type="button" class="btn btn-ghost" data-action="fly-bulk" data-testid="fly-bulk">批次貼上</button>
+            
             <button type="button" class="btn btn-ghost" data-action="fly-cells-close">取消</button>
           </div>
         </div>
