@@ -664,6 +664,19 @@
     if (action === "fly-editor") return openFlyEditor();
     if (action === "fly-editor-back") { app.mode = Fly.mode === "online" ? "fly-online" : "fly-menu"; paint(); return; }
     if (action === "fly-save-tasks") return saveFlyTasks();
+    if (action === "fly-share") return openFlyShare(el.dataset.mode);
+    if (action === "fly-share-send") return sendFlyShare();
+    if (action === "fly-share-copy") return copyShareText(Fly.sharePanel?.code || "", "已複製分享碼");
+    if (action === "fly-share-close") { Fly.sharePanel = null; paint(); return; }
+    if (action === "fly-share-import") {
+      commitVersionNames();
+      const input = document.getElementById("fly-share-import-input");
+      const text = (input?.value || "").trim();
+      if (!text) { KG.toast("先貼上分享連結或分享碼"); return; }
+      return prepareShareImport(text);
+    }
+    if (action === "fly-share-import-yes") return confirmShareImport();
+    if (action === "fly-share-import-cancel") { Fly.shareImport = null; clearShareHash(); paint(); return; }
     if (action === "fly-dice-toggle") return toggleFlyDice();
     if (action === "fly-version-edit-toggle") {
       commitVersionNames();
@@ -1236,7 +1249,8 @@
   function enterFly() {
     if (!requireLogin("/flychess")) return;
     app.game = "flychess";
-    history.replaceState({}, "", "/flychess");
+    const shareHash = location.hash.startsWith("#share=") ? location.hash : "";
+    history.replaceState({}, "", "/flychess" + shareHash);
     ensureSocket();
     const invited = urlRoom();
     if (invited) {
@@ -1246,8 +1260,13 @@
     } else {
       app.mode = "fly-menu";
     }
+    if (shareHash && checkShareHash()) return;
     paint({ resetScroll: true });
   }
+
+  window.addEventListener("hashchange", () => {
+    if (app.game === "flychess" && app.mode === "fly-menu") checkShareHash();
+  });
 
   function enterTruth() {
     if (!requireLogin("/truth")) return;
@@ -1454,12 +1473,114 @@
     if (Fly.mode === "online") await flyEmit("fly:dice-toggle", { mode: game.mode, on });
     if (Fly.wizardStep === 2 && on) {
       const mode = FlyRules.modeById(game.mode);
-      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category));
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id)));
       Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
       Fly.hotTierTab = 0;
     }
     KG.toast(on ? "四骰已開啟" : "四骰已關閉");
     paint();
+  }
+
+  function shareCategoryOf(modeId) {
+    const mode = FlyRules.modeById(modeId);
+    return mode.category === "multi" ? "multi" : "special";
+  }
+
+  function shareNameOf(modeId) {
+    const store = FlyStore.loadSpecialVersions();
+    const found = [...FlyRules.specialVersionList(store, true), ...FlyRules.multiVersionList(store)].find((v) => v.id === modeId);
+    if (found) return found.name;
+    const mode = FlyRules.modeById(modeId);
+    return mode.level === "custom" ? "自訂" : mode.name;
+  }
+
+  async function openFlyShare(modeId) {
+    commitVersionNames();
+    const category = shareCategoryOf(modeId);
+    const pools = FlyStore.loadVersionPools(modeId) || FlyStore.loadHotPools(FlyRules.modeById(modeId).category || category);
+    const payload = {
+      v: 1,
+      cat: category,
+      name: shareNameOf(modeId),
+      board: FlyStore.boardFor(modeId),
+      dice: FlyStore.diceToggleFor(modeId),
+      pools,
+    };
+    const code = await FlyRules.encodeShare(payload);
+    Fly.settingsMenuOpen = false;
+    Fly.sharePanel = { code, link: location.origin + "/flychess#share=" + code, name: payload.name, category, cells: payload.board.length, dice: payload.dice };
+    paint();
+  }
+
+  async function copyShareText(text, message) {
+    try {
+      await navigator.clipboard.writeText(text);
+      KG.toast(message);
+    } catch {
+      const ta = document.getElementById("fly-share-link");
+      if (ta) { ta.focus({ preventScroll: true }); ta.select(); }
+      KG.toast("請長按連結手動複製");
+    }
+  }
+
+  async function sendFlyShare() {
+    const share = Fly.sharePanel;
+    if (!share) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "飛行棋分享：" + share.name, url: share.link });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    await copyShareText(share.link, "已複製分享連結");
+  }
+
+  function clearShareHash() {
+    if (location.hash.startsWith("#share=")) history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  async function prepareShareImport(text) {
+    try {
+      const data = await FlyRules.decodeShare(text);
+      Fly.shareImport = { data };
+    } catch (err) {
+      Fly.shareImport = { error: (err && err.message) || "分享碼無法讀取" };
+    }
+    paint();
+  }
+
+  function confirmShareImport() {
+    const imp = Fly.shareImport;
+    if (!imp?.data) return;
+    const data = imp.data;
+    const store = FlyStore.loadSpecialVersions();
+    const existing = data.cat === "multi"
+      ? [...FlyRules.FLY_LEVELS.map((l) => l.name), ...FlyRules.multiVersionList(store).map((v) => v.name)]
+      : [...FlyRules.specialVersionList(store).map((v) => v.name), "熱門", "自訂"];
+    const name = FlyRules.uniqueShareName(data.name, existing);
+    const id = (data.cat === "multi" ? "multi-v-" : "special-v-") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    FlyStore.saveSpecialVersions(FlyRules.addSpecialVersion(store, name, id, data.cat === "multi" ? "multi-custom" : "special-custom"));
+    const boards = FlyStore.loadBoards();
+    boards[id] = data.board;
+    FlyStore.saveBoards(boards);
+    FlyStore.saveDiceToggle(id, data.dice);
+    if (data.pools) FlyStore.saveVersionPools(id, data.pools);
+    Fly.shareImport = null;
+    clearShareHash();
+    Fly.category = data.cat;
+    Fly.specialEdit = false;
+    startFlyMode(id);
+    KG.toast("已匯入「" + name + "」");
+  }
+
+  function checkShareHash() {
+    if (!location.hash.startsWith("#share=")) return false;
+    const code = location.hash.slice(7);
+    app.mode = "fly-menu";
+    void prepareShareImport(code);
+    return true;
   }
 
   function startFlyMode(mode) {
@@ -1502,7 +1623,7 @@
       game.hotPools = pools;
       FlyRules.applySpecialPunishments(game, specials);
       if (Fly.mode === "solo") {
-        FlyStore.saveHotPools(cat, pools);
+        (FlyStore.poolScope(game.mode) ? FlyStore.saveVersionPools(game.mode, pools) : FlyStore.saveHotPools(cat, pools));
         FlyStore.saveSpecials(cat, specials);
       } else {
         await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools, specialPunishments: specials });
@@ -1518,7 +1639,7 @@
     if (Fly.wizardStep === 2 && FlyRules.diceActive(Fly.game().mode ? Fly.game() : null)) {
       const game = Fly.game();
       const mode = FlyRules.modeById(game.mode);
-      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category));
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id)));
       Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
       Fly.hotTierTab = 0;
       Fly.hotResetConfirm = false;
@@ -1874,7 +1995,7 @@
     const game = Fly.game();
     if (!game || !FlyRules.diceActive(game)) return;
     const mode = FlyRules.modeById(game.mode);
-    const base = game.hotPools || FlyStore.loadHotPools(mode.category);
+    const base = game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id));
     Fly.hotDraft = FlyRules.normalizeHotPools(base);
     Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
     Fly.hotTierTab = game.task ? FlyRules.hotTierForCell(game.task.cell) : 0;
@@ -1919,7 +2040,7 @@
     } else {
       syncFlyHotDraft();
       pools = FlyRules.normalizeHotPools(Fly.hotDraft);
-      FlyStore.saveHotPools(cat, pools);
+      (FlyStore.poolScope(game.mode) ? FlyStore.saveVersionPools(game.mode, pools) : FlyStore.saveHotPools(cat, pools));
     }
     game.hotPools = pools;
     let specials;

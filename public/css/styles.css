@@ -1374,3 +1374,6 @@ body .fly-modal textarea { font-size: 16px; }
 .fly-version-fixed-name { font-size: 16px; font-weight: 700; }
 .fly-version-lock { font-size: 12px; white-space: nowrap; opacity: 0.8; }
 .fly-version-del, .fly-version-mini { white-space: nowrap; flex: 0 0 auto; }
+.fly-share-import input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 6px 8px; font-size: 16px; border-radius: 8px; border: 1px solid #ffffff40; background: #1c1826; color: #fff; }
+.fly-share-link { width: 100%; font-size: 13px; word-break: break-all; resize: none; }
+.fly-share-card .btn-row { margin: 8px 0; }
