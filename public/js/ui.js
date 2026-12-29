@@ -87,6 +87,7 @@
     Deck.ensure(draft, numberMax);
     const current = Deck.levels().find((item) => item.id === draft.intensity);
     const picker = levelPicker(draft);
+    const deckBar = window.App && App.partyDeckBar ? App.partyDeckBar("kings") : "";
     const consent = `<p class="fine consent-note">任何人都可以跳過，也可以喝酒代替。</p>`;
     const edit = options.canEdit
       ? `<button type="button" class="text-btn" data-action="open-editor">編輯自訂 Lv6 / Lv7</button>`
@@ -99,7 +100,7 @@
         return `<button type="button" class="num-chip ${on ? "is-on" : ""}" data-action="toggle-target" data-n="${number}" aria-pressed="${on}">${number}</button>`;
       }).join("");
       return `<section class="composer glass">
-        ${picker}
+        ${picker}${picker}${deckBar}
         <p class="seg-hint">${esc(current?.hint || "")}。自己寫的時候，也點一下揭曉要標出的號碼。</p>
         ${consent}
         <label class="field-label" for="custom-text">你的命令</label>
@@ -114,7 +115,7 @@
 
     if (!draft.command) {
       return `<section class="composer glass">
-        ${picker}
+        ${picker}${deckBar}
         <p class="seg-hint">${esc(current?.hint || "")}</p>
         ${consent}
         <p class="empty">這一層還沒有懲罰。主持人可以先編輯自訂層。</p>
@@ -127,7 +128,7 @@
       `<button type="button" class="slot" data-action="cycle-slot" data-slot="${index}">${number} 號</button>`
     )).join("");
     return `<section class="composer glass">
-      ${picker}
+      ${picker}${deckBar}
       <p class="seg-hint">${esc(current?.hint || "")}</p>
       <blockquote class="cmd-preview" data-testid="command-preview">${esc(text)}</blockquote>
       ${draft.command.slots ? `<div class="chip-row slot-row" aria-label="目標號碼">${slots}<button type="button" class="text-btn" data-action="reroll">換號碼</button></div>` : `<p class="seg-hint">這條沒有指定號碼。</p>`}

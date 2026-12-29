@@ -80,8 +80,9 @@ test("movement and reroll use custom per-cell effects", () => {
     if(legacyReroll>0){
       legacy[legacyReroll]=punish("新的處罰");
       const g=R.createSpiralGame(players,mode,legacy);
-      move(g,legacyReroll-1,1);
-      assert.equal(g.players[0].pos,legacyReroll);
+      const startAt=R.gamePath(g).findIndex((c)=>c.kind!=="special"&&c.reg===legacyReroll-1);
+      move(g,startAt,1);
+      assert.equal(R.pathRegularNumber(g,g.players[0].pos),legacyReroll+1);
       assert.equal(g.reroll,false);
       assert.equal(g.task.text,"新的處罰");
     }

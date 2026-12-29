@@ -8,6 +8,7 @@ import { io as ioClient } from "socket.io-client";
 import {
   FLY_MODES,
   FLY_TASKS,
+  defaultBoard,
   classicTrack,
   createClassicGame,
   createSpiralGame,
@@ -28,9 +29,12 @@ test("ten modes and nine task boards stay unique and inside the safety line", ()
   assert.equal(FLY_MODES.length, 30);
   assert.equal(FLY_MODES.filter((mode) => mode.lobby).length, 20);
   const pathCells = spiralPath();
-  assert.equal(pathCells.length, 48);
-  assert.deepEqual(pathCells[0], { index: 0, row: 0, col: 0 });
-  assert.deepEqual(pathCells[47], { index: 47, row: 4, col: 3 });
+  assert.equal(pathCells.length, 50);
+  assert.equal(pathCells[0].row, 0);
+  assert.equal(pathCells[0].col, 0);
+  assert.equal(pathCells[47].row, 4);
+  assert.equal(pathCells[47].col, 3);
+  assert.equal(pathCells[49].index, 49);
   assert.equal(classicTrack().length, 52);
   assert.equal(FLY_TASKS.love[0], "給對方一個甜蜜擁抱");
   assert.equal(FLY_TASKS.ktv[2], "和右邊的人一起唱一首情歌副歌");
@@ -42,15 +46,15 @@ test("ten modes and nine task boards stay unique and inside the safety line", ()
   const banned = /胸|乳|生殖|性交|做愛|舔|裸|內褲|下體|口交|脫光/;
   const simplified = /[们这为与后发国过还让从给说]/;
   for (const mode of FLY_MODES.filter((item) => item.tasks && !item.lobby)) {
-    assert.equal(FLY_TASKS[mode.id].length, 48, mode.id);
-    for (const task of FLY_TASKS[mode.id]) {
+    assert.equal(defaultBoard(mode.id).length, 50, mode.id);
+    for (const task of defaultBoard(mode.id).map((c) => c.text)) {
       assert.equal(banned.test(task), false, task);
       assert.equal(simplified.test(task), false, task);
     }
   }
-  const bulk = formatBulkTasks(FLY_TASKS.love.map((text) => ({ text })));
-  assert.equal(parseBulkTasks(bulk).length, 48);
-  assert.equal(parseBulkTasks(FLY_TASKS.ktv.join("\n"))[2], FLY_TASKS.ktv[2]);
+  const bulk = formatBulkTasks(defaultBoard("love"));
+  assert.equal(parseBulkTasks(bulk).length, 50);
+  assert.equal(parseBulkTasks(defaultBoard("ktv").map((c) => c.text).join("\n"))[2], defaultBoard("ktv")[2].text);
 });
 
 test("classic ludo takeoff, bonus six, color jump, capture, and win", () => {
@@ -112,7 +116,7 @@ test("spiral chains special cells, stops on finish, and accepts a custom cell", 
   game.status = "roll";
   game.players[0].pos = 45;
   rollSpiral(game, 6);
-  assert.equal(game.players[0].pos, 47);
+  assert.equal(game.players[0].pos, 49);
   assert.equal(game.task.finish, true);
 
   game.board[3] = { text: "自訂的一格", label: "短標" };
@@ -219,7 +223,7 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
       const mode = rules.modeById(id);
       assert.equal(mode.id, id);
       const board = rules.defaultBoard(id);
-      assert.equal(board.length, id.endsWith("-mix") ? 50 : 48, id);
+      assert.equal(board.length, 50, id);
       for (const cell of board) assert.equal(banned.test(cell.text), false, cell.text);
     }
   }
@@ -232,8 +236,9 @@ test("4 categories x 5 levels are registered, non-explicit, and keep legacy ids"
   assert.equal(rules.modeById("multi-mix").max, 10);
   const mix = rules.defaultBoard("couple-mix");
   assert.equal(mix.length, 50);
-  assert.equal(mix[17].label, "⭐特別處罰1");
-  assert.equal(mix[33].label, "⭐特別處罰2");
+  assert.deepEqual(rules.defaultSpecials("couple-mix").map((s) => s.after), [17, 32]);
+  assert.deepEqual(rules.spiralPath("couple-mix").filter((c) => c.kind === "special").map((c) => c.after), [17, 32]);
+  assert.equal(rules.defaultSpecials("couple-simple").length, 0);
   assert.equal(mix.some((c) => /段抽獎/.test(c.label || "")), false);
   assert.equal(rules.modeById("couple-mix").name, "雙人・熱門");
   assert.equal(rules.modeById("trio-mix").name, "三人・熱門");
@@ -548,9 +553,12 @@ test("online room syncs 4-dice pools with durations and duration rerolls", () =>
   assert.equal(view.game.task.hotResult.action, "輕親");
 });
 
-test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowed", async () => {
+test("對象骰 多人 option: groups only when 多人 is ON", async () => {
   const rules = await import("../lib/flychess-rules.js");
   const kinds = (game) => rules.hotTargetOptions(game).map((o) => o.kind);
+  assert.equal(rules.normalizePairingRules(null).multi, false);
+  assert.equal(rules.normalizePairingRules({ forbidMM: true }).multi, false);
+  assert.equal(rules.normalizePairingRules({ multi: true }).multi, true);
 
   const trio = rules.createSpiralGame([
     { id: "a", nickname: "彥祖", gender: "M" },
@@ -558,63 +566,61 @@ test("對象骰 adds 兩位異性 / 三位異性 / 所有異性 only when allowe
     { id: "c", nickname: "小美", gender: "F" },
   ], "trio-mix");
   rules.rollSpiral(trio, 2);
-  assert.deepEqual(kinds(trio), ["one", "one", "two", "allOpp"]);
+  assert.deepEqual(kinds(trio), ["one", "one"]);
+  rules.setPairingRules(trio, { multi: true });
+  assert.deepEqual(kinds(trio), ["one", "one", "two", "all"]);
   const two = rules.rollHotDice(trio, "target", trio.hotPools, { target: 2, punishMode: "chance" });
   assert.equal(two.targetKind, "two");
-  assert.equal(two.targetName, "兩位異性（美女、小美）");
-  assert.equal(two.sentence.includes("對 兩位異性（美女、小美） 的"), true);
+  assert.equal(two.targetName, "兩位（美女、小美）");
   rules.renamePlayers(trio, ["阿祖", "美美", "小美"]);
-  assert.equal(trio.task.hotResult.targetName, "兩位異性（美美、小美）");
-  assert.equal(trio.task.hotResult.sentence.includes("兩位異性（美美、小美）"), true);
-
-  rules.setPairingRules(trio, { forbidMF: true });
-  assert.equal(kinds(trio).some((k) => k !== "one"), false);
+  assert.equal(trio.task.hotResult.targetName, "兩位（美美、小美）");
 
   const four = rules.createSpiralGame([
     { id: "a", nickname: "A", gender: "M" },
     { id: "b", nickname: "B", gender: "F" },
     { id: "c", nickname: "C", gender: "F" },
-    { id: "d", nickname: "D", gender: "F" },
+    { id: "d", nickname: "D", gender: "M" },
     { id: "e", nickname: "E", gender: "M" },
   ], "multi-mix");
   rules.rollSpiral(four, 1);
-  assert.equal(four.lastMoverIndex, 0);
-  const k4 = kinds(four);
-  assert.equal(k4.includes("two") && k4.includes("three") && k4.includes("allOpp"), true);
+  rules.setPairingRules(four, { multi: true, forbidMM: true });
   const opts = rules.hotTargetOptions(four);
-  const threeSlot = opts.findIndex((o) => o.kind === "three");
-  const three = rules.rollHotDice(four, "target", four.hotPools, { target: threeSlot, punishMode: "chance" });
+  assert.deepEqual(opts.filter((o) => o.kind === "one").map((o) => o.indices[0]), [1, 2]);
+  assert.equal(opts.some((o) => o.kind === "three"), false);
+  const allSlot = opts.findIndex((o) => o.kind === "all");
+  const all = rules.rollHotDice(four, "target", four.hotPools, { target: allSlot, punishMode: "chance" });
+  assert.equal(all.targetName, "所有人（B、C）");
+
+  rules.setPairingRules(four, { multi: true });
+  const k4 = kinds(four);
+  assert.equal(k4.includes("two") && k4.includes("three") && k4.includes("all"), true);
+  const opts2 = rules.hotTargetOptions(four);
+  const three = rules.rollHotDice(four, "target", four.hotPools, { target: opts2.findIndex((o) => o.kind === "three"), punishMode: "chance" });
   assert.equal(three.targetIndexes.length, 3);
   assert.equal(new Set(three.targetIndexes).size, 3);
-  assert.equal(three.targetIndexes.every((i) => four.players[i].gender === "F"), true);
-  const allSlot = opts.findIndex((o) => o.kind === "allOpp");
-  const all = rules.rollHotDice(four, "target", four.hotPools, { target: allSlot, punishMode: "chance" });
-  assert.equal(all.targetName, "所有異性（B、C、D）");
+  assert.equal(three.targetIndexes.includes(0), false);
 
   const couple = rules.createSpiralGame([
     { id: "a", nickname: "A", gender: "M" },
     { id: "b", nickname: "B", gender: "F" },
   ], "couple-mix");
   rules.rollSpiral(couple, 1);
+  rules.setPairingRules(couple, { multi: true });
   assert.deepEqual(kinds(couple), ["one"]);
 });
 
 test("熱門 spiral has 50 cells with customizable milestones and destiny/chance", async () => {
   const rules = await import("../lib/flychess-rules.js");
   const path = rules.spiralPath("trio-mix");
-  assert.equal(path.length, 50);
-  assert.equal(rules.spiralPath().length, 48);
+  assert.equal(path.length, 52);
+  assert.equal(rules.spiralPath().length, 50);
   assert.equal(path[17].special, 0);
   assert.equal(path[33].special, 1);
-  assert.equal(rules.hotOriginalIndex(16), 16);
-  assert.equal(rules.hotOriginalIndex(18), 17);
-  assert.equal(rules.hotOriginalIndex(32), 31);
-  assert.equal(rules.hotOriginalIndex(34), 32);
   assert.equal(rules.hotTierForCell(16), 0);
-  assert.equal(rules.hotTierForCell(17), 0);
+  assert.equal(rules.hotTierForCell(17), 1);
   assert.equal(rules.hotTierForCell(18), 1);
   assert.equal(rules.hotTierForCell(32), 1);
-  assert.equal(rules.hotTierForCell(33), 1);
+  assert.equal(rules.hotTierForCell(33), 2);
   assert.equal(rules.hotTierForCell(34), 2);
   assert.deepEqual(rules.normalizeSpecialPunishments(null), rules.DEFAULT_SPECIAL_PUNISHMENTS);
   assert.deepEqual(rules.normalizeSpecialPunishments(["", "自訂二"]), [rules.DEFAULT_SPECIAL_PUNISHMENTS[0], "自訂二"]);
@@ -629,8 +635,8 @@ test("熱門 spiral has 50 cells with customizable milestones and destiny/chance
     { id: "c", nickname: "于晏", gender: "M" },
   ], "trio-mix");
   rules.applySpecialPunishments(game, ["自訂中場", "自訂終極"]);
-  assert.equal(game.board[17].text, "自訂中場");
-  assert.equal(game.board[33].text, "自訂終極");
+  assert.deepEqual(game.specials.map((s) => [s.text, s.after]), [["自訂中場", 17], ["自訂終極", 32]]);
+  assert.equal(game.board.length, 50);
   game.players[0].pos = 16;
   rules.rollSpiral(game, 1);
   assert.equal(game.players[0].pos, 17);

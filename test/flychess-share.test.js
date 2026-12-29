@@ -18,7 +18,7 @@ test("share code round-trips board cell types, dice toggle and pools", async () 
   assert.equal(decoded.name, "好友局");
   assert.equal(decoded.cat, "special");
   assert.equal(decoded.dice, true);
-  assert.equal(decoded.board.length, 48);
+  assert.equal(decoded.board.length, 50);
   assert.equal(decoded.board[2].forward, 3);
   assert.equal(decoded.board[5].back, 2);
   assert.equal(decoded.board[8].reroll, true);

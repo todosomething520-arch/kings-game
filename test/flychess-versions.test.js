@@ -39,7 +39,7 @@ test("custom versions: add, rename, delete; built-ins stay fixed; legacy storage
   assert.equal(R.modeById("multi-v-ccc").name, "情趣・情侶局");
   assert.equal(R.modeById("multi-v-ccc").category, "multi");
   assert.equal(R.modeById("special-v-aaa").name, "特殊・好友局");
-  assert.equal(R.defaultBoard("multi-v-ccc").length, 48);
+  assert.equal(R.defaultBoard("multi-v-ccc").length, 50);
   R.setSpecialVersions(null);
   assert.equal(R.modeById("multi-v-deleted").id, "multi-v-deleted");
   assert.deepEqual(R.normalizeSpecialVersions({ custom: [{ id: "<bad>", name: "x" }, { id: "multi-v-ccc", name: "錯類別" }] }).custom, []);
@@ -63,7 +63,7 @@ test("dice on uses choice flow tiers proportional to 48-cell board", () => {
   assert.equal(R.diceActive(game), false);
   game.diceOn = true;
   assert.equal(R.diceActive(game), true);
-  const tiers = [0, 15, 16, 31, 32, 47].map((i) => R.diceTierForCell(game, i));
+  const tiers = [0, 16, 17, 32, 33, 49].map((i) => R.diceTierForCell(game, i));
   assert.deepEqual(tiers, [0, 0, 1, 1, 2, 2]);
   game.status = "roll";
   game.players[0].pos = 0;

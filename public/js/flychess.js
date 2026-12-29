@@ -96,6 +96,29 @@
     if (arguments.length > 1 && arguments[1] && all["version:" + arguments[1]]) return FlyRules.normalizeHotPools(all["version:" + arguments[1]]);
     return FlyRules.normalizeHotPools(all[cat]);
   }
+  const SPECIALS_KEY = "flychess-specials-v2";
+  function loadSpecialsFor(modeId) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(SPECIALS_KEY) || "{}") || {}; } catch { saved = {}; }
+    if (Array.isArray(saved[modeId])) return FlyRules.normalizeSpecialList(saved[modeId], modeId);
+    const mode = FlyRules.modeById(modeId);
+    const base = mode.baseMode || mode.id;
+    if (base !== modeId && Array.isArray(saved[base])) return FlyRules.normalizeSpecialList(saved[base], modeId);
+    // migrate legacy category special punishments for 熱門 boards
+    if (FlyRules.defaultSpecials(modeId).length) {
+      let all = {};
+      try { all = JSON.parse(localStorage.getItem(HOT_DICE_KEY) || "{}") || {}; } catch { all = {}; }
+      const legacy = all[(mode.category || "couple") + "__special"];
+      if (Array.isArray(legacy)) return FlyRules.normalizeSpecialList(legacy, modeId);
+    }
+    return FlyRules.defaultSpecials(modeId);
+  }
+  function saveSpecialsFor(modeId, specials) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(SPECIALS_KEY) || "{}") || {}; } catch { saved = {}; }
+    saved[modeId] = FlyRules.normalizeSpecialList(specials, modeId);
+    localStorage.setItem(SPECIALS_KEY, JSON.stringify(saved));
+  }
   function loadSpecials(category) {
     const cat = category || "couple";
     let all = {};
@@ -264,7 +287,7 @@
       const genders = loadGenders(mode.id);
       players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
       this.solo = {
-        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id))); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } if (FlyRules.isHotDiceMode(mode.id)) FlyRules.applySpecialPunishments(g, loadSpecials(mode.category)); return g; })(),
+        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id))); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } FlyRules.applySpecialPunishments(g, loadSpecialsFor(mode.id)); return g; })(),
         mode: mode.id,
       };
       this.mode = "solo";
@@ -425,20 +448,20 @@
       </div>`;
     },
     spiralHtml(game) {
-      const path = FlyRules.spiralPath(game.mode);
+      const path = FlyRules.gamePath(game);
       const hot = FlyRules.isHotDiceMode(game.mode);
       const cells = path.map((cell) => {
-        const kind = FlyRules.specialKind(game.mode, cell.index, game.board);
-        const info = game.board[cell.index];
-        const special = hot ? FlyRules.hotSpecialIndex(cell.index) : -1;
-        const orig = hot ? FlyRules.hotOriginalIndex(cell.index) : cell.index;
+        const special = cell.kind === "special" ? cell.special : -1;
+        const orig = cell.reg;
+        const kind = special >= 0 ? "task" : FlyRules.specialKind(game.mode, orig, game.board);
+        const info = special >= 0 ? { text: (game.specials[special] || {}).text || "", label: "" } : (game.board[orig] || { text: "", label: "" });
         const label = special >= 0 ? `⭐特別處罰${special + 1}` : (info.label || info.text);
         const num = special >= 0 ? "" : `<i class="cell-no">${orig + 1}</i>`;
         const active = this.activeIndex(game);
         const here = game.players.filter((player) => player.pos === cell.index);
         const tokens = here.map((player) => this.tokenHtml(player, game.players.indexOf(player) === active)).join("");
         const activeHere = here.some((player) => game.players.indexOf(player) === active);
-        const tierCls = FlyRules.isHotDiceMode(game.mode) ? `tier-${FlyRules.hotTierForCell(cell.index)}` : "";
+        const tierCls = FlyRules.diceActive(game) && special < 0 ? `tier-${FlyRules.hotTierForCell(orig)}` : "";
         return `<button type="button" class="spiral-cell kind-${kind} ${tierCls} ${special >= 0 ? "is-milestone" : ""} ${activeHere ? "is-active-cell" : ""} ${(game.mode === "sm" || FlyRules.modeById(game.mode).baseMode === "sm") && kind === "back" ? "kind-purple" : ""}" style="grid-row:${cell.row + 1};grid-column:${cell.col + 1}" data-action="fly-cell" data-cell="${cell.index}" data-testid="fly-cell-${cell.index}">
           ${num}<span>${KG.esc(label)}</span>${tokens}
         </button>`;
@@ -484,15 +507,15 @@
         const tierInfo = FlyRules.HOT_TIERS[tier] || FlyRules.HOT_TIERS[0];
         const moverName = game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName;
         const res = game.task.hotResult || null;
-        const special = FlyRules.isHotDiceMode(game.mode) ? FlyRules.hotSpecialIndex(game.task.cell) : -1;
+        const special = FlyRules.pathSpecialIndex(game, game.task.cell);
         const picked = game.task.punishMode === "chance" || game.task.punishMode === "destiny";
         const modeKey = game.task.punishMode === "chance" ? "chance" : "destiny";
         if (special < 0 && !picked) {
-          const orig = FlyRules.hotOriginalIndex(game.task.cell);
+          const orig = FlyRules.pathRegularNumber(game, game.task.cell) - 1;
           return `<section class="fly-banner fly-hot-banner fly-choose-banner" data-testid="fly-banner" data-choose="1">
             <div class="hot-badges">
               <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
-              <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">第 ${orig + 1} 格 · ${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–16 格", "17–32 格", "33–48 格"][tier]}）</span>
+              <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">第 ${orig + 1} 格 · ${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–17 格", "18–33 格", "34–50 格"][tier]}）</span>
             </div>
             <p class="choose-prompt" data-testid="choose-prompt">請選擇處罰方式</p>
             <div class="punish-choice" data-testid="punish-switch">
@@ -539,7 +562,7 @@
           <p class="eyebrow">${special >= 0 ? "⭐ 特別處罰" : KG.esc(modeKey === "chance" ? "機率・四骰" : "天意・原始處罰")}</p>
           <div class="hot-badges">
             <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
-            <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–16 格", "17–32 格", "33–48 格"][tier]}）${tierInfo.subtitle}</span>
+            <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–17 格", "18–33 格", "34–50 格"][tier]}）${tierInfo.subtitle}</span>
           </div>
           ${taskLine}
           ${showChance ? chanceDice : pairDice}
@@ -570,8 +593,8 @@
       const text = FlyRules.formatBulkTasks(game.board, game.mode);
       return `<div class="fly-modal" data-testid="fly-bulk-modal">
         <div class="modal-card">
-          <h2>批次編輯 48 格</h2>
-          <p class="fine">一行一格，可寫 1. 開頭，也可以只貼 48 行。</p>
+          <h2>批次編輯 50 格</h2>
+          <p class="fine">一行一格，可寫 1. 開頭，也可以只貼 50 行。</p>
           <textarea id="fly-bulk-text" rows="12">${KG.esc(text)}</textarea>
           <div class="stack">
             <button type="button" class="btn btn-primary" data-action="fly-bulk-apply" data-testid="fly-bulk-apply">套用整盤</button>
@@ -627,15 +650,14 @@
       return `<div class="fly-modal" data-testid="fly-hot-editor-modal">
         <div class="modal-card hot-editor-card">
           <h2>自訂四骰：動作・部位・時數</h2>
-          <p class="fine">48 格平均分成 3 等份，每段可獨立自訂。點建議設定可加入清單。</p>
+          <p class="fine">50 格分成 3 段（1–17、18–33、34–50），每段可獨立自訂。點建議設定可加入清單。</p>
           <div class="hot-tabs" data-testid="fly-hot-tabs">
             ${FlyRules.HOT_TIERS.map((t) => `<button type="button" class="hot-tab tier-${t.index} ${t.index === tab ? "is-on" : ""}" data-action="fly-hot-tab" data-tier="${t.index}" data-testid="fly-hot-tab-${t.index}"><b>${t.name}</b><small>${t.range.replace(" 格", "")}</small></button>`).join("")}
-            ${FlyRules.isHotDiceMode(game.mode) ? `<button type="button" class="hot-tab hot-tab-special ${tab === 3 ? "is-on" : ""}" data-action="fly-hot-tab" data-tier="3" data-testid="fly-hot-tab-special"><b>⭐ 特別處罰</b><small>17–18／32–33</small></button>` : ""}
           </div>
           <div class="hot-editor-body">
-          ${tab === 3 ? `<p class="hot-tier-desc">⭐ 特別處罰（第17–18格 / 第32–33格中間）</p>
+          ${false ? `<p class="hot-tier-desc">⭐ 特別處罰（第17–18格 / 第32–33格中間）</p>
             <label class="hot-field"><span class="field-label">特別處罰 1（第 17–18 格中間）</span><textarea id="fly-special-0" rows="3" data-testid="fly-special-0">${KG.esc(specials[0])}</textarea></label>
-            <label class="hot-field"><span class="field-label">特別處罰 2（第 32–33 格中間）</span><textarea id="fly-special-1" rows="3" data-testid="fly-special-1">${KG.esc(specials[1])}</textarea></label>` : `<p class="hot-tier-desc">${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–16 格", "17–32 格", "33–48 格"][tab]}）· ${tierInfo.subtitle}</p>
+            <label class="hot-field"><span class="field-label">特別處罰 2（第 32–33 格中間）</span><textarea id="fly-special-1" rows="3" data-testid="fly-special-1">${KG.esc(specials[1])}</textarea></label>` : `<p class="hot-tier-desc">${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–17 格", "18–33 格", "34–50 格"][tab]}）· ${tierInfo.subtitle}</p>
           ${field("actions", "動作清單", cur.actions, sug.actions)}
           ${field("parts", "部位清單", cur.parts, sug.parts)}
           ${field("durations", "時數清單（時間／次數）", cur.durations, sug.durations)}`}
@@ -679,7 +701,7 @@
           ${resize && game.players.length < 10 ? `<button type="button" class="btn btn-ghost fly-add-btn" data-action="fly-add-player" data-testid="fly-add-player">＋ 新增玩家（目前 ${game.players.length} 人）</button>` : ""}
           ${game.kind === "spiral" ? `<div class="fly-rules" data-testid="fly-rules">
             <p class="fly-rules-title">對象骰禁止配對</p>
-            <div class="fly-rules-row">${box("forbidMM", "禁止男男")}${box("forbidMF", "禁止男女")}${box("forbidFF", "禁止女女")}</div>
+            <div class="fly-rules-row">${box("forbidMM", "禁止男男")}${box("forbidMF", "禁止男女")}${box("forbidFF", "禁止女女")}${box("multi", "多人")}</div>
           </div>` : ""}
           <div class="stack">
             <button type="button" class="btn btn-primary" data-action="fly-names-save" data-testid="fly-names-save">儲存設定</button>
@@ -754,10 +776,17 @@
           <button type="button" class="btn btn-ghost fly-cells-bulk-open" data-action="fly-cells-bulk" data-testid="fly-cells-bulk">批次貼上／批次修改</button>
           <p class="fly-cells-status" id="fly-cells-status" data-testid="fly-cells-status" aria-live="polite" hidden></p>
           <div class="fly-cells-bulk-panel" id="fly-cells-bulk-panel" hidden>
-            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。${hot ? "第 18 行是 ⭐特別處罰1，第 34 行是 ⭐特別處罰2。" : ""}${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
+            <p class="fine">一行一格，共 ${game.board.length} 格。可保留 1. 這樣的編號，也可以直接貼上文字。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。${this.wizardStep ? "按「開始遊戲」就會儲存修改。" : "按下方「儲存格子」就會儲存修改。"}</p>
             <textarea id="fly-cells-bulk-text" data-testid="fly-cells-bulk-text" rows="12" aria-label="批次修改格子處罰"></textarea>
           </div>
+          <div class="fly-deck-apply" data-testid="fly-deck-apply">
+            <label class="field-label">從卡組套用（依序填入 50 格，多的忽略，少的保留原格）</label>
+            <div class="fly-deck-apply-row">${PartyDeckUI.selectHtml(PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS), "fly-apply", "fly-apply")}<button type="button" class="btn btn-ghost" data-action="fly-apply-deck" data-testid="fly-apply-deck-btn">套用</button></div>
+            <button type="button" class="btn btn-ghost" data-action="fly-save-deck" data-testid="fly-save-deck">存成卡組</button>
+            ${this.deckApplyConfirm ? '<div class="fly-deck-confirm" data-testid="fly-apply-deck-confirm"><p>確定用「' + KG.esc(this.deckApplyConfirm.name) + '」套用到這 50 格？</p><div class="btn-row"><button type="button" class="btn btn-primary" data-action="fly-apply-deck-yes" data-testid="fly-apply-deck-yes">確定套用</button><button type="button" class="btn btn-ghost" data-action="fly-apply-deck-no">取消</button></div></div>' : ""}
+          </div>
           <div class="fly-cell-list">${rows}</div>
+          ${this.specialsEditorHtml(game)}
           <div class="btn-row">
             <button type="button" class="btn btn-primary" data-action="fly-cells-save" data-testid="fly-cells-save">儲存格子</button>
             
@@ -765,6 +794,21 @@
           </div>
         </div>
       </div>`;
+    },
+    specialsEditorHtml(game) {
+      const list = this.specialsDraft || game.specials || [];
+      const rows = list.map((sp, i) => {
+        const opts = Array.from({ length: 49 }, (_, k) => '<option value="' + (k + 1) + '" ' + (sp.after === k + 1 ? "selected" : "") + '>' + (k + 1) + '</option>').join("");
+        const del = this.specialDeleteConfirm === i
+          ? '<button type="button" class="fly-version-mini is-danger" data-action="fly-special-del" data-index="' + i + '" data-testid="fly-special-del-yes-' + i + '">確定刪除？</button>'
+          : '<button type="button" class="fly-version-mini" data-action="fly-special-del" data-index="' + i + '" data-testid="fly-special-del-' + i + '">刪除</button>';
+        return '<div class="fly-special-row" data-testid="fly-special-row-' + i + '"><textarea id="fly-special-text-' + i + '" rows="2" maxlength="80" data-testid="fly-special-text-' + i + '">' + KG.esc(sp.text) + '</textarea>'
+          + '<div class="fly-special-meta"><label>插在第 <select id="fly-special-after-' + i + '" data-testid="fly-special-after-' + i + '">' + opts + '</select> 格後</label>' + del + '</div></div>';
+      }).join("");
+      return '<section class="fly-specials-editor" data-testid="fly-specials-editor"><h3>⭐ 特別處罰（' + list.length + '）</h3>'
+        + '<p class="fine">特別處罰是插在一般格子之間的額外格子，可以自行增減。</p>'
+        + (rows || '<p class="fine">目前沒有特別處罰。</p>')
+        + '<button type="button" class="btn btn-ghost" data-action="fly-special-add" data-testid="fly-special-add">＋新增特別處罰</button></section>';
     },
     diceSwitchHtml(game, where) {
       const on = FlyRules.diceActive(game);
@@ -824,5 +868,5 @@
 
   window.Fly = Fly;
   flyStoreReady = true;
-  window.FlyStore = { saveVersionPools, loadVersionPools, poolScope, loadSpecialVersions, saveSpecialVersions, loadDiceToggles, diceToggleFor, saveDiceToggle, loadGenders, saveGenders, loadPairingRules, savePairingRules, loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools, loadSpecials, saveSpecials };
+  window.FlyStore = { saveVersionPools, loadVersionPools, poolScope, loadSpecialVersions, saveSpecialVersions, loadDiceToggles, diceToggleFor, saveDiceToggle, loadGenders, saveGenders, loadPairingRules, savePairingRules, loadBoards, saveBoards, boardFor, loadNames, saveNames, clearNames, loadHotPools, saveHotPools, clearHotPools, loadSpecials, saveSpecials, loadSpecialsFor, saveSpecialsFor };
 })();

@@ -1429,3 +1429,17 @@ body .fly-modal textarea { font-size: 16px; }
 #bald-q-active-deck { width: 100%; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; background: #16101f; color: #fff; padding: 8px; font-size: 16px; }
 .bald-q-decks .btn-row { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .bald-q-decks .btn { white-space: nowrap; font-size: 0.9rem; }
+.fly-specials-editor { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); }
+.fly-specials-editor h3 { margin: 0 0 4px; font-size: 17px; }
+.fly-modal .fly-special-row textarea { min-height: 64px; font-size: 16px; }
+.fly-special-row { margin: 8px 0; }
+.fly-special-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 14px; }
+.fly-special-meta select { font-size: 16px; min-height: 36px; }
+.fly-deck-apply { margin: 8px 0 10px; }
+.fly-deck-apply-row { display: flex; gap: 8px; align-items: center; }
+.fly-deck-apply-row select, .party-deck-bar select { flex: 1; min-width: 0; font-size: 16px; min-height: 40px; }
+.fly-deck-apply .btn, .party-deck-bar .btn { min-height: 40px; }
+.party-deck-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.party-deck-bar .field-label { width: 100%; }
+.party-deck-manager { width: 100%; }
+.fly-deck-confirm { margin-top: 8px; }

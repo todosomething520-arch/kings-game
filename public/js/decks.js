@@ -4,19 +4,50 @@
   const P = window.PartyDecks;
   const KEY = P.PARTY_DECKS_KEY;
 
+  function gameBuiltins() {
+    const out = [];
+    const D = window.DeckCore;
+    if (D) {
+      for (const lv of D.LEVELS.filter((l) => !l.custom)) {
+        out.push({ id: "builtin-kings-" + lv.id, name: "國王・" + lv.name, cards: D.BUILTIN.filter((row) => row[0] === lv.id).map((row) => row[2]) });
+      }
+    }
+    const T = window.TodDeck;
+    if (T) {
+      for (const lv of T.TOD_LEVELS.filter((l) => !l.custom)) {
+        out.push({ id: "builtin-truth-" + lv.id, name: "真心話・" + lv.name, cards: T.TRUTH[lv.id] || [] });
+        out.push({ id: "builtin-dare-" + lv.id, name: "大冒險・" + lv.name, cards: T.DARE[lv.id] || [] });
+      }
+    }
+    const F = window.FlyRules;
+    if (F && F.FLY_BOARDS) {
+      const fly = [
+        ["couple-simple", "單純"], ["couple-warm", "熱情"], ["couple-hot", "火辣"], ["couple-mix", "熱門"],
+        ["love", "戀愛版"], ["plus", "進階版"], ["pro", "高級版"],
+        ["ktv", "KTV版"], ["private", "私密派對版"], ["sub", "女M版"], ["sm", "SM版"], ["double", "雙飛"], ["trio", "3P版"],
+      ];
+      for (const [modeId, name] of fly) {
+        const board = F.FLY_BOARDS[modeId];
+        if (!Array.isArray(board) || board.length !== 50) continue;
+        out.push({ id: "fly:" + modeId, name, cards: board.map((c) => c.text) });
+      }
+    }
+    return out;
+  }
+
   const Store = {
-    load(builtinCards, builtinName) {
+    load(builtinCards, builtinName, extraBuiltins) {
       let raw = null;
       try { raw = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { raw = null; }
       if (!raw || typeof raw !== "object") {
         let legacy = null;
         try { legacy = JSON.parse(localStorage.getItem("balddice-qingqu-v1") || "null"); } catch { legacy = null; }
         raw = P.migrateBaldQingqu(legacy, builtinCards);
-        const store = P.normalizePartyDecks(raw, builtinCards, builtinName);
+        const store = P.normalizePartyDecks(raw, builtinCards, builtinName, [...gameBuiltins(), ...(extraBuiltins || [])]);
         try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ }
         return store;
       }
-      return P.normalizePartyDecks(raw, builtinCards, builtinName);
+      return P.normalizePartyDecks(raw, builtinCards, builtinName, [...gameBuiltins(), ...(extraBuiltins || [])]);
     },
     save(store) {
       localStorage.setItem(KEY, JSON.stringify(store));

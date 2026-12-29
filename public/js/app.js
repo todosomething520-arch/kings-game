@@ -653,6 +653,8 @@
     if (action === "bald-q-next") return Bald.nextRound();
     if (action === "bald-q-deck") { Bald.deckReturn = Bald.screen === "play" ? "play" : "lobby"; Bald.openDeck(); paint({ resetScroll: true }); return; }
     if (action === "bald-q-deck-close") { Bald.closeDeck(); paint({ resetScroll: true }); return; }
+    if (action.startsWith("pdeck-") && app.partyDeckOpen) return partyDeckAction(action, el);
+    if (action === "party-deck-open" || action === "party-deck-close") return partyDeckAction(action, el);
     if (action === "pdeck-bulk") return Bald.applyBulk();
     if (action === "pdeck-save") return Bald.saveDeck();
     if (action === "pdeck-reset") return Bald.resetDeck();
@@ -674,6 +676,8 @@
         await flyEmit("fly:special-versions", { versions: FlyStore.loadSpecialVersions() });
         const toggles = FlyStore.loadDiceToggles();
         for (const [mode, on] of Object.entries(toggles)) await flyEmit("fly:dice-toggle", { mode, on });
+        const startMode = Fly.state?.mode;
+        if (startMode) await flyEmit("fly:hot-pools", { mode: startMode, pools: FlyStore.loadHotPools(FlyRules.modeById(startMode).category || "couple", FlyStore.poolScope(startMode)), specials: FlyStore.loadSpecialsFor(startMode) });
       }
       return flyEmit("fly:start");
     }
@@ -743,7 +747,8 @@
     if (action === "fly-restart-yes") return confirmRestartFly();
     if (action === "fly-restart-no") { Fly.restartConfirm = false; paint(); return; }
     if (action === "fly-menu-toggle") { Fly.settingsMenuOpen = !Fly.settingsMenuOpen; paint(); return; }
-    if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; paint(); return; }
+    if (action === "fly-cells-editor") { Fly.settingsMenuOpen = false; Fly.cellsEditorOpen = true; Fly.specialsDraft = null; Fly.specialDeleteConfirm = null; Fly.deckApplyConfirm = null; paint(); return; }
+    if (action === "fly-special-add" || action === "fly-special-del" || action === "fly-apply-deck" || action === "fly-apply-deck-yes" || action === "fly-apply-deck-no" || action === "fly-save-deck") return flySpecialOrDeckAction(action, el);
     if (action === "fly-cells-save") return saveCellsEditor(false);
     if (action === "fly-cells-bulk") return toggleCellsBulk();
     if (action === "fly-cells-close") { Fly.cellsEditorOpen = false; paint(); return; }
@@ -797,7 +802,7 @@
     if (action === "tod-solo-start") return startTodSolo();
     if (action === "tod-level") return setTodLevel(el.dataset.level);
     if (action === "tod-mode") return setTodMode(el.dataset.mode);
-    if (action === "tod-start") return todEmit("tod:start");
+    if (action === "tod-start") { await syncTodPartyDecks(); return todEmit("tod:start"); }
     if (action === "tod-truth") return todChoose("truth");
     if (action === "tod-dare") return todChoose("dare");
     if (action === "tod-random") return todChoose("random");
@@ -1063,6 +1068,15 @@
   });
 
   document.addEventListener("change", (event) => {
+    const partySel = event.target;
+    if (partySel?.dataset?.partyGame) {
+      const store = partyStore();
+      store.active[partySel.dataset.partyGame] = partySel.value;
+      PartyDeckStore.save(store);
+      void syncTodPartyDecks();
+      paint();
+      return;
+    }
     if (event.target?.classList?.contains("fly-version-name")) {
       if (commitVersionNames()) { paint(); void syncSpecialVersionsOnline(); }
       return;
@@ -1523,8 +1537,9 @@
     const category = shareCategoryOf(modeId);
     const pools = FlyStore.loadVersionPools(modeId) || FlyStore.loadHotPools(FlyRules.modeById(modeId).category || category);
     const payload = {
-      v: 1,
+      v: 2,
       cat: category,
+      specials: FlyStore.loadSpecialsFor(modeId),
       name: shareNameOf(modeId),
       board: FlyStore.boardFor(modeId),
       dice: FlyStore.diceToggleFor(modeId),
@@ -1591,6 +1606,7 @@
     FlyStore.saveBoards(boards);
     FlyStore.saveDiceToggle(id, data.dice);
     if (data.pools) FlyStore.saveVersionPools(id, data.pools);
+    if (Array.isArray(data.specials)) FlyStore.saveSpecialsFor(id, data.specials);
     Fly.shareImport = null;
     clearShareHash();
     Fly.category = data.cat;
@@ -1643,14 +1659,11 @@
       syncFlyHotDraft();
       const cat = FlyRules.modeById(game.mode).category || "couple";
       const pools = FlyRules.normalizeHotPools(Fly.hotDraft || game.hotPools);
-      const specials = FlyRules.normalizeSpecialPunishments(Fly.hotSpecialDraft || game.specialPunishments);
       game.hotPools = pools;
-      FlyRules.applySpecialPunishments(game, specials);
       if (Fly.mode === "solo") {
         (FlyStore.poolScope(game.mode) ? FlyStore.saveVersionPools(game.mode, pools) : FlyStore.saveHotPools(cat, pools));
-        FlyStore.saveSpecials(cat, specials);
       } else {
-        await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools, specialPunishments: specials });
+        await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools });
       }
     } else if (step === 3) {
       await saveCellsEditor(true);
@@ -1803,27 +1816,94 @@
     } else card.scrollTop = scroll;
   }
 
+
+  function readSpecialsEditor(game) {
+    const draft = Fly.specialsDraft || game.specials || [];
+    return draft.map((sp, i) => {
+      const text = document.getElementById("fly-special-text-" + i);
+      const after = document.getElementById("fly-special-after-" + i);
+      return { text: text ? text.value : sp.text, after: after ? Number(after.value) : sp.after };
+    });
+  }
+
+  function syncSpecialsDraft(game) {
+    Fly.specialsDraft = readSpecialsEditor(game).map((sp) => ({ text: sp.text, after: sp.after }));
+  }
+
+
+  async function flySpecialOrDeckAction(action, el) {
+    const game = Fly.game();
+    if (!game) return;
+    if (action === "fly-special-add") {
+      syncSpecialsDraft(game);
+      if (Fly.specialsDraft.length >= 12) { KG.toast("特別處罰最多 12 個"); return; }
+      const last = Fly.specialsDraft[Fly.specialsDraft.length - 1];
+      Fly.specialsDraft.push({ text: "⭐ 特別處罰：和大家一起喝一杯。", after: last ? Math.min(49, last.after + 1) : 25 });
+      Fly.specialDeleteConfirm = null;
+      paint();
+      return;
+    }
+    if (action === "fly-special-del") {
+      const i = Number(el.dataset.index);
+      if (Fly.specialDeleteConfirm !== i) { syncSpecialsDraft(game); Fly.specialDeleteConfirm = i; paint(); return; }
+      syncSpecialsDraft(game);
+      Fly.specialsDraft.splice(i, 1);
+      Fly.specialDeleteConfirm = null;
+      paint();
+      return;
+    }
+    if (action === "fly-apply-deck") {
+      const sel = document.getElementById("fly-apply-active-deck");
+      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
+      const deck = store.decks.find((d) => d.id === sel?.value) || store.decks[0];
+      if (!deck) return;
+      syncSpecialsDraft(game);
+      game.board = collectCellEditor(game);
+      Fly.deckApplyConfirm = { id: deck.id, name: deck.name };
+      paint();
+      return;
+    }
+    if (action === "fly-apply-deck-no") { Fly.deckApplyConfirm = null; paint(); return; }
+    if (action === "fly-apply-deck-yes") {
+      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
+      const deck = store.decks.find((d) => d.id === Fly.deckApplyConfirm?.id);
+      Fly.deckApplyConfirm = null;
+      if (!deck) { paint(); return; }
+      const cards = deck.cards || [];
+      game.board = collectCellEditor(game);
+      game.board = game.board.map((cell, i) => (i < cards.length && i < 50 ? { ...cell, text: cards[i] } : cell));
+      KG.toast("已套用「" + deck.name + "」，按儲存後生效");
+      paint();
+      return;
+    }
+    if (action === "fly-save-deck") {
+      const cells = collectCellEditor(game).slice(0, 50).map((c) => String(c.text || "").trim()).filter(Boolean);
+      const store = PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS);
+      const mode = FlyRules.modeById(game.mode);
+      const name = (mode.name || "飛行棋").slice(0, 10) + " 卡組";
+      const added = PartyDecks.addDeck(store, name, cells);
+      PartyDeckStore.save(added.store);
+      KG.toast("已存成卡組「" + name + "」");
+      paint();
+    }
+  }
+
   async function saveCellsEditor(silent) {
     const game = Fly.game();
     if (!game) return;
     const bulkPanel = document.getElementById("fly-cells-bulk-panel");
     const bulkText = document.getElementById("fly-cells-bulk-text");
     if (bulkPanel && !bulkPanel.hidden && bulkText && bulkText.value !== bulkText.dataset.initial) applyCellsBulk(true);
-    const hot = FlyRules.isHotDiceMode(game.mode);
-    const specials = hot ? FlyRules.normalizeSpecialPunishments(game.specialPunishments) : null;
     game.board = collectCellEditor(game);
-    if (hot && specials) game.board.forEach((cell, index) => {
-      const milestone = FlyRules.hotSpecialIndex(index);
-      if (milestone >= 0) specials[milestone] = cell.text;
-    });
     game.board = FlyRules.normalizeBoard(game.mode, game.board);
-    if (hot && specials) {
-      const next = FlyRules.normalizeSpecialPunishments(specials);
+    if (game.kind === "spiral") {
+      const next = readSpecialsEditor(game);
       FlyRules.applySpecialPunishments(game, next);
-      const cat = FlyRules.modeById(game.mode).category || "couple";
-      if (Fly.mode === "solo") FlyStore.saveSpecials(cat, next);
-      else await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools: game.hotPools, specialPunishments: next });
+      if (Fly.mode === "solo") FlyStore.saveSpecialsFor(game.mode, next);
+      else await flyEmit("fly:hot-pools", { mode: game.mode, pools: game.hotPools, specials: next });
     }
+    Fly.specialsDraft = null;
+    Fly.specialDeleteConfirm = null;
     const boards = FlyStore.loadBoards();
     boards[game.mode] = game.board;
     FlyStore.saveBoards(boards);
@@ -1878,7 +1958,7 @@
     });
     if (game.kind === "spiral") {
       const read = (key) => Boolean(document.getElementById(`fly-rule-${key}`)?.checked);
-      if (document.getElementById("fly-rule-forbidMM")) FlyRules.setPairingRules(game, { forbidMM: read("forbidMM"), forbidMF: read("forbidMF"), forbidFF: read("forbidFF") });
+      if (document.getElementById("fly-rule-forbidMM")) FlyRules.setPairingRules(game, { forbidMM: read("forbidMM"), forbidMF: read("forbidMF"), forbidFF: read("forbidFF"), multi: read("multi") });
     }
     FlyRules.renamePlayers(game, game.players.map((player) => player.nickname));
   }
@@ -2067,18 +2147,8 @@
       (FlyStore.poolScope(game.mode) ? FlyStore.saveVersionPools(game.mode, pools) : FlyStore.saveHotPools(cat, pools));
     }
     game.hotPools = pools;
-    let specials;
-    if (reset) {
-      specials = FlyRules.normalizeSpecialPunishments(null);
-      FlyStore.saveSpecials(cat, specials);
-    } else {
-      specials = FlyRules.normalizeSpecialPunishments(Fly.hotSpecialDraft);
-      FlyStore.saveSpecials(cat, specials);
-    }
-    FlyRules.applySpecialPunishments(game, specials);
-    Fly.hotSpecialDraft = specials;
     if (Fly.mode === "online") {
-      await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools, specialPunishments: specials });
+      await flyEmit("fly:hot-pools", { mode: game.mode, category: cat, pools });
     }
     if (!reset) Fly.hotEditorOpen = false;
     KG.toast(reset ? "已還原三段預設" : "已儲存三段動作與部位");
@@ -2403,7 +2473,128 @@
   }
 
   Deck.getCustom = activeCustomDeck;
+
+  const PARTY_BAR_LABEL = { kings: "使用卡組", truth: "真心話使用卡組", dare: "大冒險使用卡組" };
+  function partyStore() { return PartyDeckStore.load(BaldRules.DEFAULT_QINGQU_CARDS); }
+  function partyDeckBar(game) {
+    const store = partyStore();
+    const cur = store.active?.[game] || "level";
+    const opts = ['<option value="level" ' + (cur === "level" ? "selected" : "") + '>依目前等級（預設）</option>']
+      .concat(store.decks.map((d) => '<option value="' + d.id + '" ' + (cur === d.id ? "selected" : "") + '>' + KG.esc(d.name) + (d.builtin ? "（🔒 原始・" + d.cards.length + " 張）" : "（" + d.cards.length + " 張）") + '</option>')).join("");
+    const manager = app.partyDeckOpen === game
+      ? '<div class="party-deck-manager" data-testid="' + game + '-deck-manager">' + PartyDeckUI.managerHtml(store, app.partyDm, { game, prefix: "party" }) + '<button type="button" class="btn btn-ghost" data-action="party-deck-close" data-testid="party-deck-close">關閉卡組管理</button></div>'
+      : "";
+    return '<div class="party-deck-bar" data-testid="' + game + '-deck-bar"><label class="field-label" for="party-deck-' + game + '">' + PARTY_BAR_LABEL[game] + '</label><select id="party-deck-' + game + '" data-party-game="' + game + '" data-testid="' + game + '-deck-select">' + opts + '</select><button type="button" class="btn btn-ghost" data-action="party-deck-open" data-game="' + game + '" data-testid="' + game + '-deck-manage">卡組管理</button>' + manager + '</div>';
+  }
+
+  function partyDeckAction(action, el) {
+    const store = partyStore();
+    const prefix = "party";
+    const st = app.partyDm;
+    if (action === "party-deck-open") {
+      app.partyDeckOpen = el.dataset.game;
+      app.partyDm = PartyDeckUI.openState(store, el.dataset.game === "kings" || el.dataset.game === "truth" || el.dataset.game === "dare" ? "balddice" : el.dataset.game);
+      paint();
+      return;
+    }
+    if (action === "party-deck-close") {
+      if (st) PartyDeckStore.save(PartyDeckUI.commitNames(store, prefix));
+      app.partyDeckOpen = null;
+      paint();
+      return;
+    }
+    if (!st) return;
+    if (action === "pdeck-use") {
+      PartyDeckUI.readDraft(st, prefix);
+      const next = PartyDeckUI.commitNames(store, prefix);
+      PartyDeckStore.save(PartyDecks.selectDeck(next, app.partyDeckOpen, el.dataset.id));
+      app.partyDm = PartyDeckUI.stateFor(partyStore(), el.dataset.id);
+      paint();
+      return;
+    }
+    if (action === "pdeck-edit") {
+      PartyDeckUI.readDraft(st, prefix);
+      PartyDeckStore.save(PartyDeckUI.commitNames(store, prefix));
+      app.partyDm = PartyDeckUI.stateFor(partyStore(), el.dataset.id);
+      paint({ resetScroll: true });
+      return;
+    }
+    if (action === "pdeck-add" || action === "pdeck-copy") {
+      PartyDeckUI.readDraft(st, prefix);
+      const next = PartyDeckUI.commitNames(store, prefix);
+      const sourceDeck = PartyDecks.findDeck(next, st.editId);
+      const copy = action === "pdeck-copy";
+      const added = PartyDecks.addDeck(next, copy ? (sourceDeck?.name || "卡組") + " 複本" : "自訂卡組", copy ? (st.draft || []) : []);
+      PartyDeckStore.save(added.store);
+      app.partyDm = PartyDeckUI.stateFor(added.store, added.id);
+      paint();
+      return;
+    }
+    if (action === "pdeck-delete") {
+      const id = el.dataset.id;
+      if (st.deckDeleteConfirm !== id) { PartyDeckUI.readDraft(st, prefix); st.deckDeleteConfirm = id; paint(); return; }
+      PartyDeckStore.save(PartyDecks.removeDeck(store, id));
+      app.partyDm = PartyDeckUI.stateFor(partyStore(), "default");
+      paint();
+      return;
+    }
+    if (action === "pdeck-card-add") {
+      if (st.editId === "default" || String(st.editId).startsWith("builtin-")) return;
+      PartyDeckUI.readDraft(st, prefix);
+      st.draft.push("");
+      paint();
+      return;
+    }
+    if (action === "pdeck-card-delete") {
+      PartyDeckUI.readDraft(st, prefix);
+      const i = Number(el.dataset.index);
+      if (st.cardDeleteConfirm !== i) { st.cardDeleteConfirm = i; paint(); return; }
+      st.draft.splice(i, 1);
+      st.cardDeleteConfirm = null;
+      paint();
+      return;
+    }
+    if (action === "pdeck-bulk") {
+      PartyDeckUI.readDraft(st, prefix);
+      try { st.draft = PartyDecks.parseDeckBulk(st.bulkText); st.note = "已套用 " + st.draft.length + " 張，按「儲存」才會保存。"; }
+      catch (err) { st.note = err.message; }
+      paint();
+      return;
+    }
+    if (action === "pdeck-save") {
+      if (st.editId === "default" || String(st.editId).startsWith("builtin-")) return;
+      PartyDeckUI.readDraft(st, prefix);
+      let next = PartyDeckUI.commitNames(store, prefix);
+      const cards = st.draft.map((t) => String(t || "").trim()).filter(Boolean);
+      next = PartyDecks.setDeckCards(next, st.editId, cards);
+      PartyDeckStore.save(next);
+      app.partyDm = PartyDeckUI.stateFor(next, st.editId);
+      app.partyDm.note = "已儲存 " + cards.length + " 張卡片。";
+      paint();
+      return;
+    }
+    if (action === "pdeck-reset") {
+      if (!st.resetConfirm) { PartyDeckUI.readDraft(st, prefix); st.resetConfirm = true; paint(); return; }
+      st.resetConfirm = false;
+      paint();
+    }
+  }
+
+
+  function selectedPartyCards(game) {
+    const store = partyStore();
+    const id = store.active?.[game];
+    if (!id || id === "level") return null;
+    const deck = PartyDecks.findDeck(store, id);
+    return deck && deck.cards.length ? deck.cards.slice() : null;
+  }
+  async function syncTodPartyDecks() {
+    if (app.mode !== "tod-online" || !Tod.state?.you?.isHost) return;
+    await Tod.emit("tod:party-decks", { truth: selectedPartyCards("truth"), dare: selectedPartyCards("dare") });
+  }
+
   window.App = {
+    partyDeckBar,
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     todPick: () => app.todPick || "random",
     todLevel: () => app.todLevel || "lv1",

@@ -17,8 +17,18 @@
     return clean;
   }
 
+  function sharedTodPool(kind) {
+    if (!window.PartyDeckStore) return null;
+    const store = PartyDeckStore.load(window.BaldRules ? BaldRules.DEFAULT_QINGQU_CARDS : []);
+    const id = store.active?.[kind === "dare" ? "dare" : "truth"];
+    if (!id || id === "level") return null;
+    const deck = PartyDecks.findDeck(store, id);
+    if (!deck || !deck.cards.length) return null;
+    return deck.cards.map((text, i) => ({ id: "shared-" + kind + "-" + i, text, kind }));
+  }
+
   function drawLocal(state, kind) {
-    const pool = TodDeck.todPrompts(state.level, kind, state.customDeck);
+    const pool = sharedTodPool(kind) || TodDeck.todPrompts(state.level, kind, state.customDeck);
     if (!pool.length) return null;
     const key = `${state.level}:${kind}`;
     const used = state.used[key] || [];
@@ -204,7 +214,8 @@
       const levels = TodDeck.todLevelMeta(loadDeck()).map((item) => (
         `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>Lv${item.heat}</b><span>${KG.esc(item.name)}</span></button>`
       )).join("");
-      return `<div class="level-picker" data-testid="tod-level-picker">${levels}</div>
+      const deckBar = window.App && App.partyDeckBar ? App.partyDeckBar("truth") + App.partyDeckBar("dare") : "";
+      return `<div class="level-picker" data-testid="tod-level-picker">${levels}</div>${deckBar}
         <div class="btn-row">
           <button type="button" class="btn ${mode === "random" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="random">隨機抽人</button>
           <button type="button" class="btn ${mode === "sequential" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="sequential">依序輪流</button>

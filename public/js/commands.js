@@ -22,7 +22,21 @@
     return load();
   }
 
+  function sharedKingsCards() {
+    if (!window.PartyDeckStore) return null;
+    const store = PartyDeckStore.load(window.BaldRules ? BaldRules.DEFAULT_QINGQU_CARDS : []);
+    const id = store.active?.kings;
+    if (!id || id === "level") return null;
+    const deck = PartyDecks.findDeck(store, id);
+    return deck && deck.cards.length ? deck.cards : null;
+  }
+
   function poolFor(levelId, numberMax) {
+    const shared = sharedKingsCards();
+    if (shared) {
+      return shared.map((template, i) => ({ id: "shared-" + i, level: levelId, template, slots: DeckCore.slotsOf(template) }))
+        .filter((command) => command.slots <= numberMax);
+    }
     return DeckCore.commandsFor(levelId, activeCustom()).filter((command) => command.slots <= numberMax);
   }
 
