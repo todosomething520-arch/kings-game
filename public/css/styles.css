@@ -1546,3 +1546,37 @@ body .fly-modal textarea { font-size: 16px; }
 #admin-link[hidden] { display: none; }
 @media (max-width: 430px) { .topbar:has(#admin-link:not([hidden])) { gap: 6px; } .topbar:has(#admin-link:not([hidden])) .top-actions { gap: 4px; } .topbar:has(#admin-link:not([hidden])) .brand-name { font-size: 0.74rem; } }
 @media (max-width: 430px) { .topbar:has(#admin-link:not([hidden])) .brand-name { display: none; } }
+/* 遊戲分享區 */
+.share-area { margin-top: 22px; display: grid; gap: 10px; }
+.share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.share-head h2 { margin: 0; font-size: 1.3rem; }
+.share-note { margin: 0; color: var(--muted); font-size: 0.84rem; line-height: 1.5; }
+.share-note a { color: #ffd166; }
+.share-chips, .share-sort { display: flex; flex-wrap: wrap; gap: 6px; }
+.share-chip { border: 1px solid rgba(255,255,255,0.2); background: #1b1428; color: #e8e0f0; border-radius: 999px; padding: 6px 12px; font-size: 0.86rem; cursor: pointer; }
+.share-chip.is-on { border-color: #ff4d8d; background: #3a1530; color: #fff; }
+.share-list { display: grid; gap: 8px; }
+.share-card { border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; background: #1a1226; padding: 10px 12px; display: grid; gap: 6px; }
+.share-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+.share-tag { border-radius: 6px; padding: 1px 6px; background: #2a1d3c; color: #ffd166; }
+.share-tag.is-kind { color: #ffd6e7; }
+.share-title { color: #fff; font-weight: 700; font-size: 1.02rem; text-decoration: none; margin: 0; }
+.share-desc { margin: 0; color: #e2d8ec; font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.share-attach { margin: 0; color: #ffd166; font-size: 0.86rem; }
+.share-cards { margin: 0; padding-left: 22px; font-size: 0.9rem; }
+.share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.share-count { font-size: 0.82rem; color: var(--muted); }
+.share-btn { display: inline-block; border: 1px solid rgba(255,255,255,0.22); background: #241a33; color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 0.84rem; text-decoration: none; cursor: pointer; }
+.share-btn.is-primary { background: #c2185b; border-color: #c2185b; }
+.share-btn.is-danger { border-color: #ff6b6b; color: #ffb3b3; }
+.share-btn.is-on { border-color: #ff4d8d; color: #ff9cc2; }
+.share-compose { display: grid; gap: 8px; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 10px; background: #181024; }
+.share-compose-open { justify-self: start; }
+.share-field { display: grid; gap: 4px; font-size: 0.86rem; color: #d8cbe6; }
+.share-field input, .share-field select, .share-field textarea, .share-compose textarea { font-size: 16px; }
+.share-compose textarea { resize: none; overflow: hidden; }
+.share-error { margin: 0; color: #ff9b9b; font-size: 0.86rem; }
+.share-comment { border-top: 1px solid rgba(255,255,255,0.1); padding: 8px 0; }
+.share-comment p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.share-comments-title { margin: 6px 0 0; font-size: 1rem; }
+.share-more-bottom { justify-self: start; }

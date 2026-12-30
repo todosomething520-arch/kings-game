@@ -182,6 +182,7 @@
     if (String(app.mode).startsWith("fly")) return flyHtml();
     if (String(app.mode).startsWith("bald")) return Bald.html();
     if (app.mode === "kings") return homeHtml();
+    if (app.mode === "share") return `<section class="screen share-screen" data-testid="share-page"></section>`;
     if (app.mode === "boot") {
       return `<section class="screen boot"><p class="eyebrow">OB-PARTY GAME</p><h1>正在進來…</h1></section>`;
     }
@@ -494,6 +495,7 @@
     const baldBulkPanel = document.getElementById("bald-q-bulk-panel");
     if (baldBulkPanel && !baldBulkPanel.hidden) autoSizeTextarea(document.getElementById("bald-q-bulk"));
     if (app.mode === "login") mountGoogle();
+    if (window.ShareArea) ShareArea.mount();
   }
 
   async function loadProviders() {
@@ -1390,6 +1392,11 @@
     }
     if (path.startsWith("/balddice")) {
       enterBald();
+      return;
+    }
+    if (path === "/share" || path.startsWith("/share/")) {
+      app.mode = "share";
+      paint({ resetScroll: true });
       return;
     }
     showLobby();
@@ -2484,6 +2491,11 @@
       paint();
       return;
     }
+  }
+
+  if (window.ShareArea) {
+    ShareArea.onSharePage = () => { app.mode = "share"; };
+    ShareArea.onHome = () => { app.mode = "lobby"; };
   }
 
   window.App = {

@@ -14,6 +14,7 @@ import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
 import { applySection, factoryDefaults, sanitizeOfficial } from "./lib/official-content.js";
 import { createOfficialStore } from "./lib/official-store.js";
+import { authorHash, authorKeyOf, cleanShareText, createShareStore, LIMITS, newId, validatePostInput } from "./lib/share.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
@@ -317,6 +318,140 @@ export function createServerApp(options = {}) {
     res.sendFile(path.join(__dirname, "admin", "admin.html"));
   });
 
+
+  // ===== 遊戲分享區 =====
+  const shareStore = options.shareStore || createShareStore({
+    baseUrl: String(officialEnv.OFFICIAL_STORE_URL || "").replace(/\/content\/?$/, ""),
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    memory: officialEnv.OFFICIAL_STORE_MEMORY === "1" || !officialEnv.OFFICIAL_STORE_URL,
+  });
+  const shareIdOk = (id) => /^[pc]-[a-f0-9]{16}$/.test(String(id || ""));
+
+  function shareViewer(req) {
+    const account = auth.accountFromCookie(req.headers.cookie);
+    if (!account) return null;
+    return { account, key: authorKeyOf(account), admin: isAdminAccount(account, admins) };
+  }
+
+  function publicPost(post, viewer) {
+    if (!post) return post;
+    const { author_key, ...rest } = post;
+    let payload = rest.payload;
+    if (typeof payload === "string" && payload) { try { payload = JSON.parse(payload); } catch { payload = null; } }
+    return { ...rest, payload: payload ?? null, author: authorHash(author_key), mine: Boolean(viewer && viewer.key === author_key) };
+  }
+
+  function publicComment(c, viewer) {
+    const { author_key, post_id, ...rest } = c;
+    return { ...rest, mine: Boolean(viewer && viewer.key === author_key) };
+  }
+
+  function requireShareLogin(req, res) {
+    const viewer = shareViewer(req);
+    if (!viewer) res.status(401).json({ ok: false, error: "請先登入" });
+    return viewer;
+  }
+
+  function sendStore(res, result, map) {
+    const data = result.data || {};
+    if (!data.ok) {
+      res.status(result.status >= 400 ? result.status : 502).json({ ok: false, error: data.error || "分享區暫時無法使用" });
+      return;
+    }
+    res.json(map ? map(data) : data);
+  }
+
+  async function rateOk(viewer, kind) {
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const r = await shareStore.recent(viewer.key, hourAgo);
+    if (!r.data?.ok) return true;
+    if (kind === "post") return (r.data.posts || 0) < 5;
+    return (r.data.comments || 0) < 30;
+  }
+
+  app.get("/api/share/posts", async (req, res) => {
+    const viewer = shareViewer(req);
+    const q = {
+      game: ["flychess", "bald", "kings", "truth", "play"].includes(req.query.game) ? req.query.game : "",
+      sort: req.query.sort === "popular" ? "popular" : "latest",
+      limit: String(Math.min(50, Math.max(1, Number(req.query.limit) || 20))),
+      offset: String(Math.max(0, Number(req.query.offset) || 0)),
+    };
+    try {
+      const result = await shareStore.list(q);
+      res.setHeader("Cache-Control", "no-store");
+      sendStore(res, result, (data) => ({ ok: true, posts: (data.posts || []).map((p) => publicPost(p, viewer)), more: Boolean(data.more), loggedIn: Boolean(viewer), admin: Boolean(viewer?.admin) }));
+    } catch {
+      res.status(502).json({ ok: false, error: "分享區暫時無法使用" });
+    }
+  });
+
+  app.post("/api/share/posts", refuseCrossSite, async (req, res) => {
+    const viewer = requireShareLogin(req, res);
+    if (!viewer) return;
+    try {
+      if (!(await rateOk(viewer, "post"))) {
+        res.status(429).json({ ok: false, error: "發文太頻繁，請稍後再試（每小時最多 5 篇）" });
+        return;
+      }
+      const clean = await validatePostInput(req.body || {});
+      const id = newId("p-");
+      const result = await shareStore.create({ id, author_key: viewer.key, author_name: cleanShareText(viewer.account.nickname, 12) || "玩家", ...clean, created_at: new Date().toISOString() });
+      sendStore(res, result, () => ({ ok: true, id }));
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "沒能發布" });
+    }
+  });
+
+  app.get("/api/share/posts/:id", async (req, res) => {
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    const viewer = shareViewer(req);
+    try {
+      const result = await shareStore.get(req.params.id, viewer ? viewer.key : "");
+      res.setHeader("Cache-Control", "no-store");
+      sendStore(res, result, (data) => ({ ok: true, post: publicPost(data.post, viewer), comments: (data.comments || []).map((c) => publicComment(c, viewer)), liked: Boolean(data.liked), loggedIn: Boolean(viewer), admin: Boolean(viewer?.admin) }));
+    } catch {
+      res.status(502).json({ ok: false, error: "分享區暫時無法使用" });
+    }
+  });
+
+  app.post("/api/share/posts/:id/delete", refuseCrossSite, async (req, res) => {
+    const viewer = requireShareLogin(req, res);
+    if (!viewer) return;
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    sendStore(res, await shareStore.deletePost(req.params.id, { author_key: viewer.key, admin: viewer.admin }));
+  });
+
+  app.post("/api/share/posts/:id/comments", refuseCrossSite, async (req, res) => {
+    const viewer = requireShareLogin(req, res);
+    if (!viewer) return;
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    const body = cleanShareText(req.body?.body, LIMITS.comment, { multiline: true });
+    if (!body) { res.status(400).json({ ok: false, error: "請輸入留言" }); return; }
+    if (!(await rateOk(viewer, "comment"))) { res.status(429).json({ ok: false, error: "留言太頻繁，請稍後再試" }); return; }
+    const id = newId("c-");
+    sendStore(res, await shareStore.comment(req.params.id, { id, author_key: viewer.key, author_name: cleanShareText(viewer.account.nickname, 12) || "玩家", body, created_at: new Date().toISOString() }), () => ({ ok: true, id }));
+  });
+
+  app.post("/api/share/comments/:id/delete", refuseCrossSite, async (req, res) => {
+    const viewer = requireShareLogin(req, res);
+    if (!viewer) return;
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這則留言" }); return; }
+    sendStore(res, await shareStore.deleteComment(req.params.id, { author_key: viewer.key, admin: viewer.admin }));
+  });
+
+  app.post("/api/share/posts/:id/like", refuseCrossSite, async (req, res) => {
+    const viewer = requireShareLogin(req, res);
+    if (!viewer) return;
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    sendStore(res, await shareStore.like(req.params.id, { author_key: viewer.key }));
+  });
+
+  app.post("/api/share/posts/:id/apply", refuseCrossSite, async (req, res) => {
+    if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    sendStore(res, await shareStore.apply(req.params.id));
+  });
+
   app.get("/health", (_req, res) => {
     res.status(200).type("text/plain").send("ok");
   });
@@ -387,7 +522,7 @@ export function createServerApp(options = {}) {
     }),
   );
 
-  app.get(["/login", "/kings", "/truth", "/flychess", "/balddice"], (_req, res) => {
+  app.get(["/login", "/kings", "/truth", "/flychess", "/balddice", "/share", "/share/:id"], (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.join(publicDir, "index.html"));
   });

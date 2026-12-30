@@ -317,10 +317,80 @@
     }
   });
 
+  // ===== 分享區管理 =====
+  const shareAdmin = { posts: [], open: {}, comments: {}, armed: "", status: "" };
+  async function shareApi(url, options) {
+    const res = await fetch(url, { credentials: "same-origin", ...options });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) throw new Error(body.error || "操作失敗");
+    return body;
+  }
+  async function loadShareAdmin() {
+    try {
+      const data = await shareApi("/api/share/posts?limit=50");
+      shareAdmin.posts = data.posts || [];
+    } catch (err) { shareAdmin.status = err.message; }
+    renderShareAdmin();
+  }
+  function renderShareAdmin() {
+    let host = document.getElementById("adm-share");
+    if (!host) {
+      host = document.createElement("section");
+      host.id = "adm-share";
+      host.className = "adm-section";
+      host.style.padding = "12px";
+      main.parentElement.appendChild(host);
+    }
+    const rows = shareAdmin.posts.map((p) => {
+      const armed = shareAdmin.armed === "p" + p.id;
+      const comments = shareAdmin.open[p.id] ? (shareAdmin.comments[p.id] || []).map((c) => {
+        const ca = shareAdmin.armed === "c" + c.id;
+        return '<div class="adm-special"><span class="adm-label">' + esc(c.author_name) + '</span><div>' + esc(c.body) + '</div>'
+          + (ca ? '<div class="adm-row"><button type="button" class="danger" data-sh="cdel-yes" data-id="' + c.id + '">確定刪除留言</button><button type="button" data-sh="no">取消</button></div>'
+            : '<button type="button" class="danger" data-sh="cdel" data-id="' + c.id + '">刪除留言</button>') + '</div>';
+      }).join("") || '<p class="adm-note">沒有留言。</p>' : "";
+      return '<div class="adm-item" style="padding:8px" data-testid="admin-share-' + p.id + '"><b>' + esc(p.title) + '</b> <span class="adm-label">' + esc(p.author_name) + "・" + esc(p.game) + "・留言 " + (p.comment_count || 0) + '</span>'
+        + '<div class="adm-row" style="margin-top:6px"><button type="button" data-sh="open" data-id="' + p.id + '">' + (shareAdmin.open[p.id] ? "收合留言" : "查看留言") + '</button>'
+        + (armed ? '<button type="button" class="danger" data-sh="pdel-yes" data-id="' + p.id + '" data-testid="admin-share-delete-yes">確定刪除分享</button><button type="button" data-sh="no">取消</button>'
+          : '<button type="button" class="danger" data-sh="pdel" data-id="' + p.id + '" data-testid="admin-share-delete-' + p.id + '">刪除分享</button>') + '</div>' + comments + '</div>';
+    }).join("");
+    host.innerHTML = '<h2 style="font-size:1.05rem;margin:0 0 6px">遊戲分享區管理</h2><p class="adm-note">刪除違規的分享或留言。刪除分享時，底下留言也會一起移除。</p>'
+      + (shareAdmin.status ? '<p class="adm-note">' + esc(shareAdmin.status) + '</p>' : "")
+      + (rows || '<p class="adm-note">目前沒有分享。</p>');
+  }
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-sh]");
+    if (!btn) return;
+    const act = btn.dataset.sh;
+    const id = btn.dataset.id;
+    try {
+      if (act === "no") shareAdmin.armed = "";
+      else if (act === "pdel") shareAdmin.armed = "p" + id;
+      else if (act === "cdel") shareAdmin.armed = "c" + id;
+      else if (act === "open") {
+        shareAdmin.open[id] = !shareAdmin.open[id];
+        if (shareAdmin.open[id]) shareAdmin.comments[id] = (await shareApi("/api/share/posts/" + id)).comments || [];
+      } else if (act === "pdel-yes") {
+        await shareApi("/api/share/posts/" + id + "/delete", { method: "POST" });
+        shareAdmin.armed = "";
+        shareAdmin.status = "已刪除分享";
+        await loadShareAdmin();
+        return;
+      } else if (act === "cdel-yes") {
+        await shareApi("/api/share/comments/" + id + "/delete", { method: "POST" });
+        shareAdmin.armed = "";
+        for (const pid of Object.keys(shareAdmin.open)) if (shareAdmin.open[pid]) shareAdmin.comments[pid] = (await shareApi("/api/share/posts/" + pid)).comments || [];
+        shareAdmin.status = "已刪除留言";
+      }
+    } catch (err) { shareAdmin.status = err.message; }
+    renderShareAdmin();
+  });
+
   api("/api/admin/content").then((res) => {
     data = res;
     for (const s of ["fly", "bald", "kings", "truth"]) resetDrafts(s);
     render();
+    loadShareAdmin();
   }).catch((err) => {
     main.innerHTML = '<p class="adm-note">' + esc(err.message) + '</p><p><a href="/">回首頁</a></p>';
   });
