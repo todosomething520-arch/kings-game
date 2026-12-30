@@ -156,6 +156,17 @@
         <button type="button" class="bald-tab ${this.mode === "qingqu" ? "is-on" : ""}" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu">情趣模式</button>
       </div>`;
     },
+    // Mode selection on the lobby: 情趣模式 is the large hero card on top.
+    modePickerHtml() {
+      const on = (m) => (this.mode === m ? " is-on" : "");
+      return '<div class="bald-mode-picker" data-testid="bald-tabs">'
+        + '<button type="button" class="bald-mode-hero' + on("qingqu") + '" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu" aria-pressed="' + (this.mode === "qingqu") + '">'
+        + '<span class="bald-mode-hero-icon" aria-hidden="true">🎲</span><span class="bald-mode-hero-text"><b>情趣模式</b><small>輪流搖骰，抽處罰卡片，多種版本可選</small></span><span class="bald-mode-hero-go" aria-hidden="true">›</span></button>'
+        + '<div class="bald-mode-minor">'
+        + '<button type="button" class="bald-mode-small' + on("pool") + '" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool" aria-pressed="' + (this.mode === "pool") + '"><b>經典彩池積分</b><small>出資進彩池，比點數</small></button>'
+        + '<button type="button" class="bald-mode-small' + on("free") + '" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free" aria-pressed="' + (this.mode === "free") + '"><b>自由搖骰碗</b><small>單純搖骰看點數</small></button>'
+        + '</div></div>';
+    },
     lobbyHtml() {
       const s = this.setup || (this.setup = loadSetup());
       const stakeOptions = [10, 21, 50, 100];
@@ -179,7 +190,7 @@
         <p class="eyebrow">光頭骰子</p>
         <h1>盲公骰・單面骰子</h1>
         <p class="fine">6 顆單面骰，每顆只有一面有點數，其餘五面是光頭。純派對積分，不涉及金錢。</p>
-        ${this.tabsHtml()}
+        ${this.modePickerHtml()}
         ${this.mode === "qingqu" ? this.qingquSetupHtml() : this.mode === "pool" ? setup : `<div class="bald-setup"><p class="fine">單機純骰碗，適合搭配現場籌碼或飲料。搖出總點數，全部光頭就是 0 點。</p><button type="button" class="btn btn-primary" data-action="bald-start-free" data-testid="bald-start-free">開始自由搖骰</button></div>`}
         <button type="button" class="text-btn" data-action="bald-rules" data-testid="bald-rules">規則說明</button>
         <button type="button" class="text-btn" data-action="go-lobby">回派對大廳</button>
@@ -443,10 +454,17 @@
         let override = null;
         try { override = BaldRules.baldBuiltinOverride(localStorage, versionId); } catch { /* use default */ }
         if (override) return override.length ? BaldRules.drawableCards(override) : BaldRules.drawableCards(this.defaultBuiltinCards(versionId));
+        const official = this.officialBuiltinCards(versionId);
+        if (official) return official;
         return this.defaultBuiltinCards(versionId);
       }
       const s = this.q();
       return this.customVersionCards(versionId, s);
+    },
+    officialBuiltinCards(versionId) {
+      const item = window.OfficialContent && OfficialContent.bald(versionId);
+      if (!item || !Array.isArray(item.cards) || !item.cards.length) return null;
+      return BaldRules.drawableCards(item.cards);
     },
     defaultBuiltinCards(versionId) {
       if (versionId === "custom") return BaldRules.drawableCards(this.activeCards());
@@ -746,7 +764,7 @@
       if (builtin) {
         let override = null;
         try { override = BaldRules.baldBuiltinOverride(localStorage, id); } catch { /* use default */ }
-        cards = override || this.defaultBuiltinCards(id);
+        cards = override || this.officialBuiltinCards(id) || this.defaultBuiltinCards(id);
       } else if (editable) cards = PartyDecks.deckCards(this.dstore(), this.versionDeckId(id));
       else cards = this.versionCards(id);
       this.qCards = { versionId: id, builtin, editable, draft: cards.slice(), original: cards.slice(), bulkOpen: false, bulkText: "", bulkInitial: "", status: "", deleteConfirm: null, resetConfirm: false, resetPending: false };
@@ -787,7 +805,7 @@
         if (c.builtin) {
           const changed = JSON.stringify(cards) !== JSON.stringify(c.original);
           if (c.resetPending || changed) {
-            const restore = c.resetPending && JSON.stringify(cards) === JSON.stringify(PartyDecks.cleanDeckCards(this.defaultBuiltinCards(c.versionId)));
+            const restore = c.resetPending && JSON.stringify(cards) === JSON.stringify(PartyDecks.cleanDeckCards(this.officialBuiltinCards(c.versionId) || this.defaultBuiltinCards(c.versionId)));
             BaldRules.saveBaldBuiltinOverride(localStorage, c.versionId, restore ? null : cards);
             if (this.qgame && this.qgame.versionId === c.versionId) BaldRules.setQingquDeck(this.qgame, this.versionCards(c.versionId));
           }
@@ -1133,7 +1151,7 @@
         if (!c || !c.builtin) return;
         c.resetConfirm = a === "cards-reset";
         if (a === "cards-reset-yes") {
-          c.draft = this.defaultBuiltinCards(c.versionId).slice();
+          c.draft = (this.officialBuiltinCards(c.versionId) || this.defaultBuiltinCards(c.versionId)).slice();
           c.bulkOpen = false;
           c.bulkText = "";
           c.bulkInitial = "";

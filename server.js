@@ -11,6 +11,9 @@ import { createAuth } from "./lib/auth.js";
 import { appBaseUrl, createOAuth, safeNext } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
+import { adminConfig, isAdminAccount } from "./lib/admin.js";
+import { applySection, factoryDefaults, sanitizeOfficial } from "./lib/official-content.js";
+import { createOfficialStore } from "./lib/official-store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
@@ -33,7 +36,7 @@ export function createServerApp(options = {}) {
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "32kb" }));
+  app.use(express.json({ limit: "1mb" }));
 
   function refuseCrossSite(req, res, next) {
     const site = req.get("sec-fetch-site");
@@ -107,6 +110,7 @@ export function createServerApp(options = {}) {
   app.post("/api/auth/google", refuseCrossSite, async (req, res) => {
     try {
       const payload = await oauth.verifyGoogleCredential(req.body?.credential);
+      console.log(`[login] provider=google subject=${payload.sub} nickname=${payload.name || ""}`);
       const user = auth.findOrCreateExternalUser({
         provider: "google",
         subject: payload.sub,
@@ -154,6 +158,7 @@ export function createServerApp(options = {}) {
       });
       const body = await exchanged.json();
       if (!exchanged.ok || !body?.ok || !body.user?.id) throw new Error("OB 登入沒完成");
+      console.log(`[login] provider=ob subject=${body.user.id} nickname=${body.user.display_name || body.user.username || ""}`);
       const user = auth.findOrCreateExternalUser({
         provider: "ob",
         subject: String(body.user.id),
@@ -241,12 +246,75 @@ export function createServerApp(options = {}) {
         subject = String(profile.userId);
         nickname = profile.displayName || "";
       }
+      console.log(`[login] provider=line subject=${subject} nickname=${nickname}`);
       const user = auth.findOrCreateExternalUser({ provider: "line", subject, nickname });
       finishLogin(req, res, user, saved.next);
     } catch (err) {
       console.error(err);
       loginFail(res, "LINE 登入沒完成，請再試一次");
     }
+  });
+
+
+  // ===== Official content + admin backend =====
+  const officialEnv = options.env || process.env;
+  const official = options.officialStore || createOfficialStore({
+    url: officialEnv.OFFICIAL_STORE_URL,
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    fetchImpl: options.storeFetchImpl || fetch,
+    memory: officialEnv.OFFICIAL_STORE_MEMORY === "1",
+  });
+  const admins = adminConfig(officialEnv);
+
+  function adminAccount(req) {
+    const account = auth.accountFromCookie(req.headers.cookie);
+    return account && isAdminAccount(account, admins) ? account : null;
+  }
+
+  app.get("/api/official-content", async (_req, res) => {
+    const { content, source } = await official.load();
+    res.setHeader("Cache-Control", "public, max-age=15");
+    res.json({ ok: true, content, source });
+  });
+
+  app.get("/api/admin/status", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const account = auth.accountFromCookie(req.headers.cookie);
+    res.json({ ok: true, loggedIn: Boolean(account), admin: Boolean(account && isAdminAccount(account, admins)) });
+  });
+
+  function requireAdmin(req, res, next) {
+    if (!adminAccount(req)) {
+      res.status(403).json({ ok: false, error: "只有官方管理帳號可以使用管理後台" });
+      return;
+    }
+    next();
+  }
+
+  app.get("/api/admin/content", requireAdmin, async (_req, res) => {
+    const { content, source } = await official.load({ fresh: true });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, content, defaults: factoryDefaults(), source, storeReady: official.configured });
+  });
+
+  app.put("/api/admin/content", refuseCrossSite, requireAdmin, async (req, res) => {
+    try {
+      const { content } = await official.load({ fresh: true });
+      const next = applySection(content, String(req.body?.section || ""), req.body?.items);
+      const saved = await official.save(sanitizeOfficial(next));
+      res.json({ ok: true, content: saved });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
+  app.get("/admin", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!adminAccount(req)) {
+      res.status(403).type("html").send("<!doctype html><html lang=\"zh-Hant\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>管理後台</title><body style=\"font-family:sans-serif;padding:24px\"><h1>沒有權限</h1><p>只有官方管理帳號可以進入管理後台。</p><p><a href=\"/\">回首頁</a></p></body></html>");
+      return;
+    }
+    res.sendFile(path.join(__dirname, "admin", "admin.html"));
   });
 
   app.get("/health", (_req, res) => {

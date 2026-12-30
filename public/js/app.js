@@ -92,6 +92,8 @@
     userBtn.hidden = !app.user;
     loginBtn.hidden = Boolean(app.user);
     userBtn.textContent = app.user ? app.user.nickname : "";
+    const adminLink = $("admin-link");
+    if (adminLink) adminLink.hidden = !(app.user && app.isAdmin);
     const logoutBtn = $("logout-btn");
     if (logoutBtn) logoutBtn.hidden = !app.user;
     let round = 0;
@@ -677,7 +679,7 @@
         const toggles = FlyStore.loadDiceToggles();
         for (const [mode, on] of Object.entries(toggles)) await flyEmit("fly:dice-toggle", { mode, on });
         const startMode = Fly.state?.mode;
-        if (startMode) await flyEmit("fly:hot-pools", { mode: startMode, pools: FlyStore.loadHotPools(FlyRules.modeById(startMode).category || "couple", FlyStore.poolScope(startMode)), specials: FlyStore.loadSpecialsFor(startMode) });
+        if (startMode) await flyEmit("fly:hot-pools", { mode: startMode, pools: FlyStore.loadHotPools(FlyRules.modeById(startMode).category || "couple", FlyStore.poolScope(startMode), startMode), specials: FlyStore.loadSpecialsFor(startMode) });
       }
       return flyEmit("fly:start");
     }
@@ -1322,6 +1324,14 @@
     const res = await fetch("/api/me", { credentials: "same-origin" });
     const data = await res.json();
     app.user = data.user || null;
+    app.isAdmin = false;
+    if (app.user) {
+      try {
+        const status = await fetch("/api/admin/status", { credentials: "same-origin" });
+        const info = await status.json();
+        app.isAdmin = Boolean(info && info.admin);
+      } catch { app.isAdmin = false; }
+    }
   }
 
   async function submitAuth(form, kind) {
@@ -1507,7 +1517,7 @@
     if (Fly.mode === "online") await flyEmit("fly:dice-toggle", { mode: game.mode, on });
     if (Fly.wizardStep === 2 && on) {
       const mode = FlyRules.modeById(game.mode);
-      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id)));
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id), mode.id));
       Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
       Fly.hotTierTab = 0;
     }
@@ -1531,7 +1541,7 @@
   async function openFlyShare(modeId) {
     commitVersionNames();
     const category = shareCategoryOf(modeId);
-    const pools = FlyStore.loadVersionPools(modeId) || FlyStore.loadHotPools(FlyRules.modeById(modeId).category || category);
+    const pools = FlyStore.loadVersionPools(modeId) || FlyStore.loadHotPools(FlyRules.modeById(modeId).category || category, null, modeId);
     const payload = {
       v: 2,
       cat: category,
@@ -1673,7 +1683,7 @@
     if (Fly.wizardStep === 2 && FlyRules.diceActive(Fly.game().mode ? Fly.game() : null)) {
       const game = Fly.game();
       const mode = FlyRules.modeById(game.mode);
-      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id)));
+      Fly.hotDraft = FlyRules.normalizeHotPools(game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id), mode.id));
       Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
       Fly.hotTierTab = 0;
       Fly.hotResetConfirm = false;
@@ -2062,7 +2072,7 @@
     const game = Fly.game();
     if (!game || !FlyRules.diceActive(game)) return;
     const mode = FlyRules.modeById(game.mode);
-    const base = game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id));
+    const base = game.hotPools || FlyStore.loadHotPools(mode.category, FlyStore.poolScope(mode.id), mode.id);
     Fly.hotDraft = FlyRules.normalizeHotPools(base);
     Fly.hotSpecialDraft = FlyRules.normalizeSpecialPunishments(game.specialPunishments || FlyStore.loadSpecials(mode.category));
     Fly.hotTierTab = game.task ? FlyRules.hotTierForCell(game.task.cell) : 0;

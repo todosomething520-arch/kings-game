@@ -44,7 +44,11 @@
     return FlyRules.normalizeDiceToggles(readJson(DICE_TOGGLE_KEY));
   }
   function diceToggleFor(mode) {
-    return FlyRules.diceToggleFor(mode, loadDiceToggles());
+    const all = loadDiceToggles();
+    if (Object.hasOwn(all, mode)) return all[mode];
+    const official = window.OfficialContent && OfficialContent.fly(mode);
+    if (official && typeof official.dice === "boolean") return official.dice;
+    return FlyRules.diceToggleFor(mode, all);
   }
   function saveDiceToggle(mode, on) {
     const all = loadDiceToggles();
@@ -64,6 +68,8 @@
         if (all[key]) return FlyRules.normalizeBoard(mode, all[key]);
       }
     }
+    const official = window.OfficialContent && OfficialContent.fly(mode);
+    if (official && Array.isArray(official.board)) return FlyRules.normalizeBoard(mode, official.board);
     return FlyRules.normalizeBoard(mode, null);
   }
   const NAME_KEY = "flychess-names-v1";
@@ -89,12 +95,20 @@
   }
 
   const HOT_DICE_KEY = "flychess-hot-dice-v1";
+  function officialPoolsFor(modeId) {
+    const official = modeId && window.OfficialContent && OfficialContent.fly(modeId);
+    return official && Array.isArray(official.pools) ? official.pools : null;
+  }
   function loadHotPools(category) {
     const cat = category || "couple";
     let all = {};
     try { all = JSON.parse(localStorage.getItem(HOT_DICE_KEY) || "{}") || {}; } catch { all = {}; }
-    if (arguments.length > 1 && arguments[1] && all["version:" + arguments[1]]) return FlyRules.normalizeHotPools(all["version:" + arguments[1]]);
-    return FlyRules.normalizeHotPools(all[cat]);
+    const scope = arguments.length > 1 ? arguments[1] : null;
+    if (scope && all["version:" + scope]) return FlyRules.normalizeHotPools(all["version:" + scope]);
+    if (all[cat]) return FlyRules.normalizeHotPools(all[cat]);
+    // Optional third argument: the mode/version id, so official per-version dice pools can apply.
+    const official = officialPoolsFor(arguments.length > 2 && arguments[2] ? arguments[2] : scope);
+    return FlyRules.normalizeHotPools(official || all[cat]);
   }
   const SPECIALS_KEY = "flychess-specials-v2";
   function loadSpecialsFor(modeId) {
@@ -111,6 +125,8 @@
       const legacy = all[(mode.category || "couple") + "__special"];
       if (Array.isArray(legacy)) return FlyRules.normalizeSpecialList(legacy, modeId);
     }
+    const official = window.OfficialContent && OfficialContent.fly(modeId);
+    if (official && Array.isArray(official.specials)) return FlyRules.normalizeSpecialList(official.specials, modeId);
     return FlyRules.defaultSpecials(modeId);
   }
   function saveSpecialsFor(modeId, specials) {
@@ -299,7 +315,7 @@
       const genders = loadGenders(mode.id);
       players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
       this.solo = {
-        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id))); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } FlyRules.applySpecialPunishments(g, loadSpecialsFor(mode.id)); return g; })(),
+        game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id), mode.id)); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } FlyRules.applySpecialPunishments(g, loadSpecialsFor(mode.id)); return g; })(),
         mode: mode.id,
       };
       this.mode = "solo";
@@ -315,6 +331,7 @@
     categoryPicker(selectedMode, pickAction) {
       const cats = FlyRules.FLY_CATEGORIES.filter((item) => item.id === "multi" || item.id === "special");
       const levels = FlyRules.FLY_LEVELS;
+      const officialName = (id, fallback) => (window.OfficialContent && OfficialContent.flyName(id)) || fallback;
       const catId = this.category === "special" ? "special" : "multi";
       const cat = cats.find((item) => item.id === catId) || cats[0];
       const legacy = [
@@ -345,10 +362,10 @@
       };
       let rows;
       if (cat.id === "special") {
-        rows = FlyRules.specialVersionList(cfg).map((v) => v.builtin ? fixedRow(v.id, v.emoji || "🎲", v.name, FlyRules.modeById(v.id).hint, "fly-version-" + v.id) : customRow(v)).join("")
-          + levels.filter((level) => level.id === "mix" || level.id === "custom").map((level) => builtinShareRow("special-" + level.id, level.icon, level.name, level.hint, "fly-level-" + level.id)).join("");
+        rows = FlyRules.specialVersionList(cfg).map((v) => v.builtin ? fixedRow(v.id, v.emoji || "🎲", officialName(v.id, v.name), FlyRules.modeById(v.id).hint, "fly-version-" + v.id) : customRow(v)).join("")
+          + levels.filter((level) => level.id === "mix" || level.id === "custom").map((level) => builtinShareRow("special-" + level.id, level.icon, officialName("special-" + level.id, level.name), level.hint, "fly-level-" + level.id)).join("");
       } else {
-        rows = levels.map((level) => builtinShareRow(cat.id + "-" + level.id, level.icon, level.name, level.hint, "fly-level-" + level.id)).join("")
+        rows = levels.map((level) => builtinShareRow(cat.id + "-" + level.id, level.icon, officialName(cat.id + "-" + level.id, level.name), level.hint, "fly-level-" + level.id)).join("")
           + FlyRules.multiVersionList(cfg).map(customRow).join("");
       }
       const editTools = editing ? '<div class="fly-version-tools">'

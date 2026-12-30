@@ -1526,3 +1526,23 @@ body .fly-modal textarea { font-size: 16px; }
 .bald-q-dice-row { flex-wrap: wrap; align-items: flex-start; }
 .bald-q-four { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; justify-items: center; }
 @media (prefers-reduced-motion: reduce) { .dice-3d.is-landed .d3-die { animation: none; } }
+
+/* 光頭骰子模式選擇：情趣模式放最上面的大卡片 */
+.bald-mode-picker { display: grid; gap: 8px; margin: 12px 0; }
+.bald-mode-hero { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 16px 14px; border-radius: 16px; border: 2px solid #ff4d8d; background: #3a1530; color: #fff; cursor: pointer; }
+.bald-mode-hero.is-on { background: #5a1d45; outline: 2px solid #ffd166; outline-offset: 1px; }
+.bald-mode-hero-icon { font-size: 2rem; line-height: 1; }
+.bald-mode-hero-text { display: grid; gap: 3px; flex: 1; }
+.bald-mode-hero-text b { font-size: 1.35rem; }
+.bald-mode-hero-text small { color: #ffd6e7; font-size: 0.85rem; }
+.bald-mode-hero-go { font-size: 1.6rem; color: #ffd6e7; }
+.bald-mode-minor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bald-mode-small { display: grid; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18); background: #1b1428; color: var(--muted); cursor: pointer; }
+.bald-mode-small b { font-size: 0.9rem; color: #e8e0f0; }
+.bald-mode-small small { font-size: 0.74rem; }
+.bald-mode-small.is-on { border-color: #ff4d8d; background: #2a1630; }
+
+#admin-link { font-size: 0.78rem; padding: 4px 6px; white-space: nowrap; text-decoration: none; border: 1px solid #ffd166; border-radius: 8px; color: #ffd166; }
+#admin-link[hidden] { display: none; }
+@media (max-width: 430px) { .topbar:has(#admin-link:not([hidden])) { gap: 6px; } .topbar:has(#admin-link:not([hidden])) .top-actions { gap: 4px; } .topbar:has(#admin-link:not([hidden])) .brand-name { font-size: 0.74rem; } }
+@media (max-width: 430px) { .topbar:has(#admin-link:not([hidden])) .brand-name { display: none; } }
