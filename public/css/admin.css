@@ -34,3 +34,8 @@ button.danger { border-color: #ff6b6b; color: #ffb3b3; }
 .adm-check { display: flex; align-items: center; gap: 8px; }
 .adm-check input { width: auto; }
 h3.adm-h { font-size: 0.98rem; margin: 6px 0 0; }
+
+.adm-import { display: grid; gap: 4px; justify-items: start; }
+.adm-import .adm-note { margin: 0; }
+.adm-import-top { margin: 12px 0; padding: 10px; border: 1px solid #3a2a4d; border-radius: 12px; background: #1d142b; }
+.adm-import-ok { color: #9be7b0; }

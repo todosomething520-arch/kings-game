@@ -14,6 +14,33 @@
   const drafts = {}; // section -> id -> draft
   const resetArmed = {};
   const status = {};
+  const importInfo = {};
+  let importAllArmed = false;
+  let importAllStatus = "";
+
+  function localStorageRef() {
+    try { return window.localStorage; } catch { return null; }
+  }
+
+  function importHtml(section, id) {
+    const info = importInfo[section + ":" + id];
+    return '<div class="adm-import"><button type="button" data-act="import" data-section="' + section + '" data-id="' + esc(id) + '" data-testid="admin-import-' + section + "-" + esc(id) + '">帶入這支手機的設定</button>'
+      + (info ? '<p class="adm-note' + (info.imported ? " adm-import-ok" : "") + '" role="status" data-testid="admin-import-status-' + section + "-" + esc(id) + '">' + esc(info.message) + "</p>" : "")
+      + "</div>";
+  }
+
+  function importBadge(section, id) {
+    const info = importInfo[section + ":" + id];
+    return info && info.imported ? '<span class="adm-badge">已帶入・未儲存</span>' : "";
+  }
+
+  function importTopHtml() {
+    return '<div class="adm-import adm-import-top">'
+      + (importAllArmed
+        ? '<p class="adm-note">要把這支手機儲存的設定帶入所有版本嗎？會覆蓋目前編輯中的對應內容，但還不會發布。手機上的資料不會被修改。</p><div class="adm-row"><button type="button" class="primary" data-act="import-all-yes" data-testid="admin-import-all-yes">確定全部帶入</button><button type="button" data-act="import-all-no">取消</button></div>'
+        : '<button type="button" class="primary" data-act="import-all" data-testid="admin-import-all">全部帶入這支手機的設定</button>')
+      + '<p class="adm-note" role="status" data-testid="admin-import-all-status">' + esc(importAllStatus || "只讀取這個瀏覽器裡儲存的設定。帶入後，仍要按各區的儲存按鈕才會發布。") + "</p></div>";
+  }
 
   function autoSizeTextarea(el) {
     if (!el || el.tagName !== "TEXTAREA") return;
@@ -107,8 +134,8 @@
       const f = (k, name) => '<label class="adm-field"><span class="adm-label">' + name + '</span>' + ta("fly-" + id + "-" + key + "-" + t + "-" + k, pools[k].join("\n"), 'data-fly="' + id + '" data-pool="' + key + '" data-tier="' + t + '" data-pkey="' + k + '"') + "</label>";
       return '<div class="adm-tier"><b>' + esc(tier.name + "（" + tier.range + "）") + "</b>" + f("actions", "動作") + f("parts", "部位") + f("durations", "時數／次數") + "</div>";
     }).join("");
-    return '<details class="adm-item" data-testid="admin-fly-' + id + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride("fly", id) ? '<span class="adm-badge">已修改</span>' : "") + "</summary>"
-      + '<div class="adm-item-body">'
+    return '<details class="adm-item" data-testid="admin-fly-' + id + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride("fly", id) ? '<span class="adm-badge">已修改</span>' : "") + importBadge("fly", id) + "</summary>"
+      + '<div class="adm-item-body">' + importHtml("fly", id)
       + '<label class="adm-field"><span class="adm-label">顯示名稱（內部代碼 ' + esc(id) + ' 不變）</span><input data-fly="' + id + '" data-name maxlength="12" value="' + esc(d.name) + '" data-testid="admin-fly-name-' + id + '" /></label>'
       + '<div class="adm-row"><button type="button" data-act="bulk-toggle" data-id="' + id + '" data-testid="admin-fly-bulk-' + id + '">批次貼上／批次修改 50 格</button></div>'
       + (d.bulkOpen ? '<div class="adm-special"><p class="adm-note">一行一格，共 50 格。可保留 1. 這樣的編號。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。</p>' + ta("fly-" + id + "-bulk", d.bulkText, 'data-fly="' + id + '" data-bulk rows="12"') + '<button type="button" data-act="bulk-apply" data-id="' + id + '">套用到下面 50 格</button></div>' : "")
@@ -141,7 +168,7 @@
       body += '<label class="adm-field"><span class="adm-label">真心話（一行一條）</span>' + ta(section + "-" + id + "-t", d.truths, 'data-list="' + section + '" data-id="' + id + '" data-truths rows="6"') + "</label>";
       body += '<label class="adm-field"><span class="adm-label">大冒險（一行一條）</span>' + ta(section + "-" + id + "-d", d.dares, 'data-list="' + section + '" data-id="' + id + '" data-dares rows="6"') + "</label>";
     }
-    return '<details class="adm-item" data-testid="admin-' + section + "-" + id.replace(":", "-") + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride(section, id) ? '<span class="adm-badge">已修改</span>' : "") + '</summary><div class="adm-item-body">' + body + resetHtml(section, id) + "</div></details>";
+    return '<details class="adm-item" data-testid="admin-' + section + "-" + id.replace(":", "-") + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride(section, id) ? '<span class="adm-badge">已修改</span>' : "") + importBadge(section, id) + '</summary><div class="adm-item-body">' + importHtml(section, id) + body + resetHtml(section, id) + "</div></details>";
   }
 
   function sectionHtml(section, title, inner, note) {
@@ -158,6 +185,7 @@
     const top = doc ? doc.scrollTop : 0;
     let html = '<p class="adm-note">這裡修改的是官方原始版本，儲存後所有玩家都會看到。玩家自己在手機上改過的內容仍以玩家自己的為準。名稱修改後，內部代碼不變，玩家已儲存的內容仍對應原本版本。</p>';
     if (data.source === "default" || data.source === "stale") html += '<p class="adm-note">注意：目前讀不到官方儲存空間，顯示的是' + (data.source === "stale" ? "上次讀到的內容" : "出廠預設") + "。</p>";
+    html += importTopHtml();
     if (!data.storeReady) html += '<p class="adm-note">官方儲存空間尚未設定，暫時無法儲存。</p>';
     const flyInner = FLY_GROUPS.map((g) => '<h3 class="adm-h">' + g.title + "</h3>" + g.ids.map(([id, name]) => flyItemHtml(id, name)).join("")).join("");
     html += sectionHtml("fly", "飛行棋原始版本", flyInner, "情趣 5 個、特殊 8 個原始版本：名稱、50 格、特別處罰、四骰預設與各段內容。");
@@ -251,6 +279,9 @@
     try {
       const res = await api("/api/admin/content", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ section, items }) });
       data.content = res.content;
+      for (const id of ids) {
+        if (!onlyResetId || id === onlyResetId) delete importInfo[section + ":" + id];
+      }
       if (onlyResetId) drafts[section][onlyResetId] = section === "fly" ? flyDraft(onlyResetId) : listDraft(section, onlyResetId);
       status[section] = { text: onlyResetId ? "已還原官方出廠預設" : "已儲存，所有玩家重新整理後生效" };
     } catch (err) {
@@ -288,6 +319,31 @@
     const act = btn.dataset.act;
     const id = btn.dataset.id;
     const section = btn.dataset.section;
+    if (act === "import" || act === "import-all" || act === "import-all-yes" || act === "import-all-no") {
+      for (const flyId of idsOf("fly")) syncFly(flyId);
+      const read = (sec, itemId) => {
+        importInfo[sec + ":" + itemId] = window.AdminLocal.applyLocal(localStorageRef(), R, sec, itemId, drafts[sec][itemId], data.content);
+        return importInfo[sec + ":" + itemId].imported;
+      };
+      if (act === "import") read(section, id);
+      else if (act === "import-all") importAllArmed = true;
+      else if (act === "import-all-no") importAllArmed = false;
+      else {
+        importAllArmed = false;
+        let total = 0;
+        for (const sec of ["fly", "bald", "kings", "truth"]) {
+          let count = 0;
+          for (const itemId of idsOf(sec)) if (read(sec, itemId)) count += 1;
+          total += count;
+          if (count) status[sec] = { text: "已帶入 " + count + " 個版本，尚未發布，按這裡的儲存才會生效" };
+        }
+        importAllStatus = total
+          ? "已從這支手機帶入 " + total + " 個版本。尚未發布，請到各區下方按儲存。"
+          : "這支手機沒有改過任何版本。";
+      }
+      render();
+      return;
+    }
     if (act === "save") return saveSection(section);
     if (act === "reset") { resetArmed[section + ":" + id] = true; render(); return; }
     if (act === "reset-no") { delete resetArmed[section + ":" + id]; render(); return; }
