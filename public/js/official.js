@@ -18,13 +18,43 @@
     return s && typeof s === "object" ? s : {};
   }
 
+  // Personal names for the built-in 自訂 slots, stored separately from existing game data.
+  const PERSONAL_NAMES_KEY = "party-custom-version-names-v1";
+  function personalAllowed(game, id) {
+    return (game === "flychess" && (id === "multi-custom" || id === "special-custom")) || (game === "balddice" && id === "custom");
+  }
+  function readPersonalNames() {
+    try {
+      const v = JSON.parse(localStorage.getItem(PERSONAL_NAMES_KEY) || "{}");
+      return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    } catch { return {}; }
+  }
+  function personalName(game, id) {
+    if (!personalAllowed(game, id)) return "";
+    const group = readPersonalNames()[game];
+    const v = group && typeof group === "object" ? group[id] : "";
+    return typeof v === "string" ? v : "";
+  }
+
   const api = {
+    personalName(game, id) { return personalName(game, id); },
+    renamePersonal(game, id, value) {
+      if (!personalAllowed(game, id)) return false;
+      const name = [...String(value ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim()].slice(0, 12).join("");
+      if (!name || name === personalName(game, id)) return false;
+      const all = readPersonalNames();
+      if (!all[game] || typeof all[game] !== "object" || Array.isArray(all[game])) all[game] = {};
+      all[game][id] = name;
+      try { localStorage.setItem(PERSONAL_NAMES_KEY, JSON.stringify(all)); } catch { return false; }
+      applyNames();
+      return true;
+    },
     get content() { return state.content; },
     get loaded() { return state.loaded; },
     fly(id) { return section("fly")[id] || null; },
-    flyName(id) { const item = section("fly")[id]; return item && item.name ? item.name : ""; },
+    flyName(id) { const own = personalName("flychess", id); if (own) return own; const item = section("fly")[id]; return item && item.name ? item.name : ""; },
     bald(id) { return section("bald")[id] || null; },
-    baldName(id) { const item = section("bald")[id]; return item && item.name ? item.name : ""; },
+    baldName(id) { const own = personalName("balddice", id); if (own) return own; const item = section("bald")[id]; return item && item.name ? item.name : ""; },
     onLoad(fn) { if (state.loaded) fn(); else listeners.push(fn); },
     apply(content) {
       if (content && typeof content === "object") state.content = content;
@@ -130,6 +160,8 @@
       if (parsed && typeof parsed === "object") state.content = parsed;
     }
   } catch { /* ignore */ }
+
+  applyNames();
 
   api.ready = fetch("/api/official-content", { credentials: "same-origin" })
     .then((res) => (res.ok ? res.json() : null))

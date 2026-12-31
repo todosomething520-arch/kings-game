@@ -1076,6 +1076,11 @@
   });
 
   document.addEventListener("change", (event) => {
+    if (event.target?.id?.startsWith("bald-ver-name-")) {
+      Bald.renameVersion(event.target.id.slice("bald-ver-name-".length), event.target.value);
+      paint();
+      return;
+    }
     if (event.target?.classList?.contains("fly-version-name")) {
       if (commitVersionNames()) { paint(); void syncSpecialVersionsOnline(); }
       return;
@@ -1494,8 +1499,16 @@
   function commitVersionNames() {
     let cfg = FlyStore.loadSpecialVersions();
     let changed = false;
+    let personalChanged = false;
     document.querySelectorAll(".fly-version-name").forEach((input) => {
       const id = input.dataset.versionId;
+      if (id === "multi-custom" || id === "special-custom") {
+        const clean = FlyRules.cleanVersionName(input.value, "");
+        if (clean && window.OfficialContent && clean !== (OfficialContent.flyName(id) || "自訂")) {
+          if (OfficialContent.renamePersonal("flychess", id, clean)) personalChanged = true;
+        }
+        return;
+      }
       const current = [...FlyRules.specialVersionList(cfg, true), ...FlyRules.multiVersionList(cfg)].find((v) => v.id === id);
       const name = FlyRules.cleanVersionName(input.value, "");
       if (!current || !name || name === current.name) return;
@@ -1503,7 +1516,7 @@
       changed = true;
     });
     if (changed) FlyStore.saveSpecialVersions(cfg);
-    return changed;
+    return changed || personalChanged;
   }
 
   async function syncSpecialVersionsOnline() {
@@ -1542,7 +1555,8 @@
     const found = [...FlyRules.specialVersionList(store, true), ...FlyRules.multiVersionList(store)].find((v) => v.id === modeId);
     if (found) return found.name;
     const mode = FlyRules.modeById(modeId);
-    return mode.level === "custom" ? "自訂" : mode.name;
+    if (mode.level === "custom") return (window.OfficialContent && OfficialContent.flyName(modeId)) || "自訂";
+    return mode.name;
   }
 
   async function openFlyShare(modeId) {

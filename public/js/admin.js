@@ -4,10 +4,10 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const FLY_GROUPS = [
-    { title: "情趣", ids: [["multi-simple", "單純"], ["multi-warm", "熱情"], ["multi-hot", "火辣"], ["multi-mix", "熱門"], ["multi-custom", "自訂"]] },
-    { title: "特殊", ids: [["special-ktv", "KTV版"], ["special-private", "私密派對版"], ["special-sub", "女M版"], ["special-sm", "SM版"], ["special-double", "雙飛"], ["special-trio", "3P版"], ["special-mix", "熱門"], ["special-custom", "自訂"]] },
+    { title: "情趣", ids: [["multi-simple", "單純"], ["multi-warm", "熱情"], ["multi-hot", "火辣"], ["multi-mix", "熱門"]] },
+    { title: "特殊", ids: [["special-ktv", "KTV版"], ["special-private", "私密派對版"], ["special-sub", "女M版"], ["special-sm", "SM版"], ["special-double", "雙飛"], ["special-trio", "3P版"], ["special-mix", "熱門"]] },
   ];
-  const BALD = [["fly:couple-simple", "單純"], ["fly:couple-warm", "熱情"], ["fly:couple-hot", "火辣版"], ["fly:ktv", "KTV版"], ["fly:private", "私密派對版"], ["fly:sub", "女M版"], ["fly:sm", "SM版"], ["fly:double", "雙飛"], ["fly:trio", "3P版"], ["fly:couple-mix", "熱門"], ["custom", "自訂"]];
+  const BALD = [["fly:couple-simple", "單純"], ["fly:couple-warm", "熱情"], ["fly:couple-hot", "火辣版"], ["fly:ktv", "KTV版"], ["fly:private", "私密派對版"], ["fly:sub", "女M版"], ["fly:sm", "SM版"], ["fly:double", "雙飛"], ["fly:trio", "3P版"], ["fly:couple-mix", "熱門"]];
   const LEVELS = ["lv1", "lv2", "lv3", "lv4", "lv5"];
 
   let data = null; // { content, defaults }
@@ -188,7 +188,7 @@
     html += importTopHtml();
     if (!data.storeReady) html += '<p class="adm-note">官方儲存空間尚未設定，暫時無法儲存。</p>';
     const flyInner = FLY_GROUPS.map((g) => '<h3 class="adm-h">' + g.title + "</h3>" + g.ids.map(([id, name]) => flyItemHtml(id, name)).join("")).join("");
-    html += sectionHtml("fly", "飛行棋原始版本", flyInner, "情趣 5 個、特殊 8 個原始版本：名稱、50 格、特別處罰、四骰預設與各段內容。");
+    html += sectionHtml("fly", "飛行棋原始版本", flyInner, "情趣 4 個、特殊 7 個原始版本：「自訂」屬於玩家個人版本，不在這裡設定。名稱、50 格、特別處罰、四骰預設與各段內容。");
     html += sectionHtml("bald", "光頭骰子情趣模式原始版本", BALD.map(([id, name]) => listItemHtml("bald", id, name)).join(""), "處罰卡片留空時，會跟隨飛行棋同版本的目前內容。填入卡片後，就改用這裡的官方內容。");
     html += sectionHtml("kings", "國王遊戲關卡", LEVELS.map((id) => listItemHtml("kings", id, data.defaults.kings[id].name)).join(""));
     html += sectionHtml("truth", "真心話大冒險關卡", LEVELS.map((id) => listItemHtml("truth", id, data.defaults.truth[id].name)).join(""));

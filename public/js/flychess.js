@@ -348,7 +348,7 @@
       const builtinShareRow = (id, icon, name, hint, testid) => {
         const row = fixedRow(id, icon, name, hint, testid);
         if (!editing || !/-custom$/.test(id)) return row;
-        return '<div class="fly-version-edit is-fixed" data-testid="fly-version-edit-' + id + '"><span class="fly-version-fixed-name">' + icon + ' ' + KG.esc(name) + '</span><button type="button" class="fly-version-mini" data-action="fly-share" data-mode="' + id + '" data-testid="fly-share-' + id + '">分享</button><span class="fly-version-lock">🔒 原始</span></div>';
+        return '<div class="fly-version-edit" data-testid="fly-version-edit-' + id + '"><input id="fly-version-name-' + id + '" class="fly-version-name" maxlength="12" value="' + KG.esc(name) + '" data-version-id="' + id + '" aria-label="版本名稱" data-testid="fly-version-name-' + id + '" /><button type="button" class="fly-version-mini" data-action="fly-share" data-mode="' + id + '" data-testid="fly-share-' + id + '">分享</button></div>';
       };
       const customRow = (v) => {
         if (!editing) return '<button type="button" class="fly-level ' + (selectedMode === v.id ? "is-on" : "") + '" data-action="' + pickAction + '" data-mode="' + v.id + '" data-testid="fly-version-' + v.id + '"><span>' + (v.emoji || "🎲") + '</span><b>' + KG.esc(v.name) + '</b><small>' + KG.esc(FlyRules.modeById(v.id).hint) + '</small></button>';

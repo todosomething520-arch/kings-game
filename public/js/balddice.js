@@ -357,6 +357,10 @@
       this.versionAddOpen = false;
     },
     renameVersion(id, name) {
+      if (id === "custom") {
+        if (window.OfficialContent) OfficialContent.renamePersonal("balddice", "custom", name);
+        return;
+      }
       this.q();
       const v = (this.qsetup.versions || []).find((x) => x.id === id);
       if (!v) return;
@@ -842,7 +846,7 @@
         ? '<p class="fine" data-testid="bald-q-source-hint">預設內容與飛行棋同版本相同。' + (hasOverride ? "此版本已儲存光頭骰子自己的修改，修改不會影響飛行棋。" : "尚未修改時，會自動跟著飛行棋的內容更新。") + '</p>'
         : "";
       const reset = c.builtin
-        ? '<div class="bald-builtin-tools"><span class="fine" data-testid="bald-q-builtin-lock">🔒 原始版本（名稱固定）</span>'
+        ? '<div class="bald-builtin-tools">' + (c.versionId === "custom" ? '<span class="fine" data-testid="bald-q-custom-note">我的自訂版本</span>' : '<span class="fine" data-testid="bald-q-builtin-lock">🔒 原始版本（名稱固定）</span>')
           + '<button type="button" class="fly-version-mini" data-action="bq-cards-reset" data-testid="bald-q-cards-reset">還原預設</button></div>'
           + (c.resetConfirm ? '<div class="hot-reset-confirm" data-testid="bald-q-cards-reset-confirm"><p>確定要把「' + esc((this.versionInfo(c.versionId) || {}).name || "") + '」的處罰卡片還原成預設嗎？</p>'
             + '<div class="hot-reset-confirm-btns"><button type="button" class="btn hot-reset-yes" data-action="bq-cards-reset-yes" data-testid="bald-q-cards-reset-yes">確定還原</button>'
@@ -882,6 +886,7 @@
       const rows = list.map((v) => {
         const tid = v.id.replace(":", "-");
         if (editing) {
+          if (v.id === "custom") return '<div class="fly-version-edit" data-testid="bald-ver-' + tid + '"><input id="bald-ver-name-custom" class="fly-version-name" maxlength="12" value="' + KG.esc(v.name) + '" aria-label="版本名稱" data-testid="bald-ver-name-custom" /></div>';
           if (v.builtin) return '<div class="fly-version-edit is-fixed" data-testid="bald-ver-' + tid + '"><span class="fly-version-fixed-name">🎲 ' + KG.esc(v.name) + '</span><span class="fly-version-lock">🔒 原始版本（名稱固定）</span></div>';
           const confirm = this.versionDeleteConfirm === v.id
             ? '<div class="fly-version-confirm" data-testid="bald-ver-delete-confirm"><p>確定刪除「' + KG.esc(v.name) + '」？這個版本的處罰卡片要一起刪除嗎？</p>'
@@ -895,7 +900,7 @@
         let override = null;
         if (v.builtin) { try { override = BaldRules.baldBuiltinOverride(localStorage, v.id); } catch { /* use default */ } }
         const count = v.builtin ? (override ? BaldRules.drawableCards(override).length : this.versionCards(v.id).length) : deck ? deck.cards.length : (v.cards || []).length;
-        return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.builtin ? "🔒 原始版本（名稱固定）" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
+        return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.id === "custom" ? "我的自訂版本" : v.builtin ? "🔒 原始版本（名稱固定）" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
       }).join("");
       const bases = list.map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
       const add = this.versionAddOpen
