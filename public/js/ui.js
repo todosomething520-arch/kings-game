@@ -66,10 +66,12 @@
   }
 
   function levelPicker(draft) {
-    const buttons = Deck.levels().map((item) => {
+    const renderItem = (item) => {
       const pressed = draft.intensity === item.id && draft.mode === "deck";
       return `<button type="button" class="level-btn heat-${item.heat} ${pressed ? "is-on" : ""}" data-action="set-intensity" data-intensity="${item.id}" aria-pressed="${pressed}"><b>Lv${item.heat}</b><span>${esc(item.name)}</span></button>`;
-    }).join("");
+    };
+    if (window.VersionOrder) return VersionOrder.levels("kings", Deck.levels(), renderItem);
+    const buttons = Deck.levels().map(renderItem).join("");
     return `<div class="level-picker" data-testid="level-picker" role="group" aria-label="懲罰等級">${buttons}</div>`;
   }
 

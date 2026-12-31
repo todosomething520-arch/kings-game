@@ -201,10 +201,13 @@
     },
 
     settingsHtml(mode, level) {
-      const levels = TodDeck.todLevelMeta(loadDeck()).map((item) => (
+      const renderItem = (item) => (
         `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>Lv${item.heat}</b><span>${KG.esc(item.name)}</span></button>`
-      )).join("");
-      return `<div class="level-picker" data-testid="tod-level-picker">${levels}</div>
+      );
+      const picker = window.VersionOrder
+        ? VersionOrder.levels("truth", TodDeck.todLevelMeta(loadDeck()), renderItem)
+        : '<div class="level-picker" data-testid="tod-level-picker">' + TodDeck.todLevelMeta(loadDeck()).map(renderItem).join("") + '</div>';
+      return `${picker}
         <div class="btn-row">
           <button type="button" class="btn ${mode === "random" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="random">隨機抽人</button>
           <button type="button" class="btn ${mode === "sequential" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="sequential">依序輪流</button>

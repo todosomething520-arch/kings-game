@@ -1580,3 +1580,13 @@ body .fly-modal textarea { font-size: 16px; }
 .share-comment p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .share-comments-title { margin: 6px 0 0; font-size: 1rem; }
 .share-more-bottom { justify-self: start; }
+
+/* Custom version ordering */
+.fly-version-edit.has-move { flex-wrap: wrap; }
+.fly-version-edit.has-move > .fly-version-name { flex: 1 1 120px; }
+.fly-version-edit.has-move > .fly-version-fixed-name { flex: 1 1 auto; }
+.version-moves { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+.version-move { box-sizing: border-box; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 8px; border: 1px solid #ffffff40; background: #25212f; color: #fff; font-size: 13px; cursor: pointer; }
+.version-move:disabled { opacity: 0.35; cursor: default; }
+.version-level-wrap { margin-bottom: 10px; }
+.version-level-wrap .fly-version-mini { min-height: 40px; min-width: 40px; }

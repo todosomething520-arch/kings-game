@@ -879,11 +879,15 @@
     qingquSetupHtml() {
       const s = this.q();
       this.ensureVersionDecks();
-      const list = BaldRules.baldVersionList(this.qsetup || s);
+      const rawList = BaldRules.baldVersionList(this.qsetup || s);
+      const baldEntry = (v, html) => ({ id: v.id, name: v.name, custom: !v.builtin || v.id === "custom", html });
+      const list = window.VersionOrder ? VersionOrder.order("balddice-qingqu", rawList.map((v) => baldEntry(v, ""))).map((e) => rawList.find((v) => v.id === e.id)) : rawList;
+      const baldEntries = [];
       const active = this.qsetup.activeVersion || "custom";
       const store = this.dstore();
       const editing = Boolean(this.qVersionEdit);
-      const rows = list.map((v) => {
+      list.forEach((v) => {
+        baldEntries.push(baldEntry(v, (() => {
         const tid = v.id.replace(":", "-");
         if (editing) {
           if (v.id === "custom") return '<div class="fly-version-edit" data-testid="bald-ver-' + tid + '"><input id="bald-ver-name-custom" class="fly-version-name" maxlength="12" value="' + KG.esc(v.name) + '" aria-label="版本名稱" data-testid="bald-ver-name-custom" /></div>';
@@ -901,7 +905,9 @@
         if (v.builtin) { try { override = BaldRules.baldBuiltinOverride(localStorage, v.id); } catch { /* use default */ } }
         const count = v.builtin ? (override ? BaldRules.drawableCards(override).length : this.versionCards(v.id).length) : deck ? deck.cards.length : (v.cards || []).length;
         return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.id === "custom" ? "我的自訂版本" : v.builtin ? "🔒 原始版本（名稱固定）" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
-      }).join("");
+        })()));
+      });
+      const rows = window.VersionOrder ? VersionOrder.rows("balddice-qingqu", baldEntries, editing) : baldEntries.map((e) => e.html).join("");
       const bases = list.map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
       const add = this.versionAddOpen
         ? '<div class="fly-version-tools" data-testid="bald-ver-add-panel"><label class="field"><span class="field-label">以哪個版本為底</span><select id="bald-ver-base" data-testid="bald-ver-base"><option value="blank">空白</option>' + bases + '</select></label><button type="button" class="btn btn-primary" data-action="bald-ver-add-yes" data-testid="bald-ver-add-yes">新增</button></div>'

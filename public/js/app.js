@@ -626,6 +626,24 @@
   }
 
   async function route(action, el) {
+    if (action === "version-move" || action === "version-order-edit") {
+      if (action === "version-move") {
+        const active = document.activeElement;
+        document.querySelectorAll('.fly-version-name[id^="bald-ver-name-"]').forEach((input) => {
+          const id = input.id.slice("bald-ver-name-".length);
+          const current = Bald.versionInfo(id);
+          if (current && input.value.trim() && input.value.trim() !== current.name) Bald.renameVersion(id, input.value);
+        });
+        commitVersionNames();
+        if (active?.classList?.contains("fly-version-name")) active.blur();
+        if (!document.body.contains(el)) {
+          const key = el.dataset.orderList, id = el.dataset.orderId, dir = el.dataset.orderDir;
+          el = [...document.querySelectorAll('[data-action="version-move"]')].find((b) => b.dataset.orderList === key && b.dataset.orderId === id && b.dataset.orderDir === dir) || el;
+        }
+      }
+      VersionOrder.handle(el);
+      return;
+    }
     if (action.startsWith("bq-")) return Bald.qAction(action, el);
     if (action === "confirm-yes") return KG.closeModal(true);
     if (action === "confirm-no" || action === "close-modal") return KG.closeModal(false);

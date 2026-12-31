@@ -360,14 +360,23 @@
             : '<button type="button" class="fly-version-del" data-action="fly-version-delete" data-id="' + v.id + '" data-testid="fly-version-delete-' + v.id + '">刪除</button>')
           + '</div>';
       };
-      let rows;
+      const levelEntry = (level) => {
+        const id = cat.id + "-" + level.id;
+        const name = officialName(id, level.name);
+        return { id, name, custom: level.id === "custom", html: builtinShareRow(id, level.icon, name, level.hint, "fly-level-" + level.id) };
+      };
+      const customEntry = (v) => ({ id: v.id, name: v.name, custom: true, html: customRow(v) });
+      let entries;
       if (cat.id === "special") {
-        rows = FlyRules.specialVersionList(cfg).map((v) => v.builtin ? fixedRow(v.id, v.emoji || "🎲", officialName(v.id, v.name), FlyRules.modeById(v.id).hint, "fly-version-" + v.id) : customRow(v)).join("")
-          + levels.filter((level) => level.id === "mix" || level.id === "custom").map((level) => builtinShareRow("special-" + level.id, level.icon, officialName("special-" + level.id, level.name), level.hint, "fly-level-" + level.id)).join("");
+        entries = FlyRules.specialVersionList(cfg).map((v) => {
+          if (!v.builtin) return customEntry(v);
+          const name = officialName(v.id, v.name);
+          return { id: v.id, name, custom: false, html: fixedRow(v.id, v.emoji || "🎲", name, FlyRules.modeById(v.id).hint, "fly-version-" + v.id) };
+        }).concat(levels.filter((level) => level.id === "mix" || level.id === "custom").map(levelEntry));
       } else {
-        rows = levels.map((level) => builtinShareRow(cat.id + "-" + level.id, level.icon, officialName(cat.id + "-" + level.id, level.name), level.hint, "fly-level-" + level.id)).join("")
-          + FlyRules.multiVersionList(cfg).map(customRow).join("");
+        entries = levels.map(levelEntry).concat(FlyRules.multiVersionList(cfg).map(customEntry));
       }
+      const rows = window.VersionOrder ? VersionOrder.rows("flychess-" + cat.id, entries, editing) : entries.map((e) => e.html).join("");
       const editTools = editing ? '<div class="fly-version-tools">'
           + '<div class="fly-version-add">'
             + '<input id="fly-version-new-name" maxlength="12" placeholder="新版本名稱" aria-label="新版本名稱" data-testid="fly-version-new-name" value="' + KG.esc(this.specialNewName || "") + '" />'
