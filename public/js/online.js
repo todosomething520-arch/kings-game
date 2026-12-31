@@ -47,6 +47,9 @@
       const prev = this.state;
       const screenChanged = !prev || prev.status !== state.status || prev.round !== state.round || prev.dealId !== state.dealId;
       this.state = state;
+      if (window.DeckVersions) {
+        DeckVersions.setRoom("kings", { versions: state.deckVersions || [], removed: state.deckRemoved || [], legacy: state.customDeck || null, isHost: Boolean(state.you?.isHost) });
+      }
       if (state.status === "command" && state.you?.card?.role === "king") {
         const key = `${state.code}:${state.dealId}`;
         if (this.draftKey !== key) {
@@ -78,6 +81,7 @@
       }
       if (this.deckSyncKey === `${localKey}:sent`) return;
       this.deckSyncKey = `${localKey}:sent`;
+      if (window.DeckVersions) this.emit("deck:versions", DeckVersions.syncPayload("kings")).catch(() => {});
       this.emit("deck:update", local).then((res) => {
         if (!res?.ok) {
           this.deckSyncKey = "";
@@ -113,6 +117,7 @@
     leave() {
       this.active = false;
       this.state = null;
+      if (window.DeckVersions) DeckVersions.setRoom("kings", null);
       this.clearSession();
       this.socket.emit("room:leave", {});
       window.App.showHome({ resetScroll: true, clearUrl: true });

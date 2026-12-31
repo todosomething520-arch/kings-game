@@ -94,9 +94,9 @@
   function levels(key, items, renderItem) {
     const editing = Boolean(levelEdit.get(key));
     const entries = items.map((item) => {
-      const custom = item.id === "lv6" || item.id === "lv7";
+      const custom = Boolean(item.custom);
       const html = editing
-        ? '<div class="fly-version-edit' + (custom ? "" : " is-fixed") + '"><span class="fly-version-fixed-name">Lv' + esc(item.heat) + " " + esc(item.name) + '</span>' + (custom ? "" : '<span class="fly-version-lock">🔒 原始</span>') + '</div>'
+        ? '<div class="fly-version-edit' + (custom ? "" : " is-fixed") + '"><span class="fly-version-fixed-name">' + (item.custom ? "自訂 " : "Lv" + esc(item.heat) + " ") + esc(item.name) + '</span>' + (custom ? "" : '<span class="fly-version-lock">🔒 原始</span>') + '</div>'
         : renderItem(item);
       return { id: item.id, name: item.name, custom, html };
     });

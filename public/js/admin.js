@@ -157,16 +157,38 @@
     return '<div class="adm-row"><button type="button" data-act="reset" data-section="' + section + '" data-id="' + id + '" data-testid="admin-reset-' + section + "-" + id + '">還原官方出廠預設</button></div>';
   }
 
+  const splitLines = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  function perItemHtml(section, id, field, text, max) {
+    const list = splitLines(text);
+    const rows = list.map((line, i) => '<div class="adm-special dv-admin-item"><textarea id="adm-' + section + "-" + id + "-" + field + "-" + i + '" data-peritem="' + section + '" data-id="' + id + '" data-field="' + field + '" data-index="' + i + '" maxlength="' + max + '" rows="1">' + esc(line) + "</textarea>"
+      + '<button type="button" class="danger" data-act="peritem-del" data-section="' + section + '" data-id="' + id + '" data-field="' + field + '" data-index="' + i + '">刪除</button></div>').join("");
+    return '<div class="adm-peritem" data-testid="admin-peritem-' + section + "-" + id + "-" + field + '">' + (rows || '<p class="adm-note">目前沒有內容。</p>')
+      + '<button type="button" data-act="peritem-add" data-section="' + section + '" data-id="' + id + '" data-field="' + field + '">＋新增一條</button></div>';
+  }
+  function listModeHtml(section, id, d) {
+    const each = Boolean(d.perItem);
+    const toggle = '<div class="adm-row"><button type="button" data-act="peritem-toggle" data-section="' + section + '" data-id="' + id + '" data-testid="admin-peritem-toggle-' + section + "-" + id + '">' + (each ? "改用批次貼上／批次修改" : "逐條編輯") + "</button>"
+      + '<span class="adm-note">' + (each ? "逐條編輯中" : "批次：一行一條") + "</span></div>";
+    return { each, toggle };
+  }
+
   function listItemHtml(section, id, factoryName) {
     const d = drafts[section][id];
     let body = '<label class="adm-field"><span class="adm-label">顯示名稱（內部代碼 ' + esc(id) + ' 不變）</span><input data-list="' + section + '" data-id="' + id + '" data-name maxlength="' + (section === "bald" ? 12 : 8) + '" value="' + esc(d.name) + '" /></label>';
     if (section === "bald") {
       body += '<label class="adm-field"><span class="adm-label">處罰卡片（一行一張，可保留編號）' + (d.officialCards ? "" : "・目前跟隨飛行棋同版本") + "</span>" + ta(section + "-" + id, d.text, 'data-list="' + section + '" data-id="' + id + '" data-cards rows="8" placeholder="留空＝跟隨飛行棋同版本內容"') + "</label>";
     } else if (section === "kings") {
-      body += '<label class="adm-field"><span class="adm-label">懲罰內容（一行一條，可用 {a}號 {b}號）</span>' + ta(section + "-" + id, d.text, 'data-list="' + section + '" data-id="' + id + '" data-cards rows="8"') + "</label>";
+      const m = listModeHtml(section, id, d);
+      body += m.toggle + (m.each
+        ? '<p class="adm-label">懲罰內容（可用 {a}號 {b}號）</p>' + perItemHtml(section, id, "text", d.text, 80)
+        : '<label class="adm-field"><span class="adm-label">懲罰內容（批次貼上／批次修改：一行一條，可用 {a}號 {b}號）</span>' + ta(section + "-" + id, d.text, 'data-list="' + section + '" data-id="' + id + '" data-cards rows="8"') + "</label>");
     } else {
-      body += '<label class="adm-field"><span class="adm-label">真心話（一行一條）</span>' + ta(section + "-" + id + "-t", d.truths, 'data-list="' + section + '" data-id="' + id + '" data-truths rows="6"') + "</label>";
-      body += '<label class="adm-field"><span class="adm-label">大冒險（一行一條）</span>' + ta(section + "-" + id + "-d", d.dares, 'data-list="' + section + '" data-id="' + id + '" data-dares rows="6"') + "</label>";
+      const m = listModeHtml(section, id, d);
+      body += m.toggle;
+      body += m.each
+        ? '<p class="adm-label">真心話</p>' + perItemHtml(section, id, "truths", d.truths, 120) + '<p class="adm-label">大冒險</p>' + perItemHtml(section, id, "dares", d.dares, 120)
+        : '<label class="adm-field"><span class="adm-label">真心話（批次貼上／批次修改：一行一條）</span>' + ta(section + "-" + id + "-t", d.truths, 'data-list="' + section + '" data-id="' + id + '" data-truths rows="6"') + "</label>"
+          + '<label class="adm-field"><span class="adm-label">大冒險（批次貼上／批次修改：一行一條）</span>' + ta(section + "-" + id + "-d", d.dares, 'data-list="' + section + '" data-id="' + id + '" data-dares rows="6"') + "</label>";
     }
     return '<details class="adm-item" data-testid="admin-' + section + "-" + id.replace(":", "-") + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride(section, id) ? '<span class="adm-badge">已修改</span>' : "") + importBadge(section, id) + '</summary><div class="adm-item-body">' + importHtml(section, id) + body + resetHtml(section, id) + "</div></details>";
   }
@@ -293,6 +315,14 @@
   main.addEventListener("input", (e) => {
     const el = e.target;
     if (el.tagName === "TEXTAREA") autoSizeTextarea(el);
+    if (el.dataset.peritem) {
+      const d = drafts[el.dataset.peritem][el.dataset.id];
+      const field = el.dataset.field;
+      const list = splitLines(d[field]);
+      list[Number(el.dataset.index)] = el.value.replace(/\s+/g, " ");
+      d[field] = list.join("\n");
+      return;
+    }
     if (el.dataset.list) {
       const d = drafts[el.dataset.list][el.dataset.id];
       if (el.hasAttribute("data-name")) d.name = el.value;
@@ -316,6 +346,19 @@
   main.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
+    if (btn.dataset.act === "peritem-toggle" || btn.dataset.act === "peritem-del" || btn.dataset.act === "peritem-add") {
+      const d = drafts[btn.dataset.section][btn.dataset.id];
+      if (btn.dataset.act === "peritem-toggle") d.perItem = !d.perItem;
+      else {
+        const field = btn.dataset.field;
+        const list = splitLines(d[field]);
+        if (btn.dataset.act === "peritem-del") list.splice(Number(btn.dataset.index), 1);
+        else list.push("新的一條");
+        d[field] = list.join("\n");
+      }
+      render();
+      return;
+    }
     const act = btn.dataset.act;
     const id = btn.dataset.id;
     const section = btn.dataset.section;

@@ -68,7 +68,7 @@
   function levelPicker(draft) {
     const renderItem = (item) => {
       const pressed = draft.intensity === item.id && draft.mode === "deck";
-      return `<button type="button" class="level-btn heat-${item.heat} ${pressed ? "is-on" : ""}" data-action="set-intensity" data-intensity="${item.id}" aria-pressed="${pressed}"><b>Lv${item.heat}</b><span>${esc(item.name)}</span></button>`;
+      return `<button type="button" class="level-btn heat-${item.heat} ${pressed ? "is-on" : ""}" data-action="set-intensity" data-intensity="${item.id}" aria-pressed="${pressed}"><b>${item.custom ? "自訂" : "Lv" + item.heat}</b><span>${esc(item.name)}</span></button>`;
     };
     if (window.VersionOrder) return VersionOrder.levels("kings", Deck.levels(), renderItem);
     const buttons = Deck.levels().map(renderItem).join("");
@@ -91,7 +91,7 @@
     const picker = levelPicker(draft);
     const consent = `<p class="fine consent-note">任何人都可以跳過，也可以喝酒代替。</p>`;
     const edit = options.canEdit
-      ? `<button type="button" class="text-btn" data-action="open-editor">編輯自訂 Lv6 / Lv7</button>`
+      ? (window.DeckVersions ? DeckVersions.manageHtml("kings") : `<button type="button" class="text-btn" data-action="open-editor">編輯自訂 Lv6 / Lv7</button>`)
       : "";
 
     if (draft.mode === "custom") {

@@ -204,6 +204,11 @@
   }
   function renderContent() {
     if (!adultOk()) return app.mode === "underage" ? underageHtml() : ageGateHtml();
+    if (window.DeckVersions) {
+      const kingsModes = ["solo", "online", "kings", "create", "join"];
+      if (kingsModes.includes(app.mode) && DeckVersions.editing("kings")) return DeckVersions.editorHtml("kings");
+      if (String(app.mode).startsWith("tod-") && app.mode !== "tod-editor" && DeckVersions.editing("truth")) return DeckVersions.editorHtml("truth");
+    }
     if (app.mode === "visibility-blocked") {
       if (window.Visibility && Visibility.blocked(app.visibilityBlocked)) return Visibility.preparing();
       return '<section class="screen"><h1>現在可以遊玩了</h1><button type="button" class="btn btn-primary" data-action="go-lobby">回派對大廳</button></section>';
@@ -663,6 +668,7 @@
   }
 
   async function route(action, el) {
+    if (String(action).startsWith("dv-") && window.DeckVersions) { DeckVersions.handle(action, el); return; }
     if (action === "version-move" || action === "version-order-edit") {
       if (action === "version-move") {
         const active = document.activeElement;
@@ -1468,6 +1474,7 @@
   }
 
   async function boot() {
+    if (window.DeckVersions) DeckVersions.checkHashImport();
     await refreshMe();
     const path = location.pathname;
     if (path.startsWith("/login")) {
@@ -2535,6 +2542,7 @@
     Tod.active = false;
     Tod.state = null;
     Tod.solo = null;
+    if (window.DeckVersions) DeckVersions.setRoom("truth", null);
     localStorage.removeItem("tod-session");
     app.mode = "tod-menu";
     paint({ resetScroll: true });

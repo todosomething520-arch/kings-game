@@ -1593,3 +1593,17 @@ body .fly-modal textarea { font-size: 16px; }
 
 .visibility-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #493618; color: #ffd166; font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
 .visibility-notice { margin: 0 0 10px; color: #ffd166; font-size: 13px; }
+
+/* 國王遊戲 / 真心話大冒險 custom versions */
+.dv-manage { margin: 8px 0 4px; }
+.dv-manage-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.dv-manage-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dv-manage .fly-version-mini { min-height: 40px; min-width: 40px; }
+.dv-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.dv-item { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; }
+.dv-num { min-width: 22px; padding-top: 10px; opacity: .7; font-size: 13px; }
+.dv-text, .dv-bulk-text, .dv-share-link, .dv-import-text { flex: 1; width: 100%; min-height: 40px; resize: none; overflow: hidden; box-sizing: border-box; }
+.dv-add { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.dv-list-block { margin: 12px 0; }
+.dv-bulk { display: flex; flex-direction: column; gap: 6px; }
+.dv-import { display: flex; flex-direction: column; gap: 6px; }

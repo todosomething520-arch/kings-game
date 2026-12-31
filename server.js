@@ -570,6 +570,12 @@ export function createServerApp(options = {}) {
     res.type("application/javascript").send(`(() => {\n${source}\nwindow.PartyDecks = {\n  PARTY_DECKS_KEY, BUILTIN_DECK_ID, cleanDeckCard, cleanDeckCards, parseDeckBulk, formatDeckBulk, migrateBaldQingqu, normalizePartyDecks, findDeck, activeDeckId, activeDeckCards, deckCards, uniqueDeckName, addDeck, renameDeck, removeDeck, setDeckCards, selectDeck\n};\n})();\n`);
   });
 
+  app.get("/js/deck-versions-core.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "deck-versions.js"), "utf8").replace(/^export /gm, "");
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send("(() => {\n" + source + "\nwindow.DeckVersionsCore = {\n  KINGS_VERSIONS_KEY, TOD_VERSIONS_KEY, MAX_VERSIONS, MAX_ITEMS, VERSION_ID_RE, cleanVersionName, normalizeVersions, newVersionId, uniqueVersionName,\n  encodeDeckShare, decodeDeckShare, validateDeckShare\n};\n})();\n");
+  });
+
   app.get("/js/tod-deck.js", (_req, res) => {
     const source = fs.readFileSync(path.join(__dirname, "lib", "tod-deck.js"), "utf8").replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
@@ -838,6 +844,7 @@ export function createServerApp(options = {}) {
     socket.on("game:next", (_payload = {}, ack) => hostAction("nextRound", undefined, ack));
     socket.on("game:redeal", (_payload = {}, ack) => hostAction("redeal", undefined, ack));
     socket.on("deck:update", (payload = {}, ack) => hostAction("setCustomDeck", payload, ack));
+    socket.on("deck:versions", (payload = {}, ack) => hostAction("setDeckVersions", payload, ack));
 
     function todBroadcast(room) {
       if (!room) return;
@@ -932,6 +939,7 @@ export function createServerApp(options = {}) {
 
     socket.on("tod:settings", (payload = {}, ack) => todAction("setSettings", payload, ack));
     socket.on("tod:deck", (payload = {}, ack) => todAction("setCustomDeck", payload, ack));
+    socket.on("tod:versions", (payload = {}, ack) => todAction("setDeckVersions", payload, ack));
     socket.on("tod:start", (_payload = {}, ack) => todAction("start", undefined, ack));
     socket.on("tod:choose", (payload = {}, ack) => todAction("choose", payload.kind, ack));
     socket.on("tod:redraw", (_payload = {}, ack) => todAction("redraw", undefined, ack));

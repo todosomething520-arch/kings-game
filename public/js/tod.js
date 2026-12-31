@@ -18,7 +18,10 @@
   }
 
   function drawLocal(state, kind) {
-    const pool = TodDeck.todPrompts(state.level, kind, state.customDeck);
+    const DV = window.DeckVersions;
+    const pool = DV && DV.isCustomId(state.level) && (DV.find("truth", state.level) || !(state.level === "lv6" || state.level === "lv7"))
+      ? DV.truthPrompts(state.level, kind)
+      : TodDeck.todPrompts(state.level, kind, state.customDeck);
     if (!pool.length) return null;
     const key = `${state.level}:${kind}`;
     const used = state.used[key] || [];
@@ -67,6 +70,17 @@
       const prevSpin = this.state?.spin || 0;
       this.state = state;
       this.mode = "online";
+      if (window.DeckVersions) {
+        DeckVersions.setRoom("truth", { versions: state.deckVersions || [], removed: state.deckRemoved || [], legacy: state.customDeck || null, isHost: Boolean(state.you?.isHost) });
+        if (state.you?.isHost) {
+          const key = JSON.stringify([state.customDeck, DeckVersions.syncPayload("truth")]);
+          if (this.dvSyncKey !== key) {
+            this.dvSyncKey = key;
+            window.TodStore && this.emit("tod:deck", TodStore.loadDeck()).catch(() => {});
+            this.emit("tod:versions", DeckVersions.syncPayload("truth")).catch(() => {});
+          }
+        }
+      }
       if (state.pickMode === "random" && state.spin && state.spin !== prevSpin && state.current) {
         this.animate(state);
       }
@@ -202,12 +216,13 @@
 
     settingsHtml(mode, level) {
       const renderItem = (item) => (
-        `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>Lv${item.heat}</b><span>${KG.esc(item.name)}</span></button>`
+        `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>${item.custom ? "自訂" : "Lv" + item.heat}</b><span>${KG.esc(item.name)}</span></button>`
       );
       const picker = window.VersionOrder
-        ? VersionOrder.levels("truth", TodDeck.todLevelMeta(loadDeck()), renderItem)
+        ? VersionOrder.levels("truth", window.DeckVersions ? DeckVersions.allLevels("truth") : TodDeck.todLevelMeta(loadDeck()), renderItem)
         : '<div class="level-picker" data-testid="tod-level-picker">' + TodDeck.todLevelMeta(loadDeck()).map(renderItem).join("") + '</div>';
-      return `${picker}
+      const manage = window.DeckVersions ? DeckVersions.manageHtml("truth") : "";
+      return `${picker}${manage}
         <div class="btn-row">
           <button type="button" class="btn ${mode === "random" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="random">隨機抽人</button>
           <button type="button" class="btn ${mode === "sequential" ? "btn-primary" : "btn-ghost"}" data-action="tod-mode" data-mode="sequential">依序輪流</button>
@@ -238,7 +253,7 @@
     playHtml(state, solo) {
       const current = this.spinning ? this.spinName : (state.current?.nickname || "");
       const canAct = solo || state.you?.isCurrent || state.you?.isHost;
-      const levelName = TodDeck.todLevelMeta(state.customDeck || loadDeck()).find((item) => item.id === state.level)?.name || "";
+      const levelName = (window.DeckVersions && DeckVersions.label("truth", state.level)) || TodDeck.todLevelMeta(state.customDeck || loadDeck()).find((item) => item.id === state.level)?.name || "";
       let body = "";
       if (state.status === "choose") {
         body = `<div class="stack">

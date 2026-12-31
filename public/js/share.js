@@ -41,6 +41,8 @@
   function kindLabel(p) {
     if (p.kind === "fly") return "飛行棋版本";
     if (p.kind === "bald") return "光頭骰子版本";
+    if (p.kind === "kings") return "國王遊戲版本";
+    if (p.kind === "truth") return "真心話版本";
     return "文字分享";
   }
 
@@ -117,13 +119,19 @@
     if (!S.loggedIn) return '<p class="share-note">登入後就能發布分享與留言。<a href="/login?next=/">前往登入</a></p>';
     if (!S.composeOpen) return '<button type="button" class="share-btn is-primary share-compose-open" data-share="compose-open" data-testid="share-compose-open">＋ 發布分享</button>';
     const d = S.draft;
-    const kinds = [["text", "文字分享（處罰樣本／玩法）"], ["fly", "飛行棋自訂版本"], ["bald", "光頭骰子自訂版本"]];
+    const kinds = [["text", "文字分享（處罰樣本／玩法）"], ["fly", "飛行棋自訂版本"], ["bald", "光頭骰子自訂版本"], ["kings", "國王遊戲自訂版本"], ["truth", "真心話大冒險自訂版本"]];
     let attach = "";
     if (d.kind === "fly") {
       const list = myFlyVersions();
       attach = list.length
         ? '<label class="share-field"><span>選擇要分享的飛行棋自訂版本</span><select id="share-attach" data-testid="share-attach">' + list.map((v) => '<option value="' + esc(v.id) + '"' + (d.attach === v.id ? " selected" : "") + ">" + (v.cat === "multi" ? "情趣・" : "特殊・") + esc(v.name) + "</option>").join("") + "</select></label>"
         : '<p class="share-note">你還沒有飛行棋自訂版本。先到飛行棋新增版本，或改用文字分享。</p>';
+    } else if (d.kind === "kings" || d.kind === "truth") {
+      const list = window.DeckVersions ? DeckVersions.localCustoms(d.kind) : [];
+      const label = d.kind === "kings" ? "國王遊戲" : "真心話大冒險";
+      attach = list.length
+        ? '<label class="share-field"><span>選擇要分享的' + label + '自訂版本</span><select id="share-attach" data-testid="share-attach">' + list.map((v) => '<option value="' + esc(v.id) + '"' + (d.attach === v.id ? " selected" : "") + ">" + esc(v.name) + "</option>").join("") + "</select></label>"
+        : '<p class="share-note">你還沒有' + label + '自訂版本。先到' + label + '新增版本，或改用文字分享。</p>';
     } else if (d.kind === "bald") {
       const list = myBaldVersions();
       attach = list.length
@@ -163,7 +171,9 @@
     const canDelete = p.mine || S.admin;
     const confirm = S.deleteConfirm === "post:" + p.id;
     const payloadInfo = p.kind === "fly" && p.payload ? "飛行棋・" + (p.payload.cat === "multi" ? "情趣" : "特殊") + "・" + (p.payload.board || []).length + " 格・四骰" + (p.payload.dice ? "開" : "關")
-      : p.kind === "bald" && p.payload ? "光頭骰子・" + ((p.payload.cards || []).length) + " 張處罰卡片" : "";
+      : p.kind === "bald" && p.payload ? "光頭骰子・" + ((p.payload.cards || []).length) + " 張處罰卡片"
+      : p.kind === "kings" && p.payload ? "國王遊戲・" + esc(p.payload.name || "") + "・" + ((p.payload.entries || []).length) + " 條懲罰"
+      : p.kind === "truth" && p.payload ? "真心話大冒險・" + esc(p.payload.name || "") + "・真心話 " + ((p.payload.truths || []).length) + " 題・大冒險 " + ((p.payload.dares || []).length) + " 題" : "";
     const comments = (S.detail.comments || []).map((c) => {
       const del = c.mine || S.admin;
       const cc = S.deleteConfirm === "comment:" + c.id;
@@ -178,6 +188,8 @@
       + (p.description ? '<p class="share-desc">' + nl(p.description) + "</p>" : "")
       + (payloadInfo ? '<p class="share-attach" data-testid="share-attach-info">附帶版本：' + esc(payloadInfo) + "</p>" : "")
       + (p.kind === "bald" && p.payload ? '<ol class="share-cards">' + (p.payload.cards || []).map((c) => "<li>" + esc(c) + "</li>").join("") + "</ol>" : "")
+      + (p.kind === "kings" && p.payload ? '<ol class="share-cards">' + (p.payload.entries || []).map((c) => "<li>" + esc(c) + "</li>").join("") + "</ol>" : "")
+      + (p.kind === "truth" && p.payload ? '<p class="field-label">真心話</p><ol class="share-cards">' + (p.payload.truths || []).map((c) => "<li>" + esc(c) + "</li>").join("") + '</ol><p class="field-label">大冒險</p><ol class="share-cards">' + (p.payload.dares || []).map((c) => "<li>" + esc(c) + "</li>").join("") + "</ol>" : "")
       + '<div class="share-actions"><button type="button" class="share-btn' + (S.detail.liked ? " is-on" : "") + '" data-share="like" data-id="' + esc(p.id) + '" data-testid="share-like">♥ ' + (p.like_count || 0) + "</button>"
       + (p.kind !== "text" ? '<span class="share-count">套用 ' + (p.apply_count || 0) + "</span>" : "")
       + (p.kind !== "text" ? '<button type="button" class="share-btn is-primary" data-share="apply" data-id="' + esc(p.id) + '" data-testid="share-apply">套用成我的版本</button>' : "")
@@ -337,11 +349,17 @@
       if (p.kind === "fly") {
         const norm = await FlyRules.decodeShare(await FlyRules.encodeShare(p.payload));
         name = applyFly(norm);
+      } else if (p.kind === "kings" || p.kind === "truth") {
+        const v = p.payload || {};
+        const content = p.kind === "kings"
+          ? { entries: (v.entries || []).map((t) => ({ template: t })) }
+          : { truths: (v.truths || []).map((t) => ({ text: t })), dares: (v.dares || []).map((t) => ({ text: t })) };
+        name = DeckVersions.addVersion(p.kind, v.name || p.title, content).name;
       } else {
         name = applyBald(p.payload);
       }
       api("/api/share/posts/" + encodeURIComponent(id) + "/apply", { method: "POST" }).catch(() => {});
-      toast("已套用「" + name + "」，可在" + (p.kind === "fly" ? "飛行棋" : "光頭骰子") + "的自訂版本中修改");
+      toast("已套用「" + name + "」，可在" + ({ fly: "飛行棋", bald: "光頭骰子", kings: "國王遊戲", truth: "真心話大冒險" }[p.kind] || "") + "的自訂版本中修改");
       if (S.detail && S.detail.post.id === id) { await loadDetail(id); paintShare(); }
       else { S.loaded = false; await loadList(currentView() === "home" ? 6 : listLimit); paintShare(); }
     } catch (err) {
@@ -358,6 +376,14 @@
         if (!sel) throw new Error("請先建立飛行棋自訂版本");
         body.payload = await flyPayloadFor(sel.value);
         body.game = "flychess";
+      } else if (d.kind === "kings" || d.kind === "truth") {
+        const sel = document.getElementById("share-attach");
+        const v = sel && window.DeckVersions && DeckVersions.localCustoms(d.kind).find((x) => x.id === sel.value);
+        if (!v) throw new Error("請先建立自訂版本");
+        body.payload = d.kind === "kings"
+          ? { v: 1, game: "kings", name: v.name, entries: v.entries.map((e) => e.template) }
+          : { v: 1, game: "truth", name: v.name, truths: v.truths.map((e) => e.text), dares: v.dares.map((e) => e.text) };
+        body.game = d.kind;
       } else if (d.kind === "bald") {
         const sel = document.getElementById("share-attach");
         const data = sel && baldCardsFor(sel.value);
@@ -394,6 +420,7 @@
       S.draft.kind = el.value;
       if (el.value === "fly") S.draft.game = "flychess";
       if (el.value === "bald") S.draft.game = "bald";
+      if (el.value === "kings" || el.value === "truth") S.draft.game = el.value;
       S.draft.attach = "";
       paintShare();
     } else if (el.id === "share-game") S.draft.game = el.value;

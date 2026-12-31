@@ -23,6 +23,11 @@
   }
 
   function poolFor(levelId, numberMax) {
+    const DV = window.DeckVersions;
+    if (DV && DV.isCustomId(levelId) && (levelId !== "lv6" && levelId !== "lv7" || DV.find("kings", levelId))) {
+      return DV.kingsCommands(levelId).filter((command) => command.slots <= numberMax);
+    }
+    if (DV && (levelId === "lv6" || levelId === "lv7")) return [];
     return DeckCore.commandsFor(levelId, activeCustom()).filter((command) => command.slots <= numberMax);
   }
 
@@ -169,7 +174,7 @@
     preview,
     payload,
     fill,
-    levels: () => DeckCore.levelMeta(activeCustom()),
-    label: (id) => DeckCore.labelFor(id, activeCustom()),
+    levels: () => (window.DeckVersions ? DeckVersions.allLevels("kings") : DeckCore.levelMeta(activeCustom())),
+    label: (id) => (window.DeckVersions && DeckVersions.label("kings", id)) || DeckCore.labelFor(id, activeCustom()),
   };
 })();
