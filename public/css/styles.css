@@ -1529,13 +1529,13 @@ body .fly-modal textarea { font-size: 16px; }
 
 /* 光頭骰子模式選擇：情趣模式放最上面的大卡片 */
 .bald-mode-picker { display: grid; gap: 8px; margin: 12px 0; }
-.bald-mode-hero { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 16px 14px; border-radius: 16px; border: 2px solid #ff4d8d; background: #3a1530; color: #fff; cursor: pointer; }
-.bald-mode-hero.is-on { background: #5a1d45; outline: 2px solid #ffd166; outline-offset: 1px; }
+.bald-mode-hero { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 16px 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.18); background: #1b1428; color: #fff; cursor: pointer; }
+.bald-mode-hero.is-on { border-color: #ff4d8d; background: #2a1630; }
 .bald-mode-hero-icon { font-size: 2rem; line-height: 1; }
 .bald-mode-hero-text { display: grid; gap: 3px; flex: 1; }
 .bald-mode-hero-text b { font-size: 1.35rem; }
-.bald-mode-hero-text small { color: #ffd6e7; font-size: 0.85rem; }
-.bald-mode-hero-go { font-size: 1.6rem; color: #ffd6e7; }
+.bald-mode-hero-text small { color: var(--muted); font-size: 0.85rem; }
+.bald-mode-hero-go { font-size: 1.6rem; color: var(--muted); }
 .bald-mode-minor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bald-mode-small { display: grid; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18); background: #1b1428; color: var(--muted); cursor: pointer; }
 .bald-mode-small b { font-size: 0.9rem; color: #e8e0f0; }
