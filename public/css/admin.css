@@ -39,3 +39,11 @@ h3.adm-h { font-size: 0.98rem; margin: 6px 0 0; }
 .adm-import .adm-note { margin: 0; }
 .adm-import-top { margin: 12px 0; padding: 10px; border: 1px solid #3a2a4d; border-radius: 12px; background: #1d142b; }
 .adm-import-ok { color: #9be7b0; }
+
+.adm-visibility-host { padding: 12px 12px 0; max-width: 760px; margin: 0 auto; }
+.vis-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; border-bottom: 1px solid #33254a; padding: 4px 0; }
+.vis-row:last-child { border-bottom: 0; }
+.vis-group { padding: 0 10px 4px; }
+.vis-switch { min-width: 72px; min-height: 40px; flex: 0 0 auto; background: #173d30; border-color: #3c8064; color: #b7f0d0; }
+.vis-switch.is-hidden { background: #3d2c14; border-color: #8b6a32; color: #ffd166; }
+.vis-switch:disabled { opacity: 0.55; cursor: default; }

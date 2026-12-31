@@ -14,6 +14,7 @@ import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
 import { applySection, factoryDefaults, sanitizeOfficial } from "./lib/official-content.js";
 import { createOfficialStore } from "./lib/official-store.js";
+import { VISIBILITY_GROUPS, VISIBILITY_IDS, cleanHidden, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
 import { authorHash, authorKeyOf, cleanShareText, createShareStore, LIMITS, newId, validatePostInput } from "./lib/share.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -298,15 +299,93 @@ export function createServerApp(options = {}) {
     res.json({ ok: true, content, defaults: factoryDefaults(), source, storeReady: official.configured });
   });
 
+  let officialWrites = Promise.resolve();
+  function serializeOfficial(fn) {
+    const run = officialWrites.then(fn, fn);
+    officialWrites = run.catch(() => {});
+    return run;
+  }
+  async function visibilityState() {
+    try {
+      const { content, source } = await official.load();
+      if (source === "stale" || source === "default") return { hidden: [], available: official.configured ? false : true };
+      return { hidden: cleanHidden(content?.hidden), available: true };
+    } catch {
+      return { hidden: [], available: false };
+    }
+  }
+
   app.put("/api/admin/content", refuseCrossSite, requireAdmin, async (req, res) => {
     try {
-      const { content } = await official.load({ fresh: true });
-      const next = applySection(content, String(req.body?.section || ""), req.body?.items);
-      const saved = await official.save(sanitizeOfficial(next));
+      const saved = await serializeOfficial(async () => {
+        const loaded = await official.load({ fresh: true });
+        if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
+        const next = applySection(loaded.content, String(req.body?.section || ""), req.body?.items);
+        return official.save(sanitizeOfficial(next));
+      });
       res.json({ ok: true, content: saved });
     } catch (err) {
       res.status(400).json({ ok: false, error: err.message || "沒能儲存" });
     }
+  });
+
+  app.get("/api/visibility", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const state = await visibilityState();
+    res.json({ ok: true, hidden: state.hidden, admin: Boolean(adminAccount(req)) });
+  });
+  app.get("/api/admin/visibility", requireAdmin, async (_req, res) => {
+    await official.load({ fresh: true });
+    const state = await visibilityState();
+    const { content } = await official.load();
+    const groups = VISIBILITY_GROUPS.map((g) => ({
+      key: g.key, title: g.title,
+      items: g.items.map((i) => {
+        const custom = i.section && content?.[i.section]?.[i.contentId]?.name;
+        let name = i.name;
+        if (custom) {
+          const sep = i.name.indexOf("・");
+          if (sep >= 0) name = i.name.slice(0, sep + 1) + custom;
+          else if (/^Lv\d /.test(i.name)) name = i.name.slice(0, 4) + custom;
+          else name = custom;
+        }
+        return { id: i.id, name };
+      }),
+    }));
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...state, groups, storeReady: official.configured });
+  });
+  app.put("/api/admin/visibility", refuseCrossSite, requireAdmin, async (req, res) => {
+    const { id, hidden } = req.body || {};
+    if (!VISIBILITY_IDS.has(id) || typeof hidden !== "boolean") {
+      res.status(400).json({ ok: false, error: "沒有這個遊戲或開關設定" });
+      return;
+    }
+    try {
+      const result = await serializeOfficial(async () => {
+        const loaded = await official.load({ fresh: true });
+        if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
+        const next = sanitizeOfficial(loaded.content);
+        const set = new Set(next.hidden || []);
+        if (hidden) set.add(id); else set.delete(id);
+        next.hidden = [...set];
+        next.updatedAt = new Date().toISOString();
+        return official.save(next);
+      });
+      res.json({ ok: true, hidden: cleanHidden(result.hidden) });
+    } catch (err) {
+      res.status(503).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
+  app.use("/api/share", async (req, res, next) => {
+    const state = await visibilityState();
+    if (state.hidden.includes("game:share") && !adminAccount(req)) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(403).json({ ok: false, error: PREPARING });
+      return;
+    }
+    next();
   });
 
   app.get("/admin", (req, res) => {
@@ -513,6 +592,35 @@ export function createServerApp(options = {}) {
   });
 
   const publicDir = path.join(__dirname, "public");
+  async function sendAppPage(req, res) {
+    const state = await visibilityState();
+    const admin = Boolean(adminAccount(req));
+    const pagePath = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    let required = [];
+    const routes = {
+      "/kings": "kings", "/truth": "truth", "/flychess": "flychess", "/balddice": "balddice", "/share": "share",
+    };
+    const game = pagePath.startsWith("/share/") ? "share" : routes[pagePath];
+    if (game) required.push("game:" + game);
+    if (game && req.query.room && ["kings", "truth", "flychess"].includes(game)) required.push(game + ":join");
+    if (game === "balddice" && typeof req.query.mode === "string") required.push("bald:mode:" + req.query.mode);
+    if (game === "balddice" && typeof req.query.version === "string") required.push("bald:ver:" + req.query.version);
+    if (game === "flychess" && typeof req.query.category === "string") required.push("fly:cat:" + req.query.category);
+    if (game === "flychess" && typeof req.query.version === "string") required = required.concat(flyVisibilityKeys(req.query.version));
+    if ((game === "kings" || game === "truth") && typeof req.query.level === "string") required.push(game + ":level:" + req.query.level);
+    res.setHeader("Cache-Control", "no-store");
+    if (!admin && required.some((key) => state.hidden.includes(key))) {
+      res.status(403).type("html").send(preparingPage());
+      return;
+    }
+    const initial = JSON.stringify({ hidden: state.hidden, admin }).replace(/</g, "\\u003c");
+    const html = fs.readFileSync(path.join(publicDir, "index.html"), "utf8")
+      .replace("</head>", "<script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
+    res.type("html").send(html);
+  }
+  app.get("/", sendAppPage);
+  app.get("/index.html", sendAppPage);
+
   app.use(
     express.static(publicDir, {
       index: "index.html",
@@ -522,10 +630,7 @@ export function createServerApp(options = {}) {
     }),
   );
 
-  app.get(["/login", "/kings", "/truth", "/flychess", "/balddice", "/share", "/share/:id"], (_req, res) => {
-    res.setHeader("Cache-Control", "no-cache");
-    res.sendFile(path.join(publicDir, "index.html"));
-  });
+  app.get(["/login", "/kings", "/truth", "/flychess", "/balddice", "/share", "/share/:id"], sendAppPage);
 
   io.use((socket, next) => {
     const user = auth.userFromCookie(socket.handshake.headers.cookie);
@@ -582,6 +687,39 @@ export function createServerApp(options = {}) {
   }
 
   io.on("connection", (socket) => {
+    socket.use(async (packet, next) => {
+      try {
+        const [event, payload] = packet;
+        if (typeof event !== "string") return next();
+        const state = await visibilityState();
+        if (!state.hidden.length) return next();
+        const account = auth.accountFromCookie(socket.handshake.headers.cookie);
+        if (account && isAdminAccount(account, admins)) return next();
+        const hidden = new Set(state.hidden);
+        const [prefix, act] = event.split(":");
+        const game = { room: "kings", game: "kings", deck: "kings", tod: "truth", fly: "flychess" }[prefix];
+        if (!game || act === "leave") return next();
+        const required = ["game:" + game];
+        if (act === "create") required.push(game + ":create");
+        if (act === "join") required.push(game + ":join");
+        if (event === "fly:mode") required.push(...flyVisibilityKeys(typeof payload === "object" && payload ? (payload.mode || payload.modeId) : payload));
+        if (event === "fly:start") {
+          const binding = fly.bindingFor(socket.id);
+          const room = binding && fly.rooms.get(binding.code);
+          if (room) required.push(...flyVisibilityKeys(room.mode));
+        }
+        if (event === "tod:settings" && payload?.level) required.push("truth:level:" + payload.level);
+        if (event === "game:command" && payload?.intensity) required.push("kings:level:" + payload.intensity);
+        if (required.some((key) => hidden.has(key))) {
+          const ack = packet[packet.length - 1];
+          if (typeof ack === "function") ack({ ok: false, error: PREPARING });
+          return;
+        }
+        next();
+      } catch {
+        next();
+      }
+    });
     const fail = (ack, error) => {
       if (typeof ack === "function") ack({ ok: false, error });
     };

@@ -161,8 +161,8 @@
         <p class="lede">隨機抽人或依序輪流。抽到的人自己選真心話、大冒險，或讓系統幫你選。</p>
         <p class="fine consent-note">不想做隨時可以略過或罰喝一杯。</p>
         <div class="stack">
-          <button type="button" class="btn btn-primary" data-action="tod-create">開一間房</button>
-          <button type="button" class="btn btn-ghost" data-action="tod-join">我有房間代碼</button>
+          ${window.Visibility ? Visibility.item('truth:create', `<button type="button" class="btn btn-primary" data-action="tod-create">開一間房</button>`) : `<button type="button" class="btn btn-primary" data-action="tod-create">開一間房</button>`}
+          ${window.Visibility ? Visibility.item('truth:join', `<button type="button" class="btn btn-ghost" data-action="tod-join">我有房間代碼</button>`) : `<button type="button" class="btn btn-ghost" data-action="tod-join">我有房間代碼</button>`}
           <button type="button" class="btn btn-ghost" data-action="tod-solo" data-testid="tod-solo">單機傳手機</button>
         </div>
         <button type="button" class="btn btn-ghost" data-action="tod-editor" data-testid="tod-open-editor">編輯自訂題庫</button>

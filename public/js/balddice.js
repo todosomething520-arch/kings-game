@@ -149,22 +149,24 @@
       Dice3D.bounceTicks(this.diceSound(), 0, 3);
       window.App.repaint();
     },
+    gatedTab(mode, html) {
+      return window.Visibility ? Visibility.item("bald:mode:" + mode, html) : html;
+    },
     tabsHtml() {
       return `<div class="bald-tabs" data-testid="bald-tabs">
-        <button type="button" class="bald-tab ${this.mode === "pool" ? "is-on" : ""}" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool">經典彩池積分</button>
-        <button type="button" class="bald-tab ${this.mode === "free" ? "is-on" : ""}" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free">自由搖骰碗</button>
-        <button type="button" class="bald-tab ${this.mode === "qingqu" ? "is-on" : ""}" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu">情趣模式</button>
+        ${this.gatedTab('pool', `<button type="button" class="bald-tab ${this.mode === "pool" ? "is-on" : ""}" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool">經典彩池積分</button>`)}
+        ${this.gatedTab('free', `<button type="button" class="bald-tab ${this.mode === "free" ? "is-on" : ""}" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free">自由搖骰碗</button>`)}
+        ${this.gatedTab('qingqu', `<button type="button" class="bald-tab ${this.mode === "qingqu" ? "is-on" : ""}" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu">情趣模式</button>`)}
       </div>`;
     },
     // Mode selection on the lobby: 情趣模式 is the large hero card on top.
     modePickerHtml() {
       const on = (m) => (this.mode === m ? " is-on" : "");
       return '<div class="bald-mode-picker" data-testid="bald-tabs">'
-        + '<button type="button" class="bald-mode-hero' + on("qingqu") + '" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu" aria-pressed="' + (this.mode === "qingqu") + '">'
-        + '<span class="bald-mode-hero-icon" aria-hidden="true">🎲</span><span class="bald-mode-hero-text"><b>情趣模式</b><small>輪流搖骰，抽處罰卡片，多種版本可選</small></span><span class="bald-mode-hero-go" aria-hidden="true">›</span></button>'
+        + this.gatedTab('qingqu', '<button type="button" class="bald-mode-hero' + on("qingqu") + '" data-action="bald-mode" data-mode="qingqu" data-testid="bald-tab-qingqu" aria-pressed="' + (this.mode === "qingqu") + '">' + '<span class="bald-mode-hero-icon" aria-hidden="true">🎲</span><span class="bald-mode-hero-text"><b>情趣模式</b><small>輪流搖骰，抽處罰卡片，多種版本可選</small></span><span class="bald-mode-hero-go" aria-hidden="true">›</span></button>')
         + '<div class="bald-mode-minor">'
-        + '<button type="button" class="bald-mode-small' + on("pool") + '" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool" aria-pressed="' + (this.mode === "pool") + '"><b>經典彩池積分</b><small>出資進彩池，比點數</small></button>'
-        + '<button type="button" class="bald-mode-small' + on("free") + '" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free" aria-pressed="' + (this.mode === "free") + '"><b>自由搖骰碗</b><small>單純搖骰看點數</small></button>'
+        + this.gatedTab('pool', '<button type="button" class="bald-mode-small' + on("pool") + '" data-action="bald-mode" data-mode="pool" data-testid="bald-tab-pool" aria-pressed="' + (this.mode === "pool") + '"><b>經典彩池積分</b><small>出資進彩池，比點數</small></button>')
+        + this.gatedTab('free', '<button type="button" class="bald-mode-small' + on("free") + '" data-action="bald-mode" data-mode="free" data-testid="bald-tab-free" aria-pressed="' + (this.mode === "free") + '"><b>自由搖骰碗</b><small>單純搖骰看點數</small></button>')
         + '</div></div>';
     },
     lobbyHtml() {
@@ -265,6 +267,21 @@
       </section>`;
     },
     html() {
+      if (window.Visibility) {
+        if (Visibility.blocked("bald:mode:" + this.mode)) {
+          const available = ["pool", "free", "qingqu"].find((m) => !Visibility.blocked("bald:mode:" + m));
+          if (!available) return Visibility.preparing();
+          this.mode = available;
+          this.screen = "lobby";
+        }
+        if (this.mode === "qingqu" && (this.screen === "qwizard" || this.screen === "play")) {
+          const id = this.qVersionId();
+          if (Visibility.blocked("bald:ver:" + id)) {
+            this.screen = "lobby";
+            this.qgame = null;
+          }
+        }
+      }
       if (this.screen === "qwizard" && this.mode === "qingqu") return this.qWizardHtml();
       if (this.screen === "play" && this.mode === "qingqu" && this.qgame) return this.qingquPlayHtml();
       if (this.screen === "play") return this.mode === "pool" ? this.poolPlayHtml() : this.freePlayHtml();
@@ -273,6 +290,7 @@
     switchMode(mode) {
       if (this.screen === "lobby" && this.mode === "pool") this.readSetupForm();
       if (this.screen === "lobby" && this.mode === "qingqu") this.readQingquForm();
+      if (window.Visibility && Visibility.blocked("bald:mode:" + mode)) { Visibility.toast(); return; }
       this.mode = mode === "free" || mode === "qingqu" ? mode : "pool";
       if (this.screen === "play" && this.mode === "qingqu" && !this.qgame) this.qgame = BaldRules.createQingquGame(this.q());
       if (this.screen === "play" && this.mode === "pool" && !this.game) this.game = BaldRules.createPoolGame(this.setup);
@@ -907,8 +925,16 @@
         return '<button type="button" class="fly-level ' + (v.id === active ? "is-on" : "") + '" data-action="bald-ver-use" data-id="' + v.id + '" data-testid="bald-ver-use-' + tid + '"><span>🎲</span><b>' + KG.esc(v.name) + '</b><small>' + (v.id === "custom" ? "我的自訂版本" : v.builtin ? "🔒 原始版本（名稱固定）" : "自訂版本") + '・' + count + ' 張處罰卡片</small></button>';
         })()));
       });
-      const rows = window.VersionOrder ? VersionOrder.rows("balddice-qingqu", baldEntries, editing) : baldEntries.map((e) => e.html).join("");
-      const bases = list.map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
+      if (window.Visibility) {
+        baldEntries.forEach((e) => {
+          if (e.custom) return;
+          const key = "bald:ver:" + e.id;
+          e.html = Visibility.item(key, e.html);
+          e.visibilityHidden = Visibility.blocked(key);
+        });
+      }
+      const rows = window.VersionOrder ? VersionOrder.rows("balddice-qingqu", baldEntries, editing) : baldEntries.filter((e) => !e.visibilityHidden).map((e) => e.html).join("");
+      const bases = list.filter((v) => !window.Visibility || !Visibility.blocked("bald:ver:" + v.id)).map((v) => '<option value="' + v.id + '"' + (v.id === active ? " selected" : "") + '>' + KG.esc(v.name) + '</option>').join("");
       const add = this.versionAddOpen
         ? '<div class="fly-version-tools" data-testid="bald-ver-add-panel"><label class="field"><span class="field-label">以哪個版本為底</span><select id="bald-ver-base" data-testid="bald-ver-base"><option value="blank">空白</option>' + bases + '</select></label><button type="button" class="btn btn-primary" data-action="bald-ver-add-yes" data-testid="bald-ver-add-yes">新增</button></div>'
         : '<button type="button" class="btn btn-ghost" data-action="bald-ver-add" data-testid="bald-ver-add">＋新增版本</button>';
@@ -922,6 +948,7 @@
     },
     openQWizard(id, step = 1) {
       const s = this.q();
+      if (window.Visibility && Visibility.blocked("bald:ver:" + (id || s.activeVersion || "custom"))) { Visibility.toast(); return; }
       id = id || s.activeVersion || "custom";
       if (!this.versionInfo(id)) id = "custom";
       this.qsetup = BaldRules.normalizeQingqu({ ...s, activeVersion: id });

@@ -169,8 +169,45 @@
     </section>`;
   }
 
+  function currentGame() {
+    const m = String(app.mode || "");
+    if (["editor", "online", "solo", "create", "join", "kings"].includes(m)) return "kings";
+    if (m.startsWith("tod-")) return "truth";
+    if (m.startsWith("fly")) return "flychess";
+    if (m.startsWith("bald")) return "balddice";
+    if (m === "share") return "share";
+    return "";
+  }
   function render() {
+    if (!window.Visibility) return renderContent();
+    const game = currentGame();
+    if (!game) return renderContent();
+    const required = ["game:" + game];
+    if (app.mode === "create") required.push("kings:create");
+    if (app.mode === "join") required.push("kings:join");
+    if (app.mode === "tod-setup" && ["create", "join"].includes(app.todSetup)) required.push("truth:" + app.todSetup);
+    if (app.mode === "fly-setup" && ["create", "join"].includes(app.flySetup)) required.push("flychess:" + app.flySetup);
+    if (app.mode === "fly-solo" && window.Fly && Fly.game()) required.push(...Visibility.flyKeys(Fly.game().mode));
+    if (app.mode === "fly-online" && window.Fly && Fly.game()) required.push(...Visibility.flyKeys(Fly.game().mode));
+    if (Visibility.blocked(required)) return Visibility.preparing();
+    const html = renderContent();
+    const active = required.slice();
+    if (game === "balddice" && window.Bald) {
+      active.push("bald:mode:" + Bald.mode);
+      if (Bald.mode === "qingqu" && Bald.screen !== "lobby") active.push("bald:ver:" + Bald.qVersionId());
+    }
+    const shown = Visibility.notice(active);
+    if (!shown) return html;
+    // Insert the administrator notice at the beginning of the outer screen.
+    const match = /^\s*<section\b[^>]*>/.exec(html);
+    return match ? match[0] + shown + html.slice(match[0].length) : shown + html;
+  }
+  function renderContent() {
     if (!adultOk()) return app.mode === "underage" ? underageHtml() : ageGateHtml();
+    if (app.mode === "visibility-blocked") {
+      if (window.Visibility && Visibility.blocked(app.visibilityBlocked)) return Visibility.preparing();
+      return '<section class="screen"><h1>現在可以遊玩了</h1><button type="button" class="btn btn-primary" data-action="go-lobby">回派對大廳</button></section>';
+    }
     if (app.mode === "editor") return editorHtml();
     if (app.mode === "online") return Online.html();
     if (app.mode === "solo") return Solo.html();
@@ -195,26 +232,26 @@
       <h1>OB-PARTY GAME</h1>
       <p class="lede">四個遊戲都在這裡。進遊戲前要先登入，暱稱會自動帶進去。</p>
       <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
-      <button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
+      ${Visibility.item('game:kings', `<button type="button" class="game-card glass" data-action="go-kings" data-testid="game-kings">
         <span class="eyebrow">國王遊戲</span>
         <strong>秘密抽牌，國王對號碼下令</strong>
         <span class="fine">開房、QR、單機，Lv1 到 Lv7 都在。</span>
-      </button>
-      <button type="button" class="game-card glass" data-action="go-truth" data-testid="game-truth">
+      </button>`)}
+      ${Visibility.item('game:truth', `<button type="button" class="game-card glass" data-action="go-truth" data-testid="game-truth">
         <span class="eyebrow">真心話大冒險</span>
         <strong>抽人、選題、換一題或罰喝</strong>
         <span class="fine">單機和開房都可以，題庫也分七層。</span>
-      </button>
-      <button type="button" class="game-card glass" data-action="go-fly" data-testid="game-fly">
+      </button>`)}
+      ${Visibility.item('game:flychess', `<button type="button" class="game-card glass" data-action="go-fly" data-testid="game-fly">
         <span class="eyebrow">飛行棋</span>
         <strong>擲骰走棋，踩到任務就挑戰</strong>
         <span class="fine">經典、情侶、KTV、深夜和自訂，單機或開房。</span>
-      </button>
-      <button type="button" class="game-card glass" data-action="go-bald" data-testid="game-bald">
+      </button>`)}
+      ${Visibility.item('game:balddice', `<button type="button" class="game-card glass" data-action="go-bald" data-testid="game-bald">
         <span class="eyebrow">光頭骰子</span>
         <strong>6 顆單面骰・彩池搶分 / 自由搖骰碗</strong>
         <span class="fine">盲公骰，每顆只有一面有點數，光頭就是 0 點。</span>
-      </button>
+      </button>`)}
     </section>`;
   }
 
@@ -275,8 +312,8 @@
       <p class="lede">每人秘密抽一張牌。國王對號碼下成人懲罰，揭曉之前，沒人知道中招的是誰。</p>
       <p class="fine">僅限 18 歲以上。可以跳過，也可以喝酒代替。</p>
       <div class="stack">
-        <button type="button" class="btn btn-primary" data-action="go-create">開一間房</button>
-        <button type="button" class="btn btn-ghost" data-action="go-join">我有房間代碼</button>
+        ${window.Visibility ? Visibility.item('kings:create', `<button type="button" class="btn btn-primary" data-action="go-create">開一間房</button>`) : `<button type="button" class="btn btn-primary" data-action="go-create">開一間房</button>`}
+        ${window.Visibility ? Visibility.item('kings:join', `<button type="button" class="btn btn-ghost" data-action="go-join">我有房間代碼</button>`) : `<button type="button" class="btn btn-ghost" data-action="go-join">我有房間代碼</button>`}
         <button type="button" class="btn btn-ghost" data-action="go-solo">單機傳手機</button>
       </div>
       <ol class="steps">
@@ -656,6 +693,9 @@
       paint({ resetScroll: true });
       return;
     }
+    if (["go-kings", "go-truth", "go-fly", "go-bald"].includes(action) && window.Visibility) {
+      await Visibility.refresh();
+    }
     if (action === "go-kings") return enterKings();
     if (action === "go-truth") return enterTruth();
     if (action === "go-fly") return enterFly();
@@ -692,7 +732,10 @@
     if (action === "fly-join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
     if (action === "fly-solo") { app.mode = "fly-setup"; app.flySetup = "solo"; paint({ resetScroll: true }); return; }
     if (action === "fly-solo-start") return startFlySolo();
-    if (action === "fly-mode") return setFlyMode(el.dataset.mode);
+    if (action === "fly-mode") {
+      if (window.Visibility && Visibility.blocked(Visibility.flyKeys(el.dataset.mode))) { Visibility.toast(); return; }
+      return setFlyMode(el.dataset.mode);
+    }
     if (action === "fly-start") {
       if (Fly.state?.you?.isHost) {
         await flyEmit("fly:special-versions", { versions: FlyStore.loadSpecialVersions() });
@@ -893,7 +936,10 @@
     if (action === "next") return act("game:next");
     if (action === "redeal") return act("game:redeal");
     if (action === "publish") return publish();
-    if (action === "set-intensity") return mutateDraft((draft, numberMax) => Deck.setIntensity(draft, el.dataset.intensity, numberMax));
+    if (action === "set-intensity") {
+      if (window.Visibility && Visibility.blocked("kings:level:" + el.dataset.intensity)) { Visibility.toast(); return; }
+      return mutateDraft((draft, numberMax) => Deck.setIntensity(draft, el.dataset.intensity, numberMax));
+    }
     if (action === "shuffle-cmd") return mutateDraft((draft, numberMax) => Deck.pick(draft, numberMax));
     if (action === "reroll") {
       return mutateDraft((draft, numberMax) => {
@@ -1285,6 +1331,13 @@
   }
 
   function enterKings() {
+    if (window.Visibility && Visibility.blocked("game:kings")) {
+      app.visibilityBlocked = "game:kings";
+      app.mode = "visibility-blocked";
+      history.replaceState({}, "", "/kings");
+      paint({ resetScroll: true });
+      return;
+    }
     if (!requireLogin("/kings")) return;
     app.game = "kings";
     history.replaceState({}, "", "/kings");
@@ -1299,6 +1352,13 @@
   }
 
   function enterBald() {
+    if (window.Visibility && Visibility.blocked("game:balddice")) {
+      app.visibilityBlocked = "game:balddice";
+      app.mode = "visibility-blocked";
+      history.replaceState({}, "", "/balddice");
+      paint({ resetScroll: true });
+      return;
+    }
     if (!requireLogin("/balddice")) return;
     app.game = "balddice";
     history.replaceState({}, "", "/balddice");
@@ -1308,6 +1368,13 @@
   }
 
   function enterFly() {
+    if (window.Visibility && Visibility.blocked("game:flychess")) {
+      app.visibilityBlocked = "game:flychess";
+      app.mode = "visibility-blocked";
+      history.replaceState({}, "", "/flychess");
+      paint({ resetScroll: true });
+      return;
+    }
     if (!requireLogin("/flychess")) return;
     app.game = "flychess";
     const shareHash = location.hash.startsWith("#share=") ? location.hash : "";
@@ -1330,6 +1397,13 @@
   });
 
   function enterTruth() {
+    if (window.Visibility && Visibility.blocked("game:truth")) {
+      app.visibilityBlocked = "game:truth";
+      app.mode = "visibility-blocked";
+      history.replaceState({}, "", "/truth");
+      paint({ resetScroll: true });
+      return;
+    }
     if (!requireLogin("/truth")) return;
     app.game = "truth";
     history.replaceState({}, "", "/truth");
@@ -1357,6 +1431,7 @@
         app.isAdmin = Boolean(info && info.admin);
       } catch { app.isAdmin = false; }
     }
+    if (window.Visibility) Visibility.setAdmin(app.isAdmin);
   }
 
   async function submitAuth(form, kind) {
@@ -1382,6 +1457,8 @@
     } finally {
       app.busy = false;
     }
+    await refreshMe().catch(() => {});
+    if (window.Visibility) await Visibility.refresh();
     const next = app.nextPath || new URLSearchParams(location.search).get("next") || "/";
     if (next.startsWith("/kings")) enterKings();
     else if (next.startsWith("/truth")) enterTruth();
@@ -1669,6 +1746,7 @@
   }
 
   function startFlyMode(mode) {
+    if (window.Visibility && Visibility.blocked(Visibility.flyKeys(mode))) { Visibility.toast(); return; }
     Fly.startLocal(mode);
     app.mode = "fly-solo";
     Fly.wizardStep = 1;
@@ -2380,6 +2458,8 @@
   async function logout() {
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
     app.user = null;
+    app.isAdmin = false;
+    if (window.Visibility) Visibility.setAdmin(false);
     if (socket) socket.disconnect();
     socket = null;
     showLobby();
@@ -2388,7 +2468,11 @@
   function startTodSolo() {
     const names = String(document.getElementById("tod-names")?.value || "").split(/\n+/);
     try {
-      Tod.startSolo(names, app.todPick || "random", app.todLevel || "lv1");
+      let level = app.todLevel || "lv1";
+    if (window.Visibility && Visibility.blocked("truth:level:" + level)) {
+      level = TodDeck.TOD_LEVELS.find((l) => !Visibility.blocked("truth:level:" + l.id))?.id || "lv6";
+    }
+    Tod.startSolo(names, app.todPick || "random", level);
       app.mode = "tod-solo";
       paint({ resetScroll: true });
     } catch (err) {
@@ -2397,6 +2481,7 @@
   }
 
   async function setTodLevel(level) {
+    if (window.Visibility && Visibility.blocked("truth:level:" + level)) { Visibility.toast(); return; }
     app.todLevel = level;
     if (app.mode === "tod-online" && Tod.state?.you?.isHost) {
       await Tod.emit("tod:settings", { level, pickMode: Tod.state.pickMode });
@@ -2530,10 +2615,24 @@
     ShareArea.onHome = () => { app.mode = "lobby"; };
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !window.Visibility) return;
+    void Visibility.refresh().then((changed) => {
+      const active = document.activeElement;
+      if (changed && !(active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA"))) paint();
+    });
+  });
+
   window.App = {
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     todPick: () => app.todPick || "random",
-    todLevel: () => app.todLevel || "lv1",
+    todLevel: () => {
+      const level = app.todLevel || "lv1";
+      if (window.Visibility && Visibility.blocked("truth:level:" + level)) {
+        return TodDeck.TOD_LEVELS.find((l) => !Visibility.blocked("truth:level:" + l.id))?.id || "lv6";
+      }
+      return level;
+    },
     showFlyOnline,
     flyMode: () => app.flyMode || "classic",
   };

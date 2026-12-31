@@ -74,7 +74,7 @@
   }
 
   function chipsHtml() {
-    return '<div class="share-chips" data-testid="share-chips">' + GAMES.map(([id, name]) => '<button type="button" class="share-chip' + (S.game === id ? " is-on" : "") + '" data-share="game" data-game="' + id + '" data-testid="share-chip-' + (id || "all") + '">' + name + "</button>").join("") + "</div>"
+    return '<div class="share-chips" data-testid="share-chips">' + GAMES.filter(([id]) => !window.Visibility || !id || id === "play" || !Visibility.blocked("game:" + (id === "bald" ? "balddice" : id))).map(([id, name]) => '<button type="button" class="share-chip' + (S.game === id ? " is-on" : "") + '" data-share="game" data-game="' + id + '" data-testid="share-chip-' + (id || "all") + '">' + name + "</button>").join("") + "</div>"
       + '<div class="share-sort"><button type="button" class="share-chip' + (S.sort === "latest" ? " is-on" : "") + '" data-share="sort" data-sort="latest" data-testid="share-sort-latest">最新</button>'
       + '<button type="button" class="share-chip' + (S.sort === "popular" ? " is-on" : "") + '" data-share="sort" data-sort="popular" data-testid="share-sort-popular">熱門</button></div>';
   }
@@ -148,7 +148,7 @@
     else if (S.error) body = '<p class="share-error">' + esc(S.error) + "</p>";
     else if (!posts.length) body = '<p class="share-note" data-testid="share-empty">還沒有分享，登入後可以發布第一篇。</p>';
     else body = posts.map(postCard).join("");
-    return '<section class="share-area" data-testid="share-area"><div class="share-head"><h2>遊戲分享區</h2>'
+    return '<section class="share-area" data-testid="share-area"><div class="share-head"><h2>遊戲分享區' + (window.Visibility && Visibility.isHidden("game:share") ? Visibility.badge() : '') + '</h2>'
       + (compact ? '<a class="share-btn" href="/share" data-share="more" data-testid="share-more">看更多</a>' : '<a class="share-btn" href="/" data-share="home">回首頁</a>') + "</div>"
       + '<p class="share-note">玩家分享的自訂版本、處罰樣本與玩法。按「套用」就能存成自己的自訂版本再修改。</p>'
       + chipsHtml() + composeHtml() + '<div class="share-list" data-testid="share-list">' + body + "</div>"
@@ -220,6 +220,11 @@
 
   let listLimit = 20;
   async function mount() {
+    if (window.Visibility && Visibility.blocked("game:share")) {
+      const old = document.getElementById("share-host");
+      if (old) old.remove();
+      return;
+    }
     const viewEl = document.getElementById("view") || document.querySelector("main");
     const path = location.pathname;
     const isSharePage = path === "/share" || /^\/share\/[^/]+$/.test(path);

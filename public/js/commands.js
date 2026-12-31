@@ -64,6 +64,14 @@
 
   function ensure(draft, numberMax) {
     if (draft.mode === "custom") return;
+    if (window.Visibility && Visibility.blocked("kings:level:" + (draft.intensity || "lv1"))) {
+      const next = window.DeckCore.LEVELS.find((l) => !Visibility.blocked("kings:level:" + l.id));
+      if (next) {
+        draft.intensity = next.id;
+        draft.command = null;
+        draft.initialized = false;
+      }
+    }
     const valid = draft.command
       && draft.command.level === draft.intensity
       && draft.command.slots <= numberMax

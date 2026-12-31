@@ -78,11 +78,12 @@
     const normalized = entries.map((e) => ({ ...e, id: String(e.id) }));
     const ordered = sort(key, normalized);
     lists.set(key, normalized.map(({ html, ...rest }) => rest));
-    return ordered.map((e, i) => {
+    const visible = ordered.filter((e) => !e.visibilityHidden);
+    return visible.map((e, i) => {
       if (!editing || !e.custom) return e.html;
       const html = e.html.replace('<div class="fly-version-edit"', '<div class="fly-version-edit has-move"');
       const end = html.lastIndexOf("</div>");
-      return html.slice(0, end) + buttons(key, e, i, ordered.length) + html.slice(end);
+      return html.slice(0, end) + buttons(key, e, i, visible.length) + html.slice(end);
     }).join("");
   }
 
@@ -99,6 +100,14 @@
         : renderItem(item);
       return { id: item.id, name: item.name, custom, html };
     });
+    if (window.Visibility) {
+      for (const e of entries) {
+        if (e.custom) continue;
+        const vk = key + ":level:" + e.id;
+        e.html = Visibility.item(vk, e.html);
+        e.visibilityHidden = Visibility.blocked(vk);
+      }
+    }
     levelData.set(key, { items, renderItem });
     const content = rows(key, entries, editing);
     const testid = key === "kings" ? "level-picker" : "tod-level-picker";
@@ -134,9 +143,14 @@
     if (!entries || (dir !== -1 && dir !== 1)) return false;
     const ordered = sort(key, entries, false);
     const i = ordered.findIndex((e) => e.id === id);
-    const j = i + dir;
+    let j = i + dir;
+    while (j >= 0 && j < ordered.length && ordered[j].visibilityHidden) j += dir;
     if (i < 0 || j < 0 || j >= ordered.length || !ordered[i].custom) return false;
-    [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+    const target = ordered[j];
+    const [moved] = ordered.splice(i, 1);
+    // Swap with the adjacent visible item; preserve the position of hidden items.
+    const targetIndex = ordered.indexOf(target);
+    ordered.splice(dir < 0 ? targetIndex : targetIndex + 1, 0, moved);
     return save(key, ordered.map((e) => e.id)) || Boolean(fallback);
   }
 

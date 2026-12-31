@@ -333,7 +333,17 @@
       const levels = FlyRules.FLY_LEVELS;
       const officialName = (id, fallback) => (window.OfficialContent && OfficialContent.flyName(id)) || fallback;
       const catId = this.category === "special" ? "special" : "multi";
-      const cat = cats.find((item) => item.id === catId) || cats[0];
+      let cat = cats.find((item) => item.id === catId) || cats[0];
+      if (window.Visibility && Visibility.blocked("fly:cat:" + cat.id)) {
+        const available = cats.find((item) => !Visibility.blocked("fly:cat:" + item.id));
+        if (available) { cat = available; this.category = available.id; }
+        else {
+          // Both categories are hidden; classic games may still be available.
+          const onlyClassic = [["classic", "經典傳統飛行棋"], ["love", "戀愛版"], ["plus", "進階版"], ["pro", "高級版"]]
+            .map(([id, name]) => Visibility.item("fly:legacy:" + id, '<button type="button" class="fly-legacy-btn" data-action="' + pickAction + '" data-mode="' + id + '" data-testid="fly-legacy-' + id + '">' + name + '</button>')).join("");
+          return (onlyClassic ? '<div class="fly-legacy" data-testid="fly-legacy"><p>經典玩法</p><div>' + onlyClassic + '</div></div>' : "") + (onlyClassic ? "" : Visibility.preparing());
+        }
+      }
       const legacy = [
         ["classic", "經典傳統飛行棋"],
         ["love", "戀愛版"],
@@ -376,7 +386,12 @@
       } else {
         entries = levels.map(levelEntry).concat(FlyRules.multiVersionList(cfg).map(customEntry));
       }
-      const rows = window.VersionOrder ? VersionOrder.rows("flychess-" + cat.id, entries, editing) : entries.map((e) => e.html).join("");
+      if (window.Visibility) entries = entries.map((e) => {
+        if (e.custom) return e;
+        const key = "fly:ver:" + e.id;
+        return { ...e, html: Visibility.item(key, e.html), visibilityHidden: Visibility.blocked(key) };
+      });
+      const rows = window.VersionOrder ? VersionOrder.rows("flychess-" + cat.id, entries, editing) : entries.filter((e) => !e.visibilityHidden).map((e) => e.html).join("");
       const editTools = editing ? '<div class="fly-version-tools">'
           + '<div class="fly-version-add">'
             + '<input id="fly-version-new-name" maxlength="12" placeholder="新版本名稱" aria-label="新版本名稱" data-testid="fly-version-new-name" value="' + KG.esc(this.specialNewName || "") + '" />'
@@ -390,11 +405,11 @@
       const levelsHtml = '<div class="fly-levels-head"><span>' + (cat.id === "special" ? "特殊版本" : "情趣版本") + '</span><button type="button" class="fly-version-mini" data-action="fly-version-edit-toggle" data-testid="fly-version-edit-toggle">' + (editing ? "完成" : "編輯版本") + '</button></div>'
         + '<div class="fly-levels ' + (editing ? "is-editing" : "") + '" data-testid="fly-levels">' + rows + '</div>' + editTools;
       return '<div class="fly-cats fly-cats-two" data-testid="fly-cats">'
-          + cats.map((item) => '<button type="button" class="fly-cat ' + (item.id === cat.id ? "is-on" : "") + '" data-action="fly-cat" data-cat="' + item.id + '" data-testid="fly-cat-' + item.id + '"><span>' + item.icon + '</span><b>' + item.name + '</b><small>' + (item.min === item.max ? item.min + " 人" : item.min + "–" + item.max + " 人") + '</small></button>').join("")
+          + cats.map((item) => (window.Visibility ? Visibility.item("fly:cat:" + item.id, '<button type="button" class="fly-cat ' + (item.id === cat.id ? "is-on" : "") + '" data-action="fly-cat" data-cat="' + item.id + '" data-testid="fly-cat-' + item.id + '"><span>' + item.icon + '</span><b>' + item.name + '</b><small>' + (item.min === item.max ? item.min + " 人" : item.min + "–" + item.max + " 人") + '</small></button>') : '<button type="button" class="fly-cat ' + (item.id === cat.id ? "is-on" : "") + '" data-action="fly-cat" data-cat="' + item.id + '" data-testid="fly-cat-' + item.id + '"><span>' + item.icon + '</span><b>' + item.name + '</b><small>' + (item.min === item.max ? item.min + " 人" : item.min + "–" + item.max + " 人") + '</small></button>')).join("")
         + '</div>'
         + '<p class="fly-cat-hint">' + cat.name + ' · ' + KG.esc(cat.hint) + '</p>'
         + levelsHtml
-        + (cat.id === "special" ? '<div class="fly-legacy" data-testid="fly-legacy"><p>經典玩法</p><div>' + legacy.map(([id, name]) => '<button type="button" class="fly-legacy-btn ' + (selectedMode === id ? "is-on" : "") + '" data-action="' + pickAction + '" data-mode="' + id + '" data-testid="fly-legacy-' + id + '">' + name + '</button>').join("") + '</div></div>' : '<button type="button" class="fly-classic-link" data-action="' + pickAction + '" data-mode="classic" data-testid="fly-classic-link">經典傳統飛行棋</button>');
+        + (cat.id === "special" ? '<div class="fly-legacy" data-testid="fly-legacy"><p>經典玩法</p><div>' + legacy.map(([id, name]) => (window.Visibility ? Visibility.item("fly:legacy:" + id, '<button type="button" class="fly-legacy-btn ' + (selectedMode === id ? "is-on" : "") + '" data-action="' + pickAction + '" data-mode="' + id + '" data-testid="fly-legacy-' + id + '">' + name + '</button>') : '<button type="button" class="fly-legacy-btn ' + (selectedMode === id ? "is-on" : "") + '" data-action="' + pickAction + '" data-mode="' + id + '" data-testid="fly-legacy-' + id + '">' + name + '</button>')).join("") + '</div></div>' : (window.Visibility ? Visibility.item("fly:legacy:classic", '<button type="button" class="fly-classic-link" data-action="' + pickAction + '" data-mode="classic" data-testid="fly-classic-link">經典傳統飛行棋</button>') : '<button type="button" class="fly-classic-link" data-action="' + pickAction + '" data-mode="classic" data-testid="fly-classic-link">經典傳統飛行棋</button>'));
     },
     shareHtml() {
       const share = this.sharePanel;
@@ -433,8 +448,8 @@
         <p class="fine">僅限 18 歲以上。對方說停就停，不想做可略過或罰喝一杯。</p>
         ${this.categoryPicker(null, "fly-play")}
         <div class="fly-online-row">
-          <button type="button" class="btn btn-primary" data-action="fly-create" data-testid="fly-create">線上開房</button>
-          <button type="button" class="btn btn-ghost" data-action="fly-join">用房間代碼加入</button>
+          ${window.Visibility ? Visibility.item('flychess:create', `<button type="button" class="btn btn-primary" data-action="fly-create" data-testid="fly-create">線上開房</button>`) : `<button type="button" class="btn btn-primary" data-action="fly-create" data-testid="fly-create">線上開房</button>`}
+          ${window.Visibility ? Visibility.item('flychess:join', `<button type="button" class="btn btn-ghost" data-action="fly-join">用房間代碼加入</button>`) : `<button type="button" class="btn btn-ghost" data-action="fly-join">用房間代碼加入</button>`}
         </div>
         <button type="button" class="text-btn" data-action="go-lobby">回派對大廳</button>
       </section>`;
@@ -899,6 +914,11 @@
       </section>`;
     },
     html() {
+      if (window.Visibility && this.game() && !(this.mode === "online" && this.state?.status === "lobby")) {
+        if (Visibility.blocked(Visibility.flyKeys(this.game().mode))) {
+          return this.mode === "online" ? Visibility.preparing("fly-leave", "離開房間") : Visibility.preparing("fly-back", "返回");
+        }
+      }
       if (this.wizardStep && this.game() && !(this.mode === "online" && this.state?.status === "lobby")) return this.wizardHtml();
       if (this.mode === "online" && this.state?.status === "lobby") return this.lobbyHtml();
       if ((this.mode === "solo" || this.mode === "online") && this.game()) return this.playHtml();
