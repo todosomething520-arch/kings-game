@@ -475,6 +475,8 @@
 
 
     versionCards(versionId) {
+      const mine = window.MyDeck && MyDeck.baldCards && MyDeck.baldCards(versionId);
+      if (mine && mine.length) return BaldRules.drawableCards(mine);
       if (BaldRules.isBaldBuiltinVersion(versionId)) {
         let override = null;
         try { override = BaldRules.baldBuiltinOverride(localStorage, versionId); } catch { /* use default */ }
@@ -991,6 +993,41 @@
         + (step > 1 ? '<button type="button" class="btn btn-ghost" data-action="bq-wizard-prev" data-testid="bald-q-wizard-prev">上一步</button>' : "")
         + (step < 3 ? '<button type="button" class="btn btn-primary" data-action="bq-wizard-next" data-testid="bald-q-wizard-next">下一步</button>' : '<button type="button" class="btn btn-primary" data-action="bq-wizard-start" data-testid="bald-q-wizard-start">開始遊戲</button>')
         + '</div></section>';
+    },
+    startFromShell({ mode, level, players }) {
+      this.open();
+      if (mode === "free") {
+        this.mode = "free";
+        this.startFree();
+        return;
+      }
+      if (mode === "pool") {
+        this.mode = "pool";
+        if (Array.isArray(players) && players.length >= 2) {
+          this.setup = BaldRules.normalizeSetup({
+            ...this.setup,
+            players: players.map((p, i) => ({ name: p.name || ("玩家 " + (i + 1)) })),
+          });
+          saveSetup(this.setup);
+        }
+        this.startPool();
+        return;
+      }
+      this.q();
+      if (level && window.Visibility && Visibility.lockBlocked("bald:ver:" + level)) {
+        Visibility.lockedToast();
+        return;
+      }
+      if (level) this.qsetup.activeVersion = level;
+      if (Array.isArray(players) && players.length >= 2) {
+        this.qsetup.players = players.map((p, i) => ({
+          name: p.name || ("玩家 " + (i + 1)),
+          gender: p.gender === "F" ? "F" : p.gender === "M" ? "M" : "any",
+        }));
+      }
+      saveQingqu(this.qsetup);
+      this.mode = "qingqu";
+      this.startQingqu();
     },
     startQingqu() {
       this.q();

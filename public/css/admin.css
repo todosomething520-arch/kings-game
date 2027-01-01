@@ -47,3 +47,20 @@ h3.adm-h { font-size: 0.98rem; margin: 6px 0 0; }
 .vis-switch { min-width: 72px; min-height: 40px; flex: 0 0 auto; background: #173d30; border-color: #3c8064; color: #b7f0d0; }
 .vis-switch.is-hidden { background: #3d2c14; border-color: #8b6a32; color: #ffd166; }
 .vis-switch:disabled { opacity: 0.55; cursor: default; }
+
+.vis-seg { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+.vis-seg-btn {
+  min-height: 36px; padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 700;
+  border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: #e9e4f5; cursor: pointer;
+}
+.vis-seg-btn.is-active.is-public { background: #1f7a4c; border-color: #34d399; color: #fff; }
+.vis-seg-btn.is-active.is-locked { background: #8a5a14; border-color: #f5b942; color: #fff; }
+.vis-seg-btn.is-active.is-hidden { background: #6b2139; border-color: #fb7185; color: #fff; }
+.vis-seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.adm-badge.is-locked { background: rgba(245, 185, 66, 0.2); color: #ffd97d; border: 1px solid rgba(245, 185, 66, 0.45); }
+.unlock-search-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.unlock-search-row .adm-input { flex: 1; }
+.unlock-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: end; margin-bottom: 10px; }
+.unlock-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.adm-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.adm-input { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.07); color: #f6f3ff; font-size: 14px; }

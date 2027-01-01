@@ -154,6 +154,14 @@ async function users(request, env) {
   };
 
   if (body.op === "get") return json({ ok: true, user: await byId(body.id) });
+  if (body.op === "list") {
+    const q = String(body.q || "").trim();
+    const stmt = q
+      ? db.prepare("SELECT json FROM app_users WHERE id = ? OR username LIKE ? ORDER BY created_at DESC LIMIT 50").bind(q, "%" + q + "%")
+      : db.prepare("SELECT json FROM app_users ORDER BY created_at DESC LIMIT 50");
+    const rows = await stmt.all();
+    return json({ ok: true, users: (rows.results || []).map((r) => JSON.parse(r.json)) });
+  }
   if (body.op === "username") {
     const row = await db.prepare("SELECT json FROM app_users WHERE username = ?").bind(String(body.username || "")).first();
     return json({ ok: true, user: row ? JSON.parse(row.json) : null });
@@ -499,8 +507,8 @@ async function decks(request, env) {
   const userId = String(body?.userId || "");
   const game = String(body?.game || "");
   const level = String(body?.level || "");
-  if (!userId || userId.length > 80 || !["kings", "truth"].includes(game)) return json({ ok: false, error: "bad key" }, 400);
-  if (body.op !== "list" && !/^(lv[1-7]|[kt]v-[a-z0-9]{1,20})$/.test(level)) return json({ ok: false, error: "bad key" }, 400);
+  if (!userId || userId.length > 80 || !["kings", "truth", "flychess", "balddice"].includes(game)) return json({ ok: false, error: "bad key" }, 400);
+  if (body.op !== "list" && !/^[a-z0-9:_-]{1,40}$/i.test(level)) return json({ ok: false, error: "bad key" }, 400);
   const db = env.DB;
   await ensureDecks(db);
   if (body.op === "list") {
@@ -529,6 +537,51 @@ async function decks(request, env) {
   return json({ ok: false, error: "bad operation" }, 400);
 }
 
+
+let unlocksReady = null;
+function ensureUnlocks(db) {
+  if (!unlocksReady) {
+    unlocksReady = db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS user_unlocks (user_id TEXT NOT NULL, game TEXT NOT NULL, level_id TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'admin', note TEXT NOT NULL DEFAULT '', granted_at TEXT NOT NULL, PRIMARY KEY (user_id, game, level_id))"),
+    ]).catch((err) => { unlocksReady = null; throw err; });
+  }
+  return unlocksReady;
+}
+
+async function unlocks(request, env) {
+  if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
+  if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  let body;
+  try { body = JSON.parse(await request.text()); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  const db = env.DB;
+  await ensureUnlocks(db);
+  if (body.op === "all") {
+    const rows = await db.prepare("SELECT user_id, game, level_id, source, note, granted_at FROM user_unlocks ORDER BY granted_at DESC LIMIT 500").all();
+    return json({ ok: true, rows: rows.results || [] });
+  }
+  const userId = String(body?.userId || "");
+  if (!userId || userId.length > 80) return json({ ok: false, error: "bad user" }, 400);
+  if (body.op === "list") {
+    const rows = await db.prepare("SELECT user_id, game, level_id, source, note, granted_at FROM user_unlocks WHERE user_id = ?").bind(userId).all();
+    return json({ ok: true, rows: rows.results || [] });
+  }
+  const game = String(body?.game || "");
+  const level = String(body?.level || "");
+  if (!["kings", "truth", "flychess", "balddice"].includes(game) || !/^[a-z0-9:_-]{1,40}$/i.test(level)) return json({ ok: false, error: "bad key" }, 400);
+  if (body.op === "grant") {
+    const source = String(body.source || "admin").slice(0, 32);
+    const note = String(body.note || "").slice(0, 120);
+    await db.prepare("INSERT INTO user_unlocks (user_id, game, level_id, source, note, granted_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET source = excluded.source, note = excluded.note, granted_at = excluded.granted_at")
+      .bind(userId, game, level, source, note, new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  if (body.op === "revoke") {
+    await db.prepare("DELETE FROM user_unlocks WHERE user_id = ? AND game = ? AND level_id = ?").bind(userId, game, level).run();
+    return json({ ok: true });
+  }
+  return json({ ok: false, error: "bad operation" }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -537,6 +590,9 @@ export default {
     }
     if (url.pathname === "/support") {
       try { return await support(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
+    }
+    if (url.pathname === "/unlocks") {
+      try { return await unlocks(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
     }
     if (url.pathname === "/decks") {
       try { return await decks(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }

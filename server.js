@@ -10,7 +10,8 @@ import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
 import { createUserStore, USER_STORE_MESSAGE } from "./lib/user-store.js";
-import { createUserDeckStore, validateLists, validTarget, fieldsOf } from "./lib/user-decks.js";
+import { createUserDeckStore, validateLists, validTarget, fieldsOf, registeredGameIds } from "./lib/user-decks.js";
+import { createUserUnlockStore } from "./lib/user-unlocks.js";
 import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
@@ -22,7 +23,7 @@ import { createSupportStore } from "./lib/support-store.js";
 import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
 import { sendWebPush } from "./lib/webpush.js";
 import { createOfficialStore } from "./lib/official-store.js";
-import { VISIBILITY_GROUPS, VISIBILITY_IDS, cleanHidden, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
+import { VISIBILITY_GROUPS, VISIBILITY_IDS, LOCKABLE_IDS, cleanHidden, cleanLocked, levelLockKey, LOCKED_MESSAGE, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
 import { authorHash, authorKeyOf, cleanShareText, createShareStore, LIMITS, newId, validatePostInput } from "./lib/share.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -402,10 +403,10 @@ export function createServerApp(options = {}) {
   async function visibilityState() {
     try {
       const { content, source } = await official.load();
-      if (source === "stale" || source === "default") return { hidden: [], available: official.configured ? false : true };
-      return { hidden: cleanHidden(content?.hidden), available: true };
+      if (source === "stale" || source === "default") return { hidden: [], locked: [], available: official.configured ? false : true };
+      return { hidden: cleanHidden(content?.hidden), locked: cleanLocked(content?.locked), available: true };
     } catch {
-      return { hidden: [], available: false };
+      return { hidden: [], locked: [], available: false };
     }
   }
 
@@ -465,6 +466,26 @@ export function createServerApp(options = {}) {
   });
 
   // ===== Personal question banks (專屬題庫), stored per account =====
+  const userUnlocks = options.userUnlockStore || createUserUnlockStore({
+    baseUrl: officialEnv.OFFICIAL_STORE_URL && officialEnv.OFFICIAL_STORE_MEMORY !== "1"
+      ? String(officialEnv.OFFICIAL_STORE_URL).replace(/\/content\/?$/, "")
+      : "",
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    fetchImpl: options.storeFetchImpl || fetch,
+    dataDir: options.dataDir || officialEnv.DATA_DIR || path.join(__dirname, "data"),
+  });
+
+  async function isLockedFor(account, keys) {
+    if (account && isAdminAccount(account, admins)) return false;
+    const state = await visibilityState();
+    const list = [].concat(keys || []).filter(Boolean);
+    const hit = list.filter((k) => state.locked.includes(k));
+    if (!hit.length) return false;
+    if (!account) return true;
+    const unlocked = new Set(await userUnlocks.keysFor(account.id));
+    return hit.some((k) => !unlocked.has(k));
+  }
+
   const userDecks = options.userDeckStore || createUserDeckStore({
     baseUrl: officialEnv.OFFICIAL_STORE_URL && officialEnv.OFFICIAL_STORE_MEMORY !== "1"
       ? String(officialEnv.OFFICIAL_STORE_URL).replace(/\/content\/?$/, "")
@@ -506,7 +527,7 @@ export function createServerApp(options = {}) {
     const account = deckAccount(req, res);
     if (!account) return;
     const game = String(req.params.game || "");
-    if (!["kings", "truth"].includes(game)) { res.status(400).json({ ok: false, error: "沒有這個遊戲" }); return; }
+    if (!registeredGameIds().includes(game)) { res.status(400).json({ ok: false, error: "沒有這個遊戲" }); return; }
     try {
       res.json({ ok: true, levels: await userDecks.list(account.id, game) });
     } catch (err) { deckFail(res, err); }
@@ -530,6 +551,11 @@ export function createServerApp(options = {}) {
     const target = deckTarget(req, res);
     if (!target) return;
     if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    const lockKey = levelLockKey(target.game, target.level);
+    if (lockKey && await isLockedFor(account, lockKey)) {
+      res.status(403).json({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+      return;
+    }
     try {
       const lists = validateLists(target.game, req.body?.lists);
       await userDecks.put(account.id, target.game, target.level, lists);
@@ -544,6 +570,11 @@ export function createServerApp(options = {}) {
     const target = deckTarget(req, res);
     if (!target) return;
     if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    const lockKey = levelLockKey(target.game, target.level);
+    if (lockKey && await isLockedFor(account, lockKey)) {
+      res.status(403).json({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+      return;
+    }
     try {
       await userDecks.remove(account.id, target.game, target.level);
       res.json({ ok: true });
@@ -556,7 +587,7 @@ export function createServerApp(options = {}) {
     if (!account) return;
     const target = deckTarget(req, res);
     if (!target) return;
-    if (!/^[kt]v-/.test(target.level)) { res.status(400).json({ ok: false, error: "只有自訂版本需要記錄建立時內容" }); return; }
+    if (!/^([kt]v-|bv-|(multi|special)-v-)/.test(target.level)) { res.status(400).json({ ok: false, error: "只有自訂版本需要記錄建立時內容" }); return; }
     if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
     try {
       const origin = validateLists(target.game, req.body?.lists, { allowEmpty: true });
@@ -572,8 +603,15 @@ export function createServerApp(options = {}) {
     const target = deckTarget(req, res);
     if (!target) return;
     if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    const lockKey = levelLockKey(target.game, target.level);
+    if (lockKey && await isLockedFor(account, lockKey)) {
+      res.status(403).json({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+      return;
+    }
     try {
-      if (/^lv[1-5]$/.test(target.level)) {
+      if (/^lv[1-5]$/.test(target.level)
+        || (target.game === "flychess" && !/^(multi|special)-v-/.test(target.level))
+        || (target.game === "balddice" && !/^bv-/.test(target.level))) {
         await userDecks.remove(account.id, target.game, target.level);
         res.json({ ok: true, lists: null, restored: "official" });
         return;
@@ -604,7 +642,9 @@ export function createServerApp(options = {}) {
   app.get("/api/visibility", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const state = await visibilityState();
-    res.json({ ok: true, hidden: state.hidden, admin: Boolean(adminAccount(req)) });
+    const account = auth.accountFromCookie(req.headers.cookie);
+    const unlocks = account ? await userUnlocks.keysFor(account.id) : [];
+    res.json({ ok: true, hidden: state.hidden, locked: state.locked, unlocks, admin: Boolean(account && isAdminAccount(account, admins)) });
   });
   app.get("/api/admin/visibility", requireAdmin, async (_req, res) => {
     await official.load({ fresh: true });
@@ -621,16 +661,21 @@ export function createServerApp(options = {}) {
           else if (/^Lv\d /.test(i.name)) name = i.name.slice(0, 4) + custom;
           else name = custom;
         }
-        return { id: i.id, name };
+        return { id: i.id, name, lockable: LOCKABLE_IDS.has(i.id), game: i.game || (i.section === "fly" ? "flychess" : i.section === "bald" ? "balddice" : i.section || null), level: i.contentId || null };
       }),
     }));
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, ...state, groups, storeReady: official.configured });
   });
   app.put("/api/admin/visibility", refuseCrossSite, requireAdmin, async (req, res) => {
-    const { id, hidden } = req.body || {};
-    if (!VISIBILITY_IDS.has(id) || typeof hidden !== "boolean") {
+    const { id, hidden, state: desired } = req.body || {};
+    const mode = desired !== undefined ? String(desired) : (typeof hidden === "boolean" ? (hidden ? "hidden" : "public") : "");
+    if (!VISIBILITY_IDS.has(id) || !["public", "locked", "hidden"].includes(mode)) {
       res.status(400).json({ ok: false, error: "沒有這個遊戲或開關設定" });
+      return;
+    }
+    if (mode === "locked" && !LOCKABLE_IDS.has(id)) {
+      res.status(400).json({ ok: false, error: "這個項目只能設定公開或隱藏" });
       return;
     }
     try {
@@ -638,15 +683,72 @@ export function createServerApp(options = {}) {
         const loaded = await official.load({ fresh: true });
         if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
         const next = sanitizeOfficial(loaded.content);
-        const set = new Set(next.hidden || []);
-        if (hidden) set.add(id); else set.delete(id);
-        next.hidden = [...set];
+        const hSet = new Set(next.hidden || []);
+        const lSet = new Set(next.locked || []);
+        hSet.delete(id);
+        lSet.delete(id);
+        if (mode === "hidden") hSet.add(id);
+        if (mode === "locked") lSet.add(id);
+        next.hidden = [...hSet];
+        next.locked = [...lSet];
         next.updatedAt = new Date().toISOString();
         return official.save(next);
       });
-      res.json({ ok: true, hidden: cleanHidden(result.hidden) });
+      res.json({ ok: true, hidden: cleanHidden(result.hidden), locked: cleanLocked(result.locked) });
     } catch (err) {
       res.status(503).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
+  app.get("/api/admin/unlocks", requireAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const q = String(req.query.q || "").trim().toLowerCase();
+      let users = [];
+      if (userStore) {
+        const list = await userStore.call({ op: "list", q });
+        users = (list.users || []).map((u) => ({ id: u.id, username: u.username, nickname: u.nickname || "" }));
+      } else {
+        const all = auth.listUsers ? auth.listUsers() : [];
+        users = all
+          .filter((u) => !q || String(u.id).toLowerCase().includes(q) || String(u.username || "").toLowerCase().includes(q) || String(u.nickname || "").toLowerCase().includes(q))
+          .slice(0, 50)
+          .map((u) => ({ id: u.id, username: u.username, nickname: u.nickname || "" }));
+      }
+      const rows = await userUnlocks.listAll();
+      res.json({ ok: true, users, unlocks: rows });
+    } catch (err) {
+      res.status(err.status || 503).json({ ok: false, error: err.message || "無法讀取解鎖資料" });
+    }
+  });
+
+  app.post("/api/admin/unlocks", refuseCrossSite, requireAdmin, async (req, res) => {
+    const { userId, game, level, source, note } = req.body || {};
+    const key = levelLockKey(game, level);
+    if (!userId || typeof userId !== "string" || userId.length > 80 || !key) {
+      res.status(400).json({ ok: false, error: "請選擇正確的帳號與等級" });
+      return;
+    }
+    try {
+      await userUnlocks.grant({ userId, game, level, source: source === "payment" ? "payment" : "admin", note: String(note || "").slice(0, 120) });
+      res.json({ ok: true, unlocks: await userUnlocks.listAll() });
+    } catch (err) {
+      res.status(err.status || 503).json({ ok: false, error: err.message || "沒能授予解鎖" });
+    }
+  });
+
+  app.delete("/api/admin/unlocks", refuseCrossSite, requireAdmin, async (req, res) => {
+    const { userId, game, level } = req.body || {};
+    const key = levelLockKey(game, level);
+    if (!userId || typeof userId !== "string" || !key) {
+      res.status(400).json({ ok: false, error: "請選擇正確的帳號與等級" });
+      return;
+    }
+    try {
+      await userUnlocks.revoke({ userId, game, level });
+      res.json({ ok: true, unlocks: await userUnlocks.listAll() });
+    } catch (err) {
+      res.status(err.status || 503).json({ ok: false, error: err.message || "沒能收回解鎖" });
     }
   });
 
@@ -1125,6 +1227,24 @@ export function createServerApp(options = {}) {
 
   app.post("/api/share/posts/:id/apply", refuseCrossSite, async (req, res) => {
     if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
+    const viewer = shareViewer(req);
+    const state = await visibilityState();
+    if (state.locked.length && !(viewer && viewer.admin)) {
+      const found = await shareStore.get(req.params.id, viewer ? viewer.key : "").catch(() => null);
+      const post = found?.data?.post;
+      if (post) {
+        const keys = [];
+        const p = typeof post.payload === "string" ? (() => { try { return JSON.parse(post.payload); } catch { return null; } })() : post.payload;
+        if (post.kind === "fly" && p?.level) keys.push("fly:ver:" + p.level);
+        if (post.kind === "kings" && p?.level) keys.push("kings:level:" + p.level);
+        if (post.kind === "truth" && p?.level) keys.push("truth:level:" + p.level);
+        if (post.kind === "bald" && p?.level) keys.push("bald:ver:" + p.level);
+        if (keys.length && await isLockedFor(viewer?.account || null, keys)) {
+          res.status(403).json({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+          return;
+        }
+      }
+    }
     sendStore(res, await shareStore.apply(req.params.id));
   });
 
@@ -1154,6 +1274,12 @@ export function createServerApp(options = {}) {
       console.error(err);
       res.status(500).type("text/plain").send("QR 沒做成");
     }
+  });
+
+  app.get("/js/game-registry.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "game-registry.js"), "utf8").replace(/^export /gm, "");
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send("(() => {\n" + source + "\nwindow.GameRegistry = { list: () => GAME_REGISTRY, byId: gameById, levelById, isValidGameLevel, lockKeyFor, register: registerGame };\n})();\n");
   });
 
   app.get("/js/deck-core.js", (_req, res) => {
@@ -1217,7 +1343,9 @@ export function createServerApp(options = {}) {
       res.status(403).type("html").send(preparingPage());
       return;
     }
-    const initial = JSON.stringify({ hidden: state.hidden, admin }).replace(/</g, "\\u003c");
+    const pageAccount = auth.accountFromCookie(req.headers.cookie);
+    const pageUnlocks = pageAccount ? await userUnlocks.keysFor(pageAccount.id) : [];
+    const initial = JSON.stringify({ hidden: state.hidden, locked: state.locked, unlocks: pageUnlocks, admin }).replace(/</g, "\\u003c");
     const html = addSocialMeta(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), req.path)
       .replace("</head>", "<script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
     res.type("html").send(html);
@@ -1301,7 +1429,7 @@ export function createServerApp(options = {}) {
         const [event, payload] = packet;
         if (typeof event !== "string") return next();
         const state = await visibilityState();
-        if (!state.hidden.length) return next();
+        if (!state.hidden.length && !state.locked.length) return next();
         let account;
         try {
           if (auth.remote) {
@@ -1328,11 +1456,24 @@ export function createServerApp(options = {}) {
           if (room) required.push(...flyVisibilityKeys(room.mode));
         }
         if (event === "tod:settings" && payload?.level) required.push("truth:level:" + payload.level);
+        if (event === "tod:start") {
+          const binding = tod.bindingFor(socket.id);
+          const room = binding && tod.rooms.get(binding.code);
+          if (room) required.push("truth:level:" + room.level);
+        }
         if (event === "game:command" && payload?.intensity) required.push("kings:level:" + payload.intensity);
         if (required.some((key) => hidden.has(key))) {
           const ack = packet[packet.length - 1];
           if (typeof ack === "function") ack({ ok: false, error: PREPARING });
           return;
+        }
+        if (state.locked.length && required.some((key) => state.locked.includes(key))) {
+          const unlocked = account ? new Set(await userUnlocks.keysFor(account.id)) : new Set();
+          if (required.some((key) => state.locked.includes(key) && !unlocked.has(key))) {
+            const ack = packet[packet.length - 1];
+            if (typeof ack === "function") ack({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+            return;
+          }
         }
         next();
       } catch {

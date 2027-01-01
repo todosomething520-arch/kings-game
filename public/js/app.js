@@ -214,6 +214,7 @@
       if (window.Visibility && Visibility.blocked(app.visibilityBlocked)) return Visibility.preparing();
       return '<section class="screen"><h1>現在可以遊玩了</h1><button type="button" class="btn btn-primary" data-action="go-lobby">回派對大廳</button></section>';
     }
+    if (app.mode === "shell-setup" && window.GameShell) return GameShell.setupHtml(GameShell.activeGame());
     if (app.mode === "mydeck" && window.MyDeck) return MyDeck.html();
     if (app.mode === "editor") return editorHtml();
     if (app.mode === "online") return Online.html();
@@ -224,7 +225,10 @@
 
     if (app.mode === "tod-menu" || app.mode === "tod-solo" || app.mode === "tod-online" || app.mode === "tod-setup" || app.mode === "tod-editor") return todHtml();
     if (String(app.mode).startsWith("fly")) return flyHtml();
-    if (String(app.mode).startsWith("bald")) return Bald.html();
+    if (String(app.mode).startsWith("bald")) {
+      if (Bald.screen === "lobby" && !Bald.rulesOpen && window.GameShell) return GameShell.menuHtml("balddice");
+      return Bald.html();
+    }
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "share") return `<section class="screen share-screen" data-testid="share-page"></section>`;
     if (app.mode === "boot") {
@@ -302,6 +306,7 @@
     if (app.mode === "fly-editor") return Fly.editorHtml(app.flyEdit || FlyStore.loadTasks());
     if (app.mode === "fly-setup") return Fly.setupHtml(app.flySetup);
     if (app.mode === "fly-solo" || app.mode === "fly-online") return Fly.html();
+    if (window.GameShell) return GameShell.menuHtml("flychess");
     return Fly.menuHtml();
   }
 
@@ -309,10 +314,12 @@
     if (app.mode === "tod-editor") return Tod.editorHtml(app.todEdit || TodStore.loadDeck());
     if (app.mode === "tod-setup") return Tod.setupHtml(app.todSetup);
     if (app.mode === "tod-solo" || app.mode === "tod-online") return Tod.html();
+    if (window.GameShell) return GameShell.menuHtml("truth");
     return Tod.menuHtml();
   }
 
   function homeHtml() {
+    if (window.GameShell) return GameShell.menuHtml("kings");
     return `<section class="screen" data-testid="home">
       <p class="eyebrow">手機開局 · 不用下載</p>
       <h1>誰是國王</h1>
@@ -666,6 +673,7 @@
   }
 
   async function route(action, el) {
+    if (String(action).startsWith("shell-") && window.GameShell) { GameShell.handle(action, el); return; }
     if (String(action).startsWith("mydeck-") && window.MyDeck) { MyDeck.handle(action, el); return; }
     if (String(action).startsWith("dv-") && window.DeckVersions) { DeckVersions.handle(action, el); return; }
     if (action === "version-move" || action === "version-order-edit") {
@@ -1439,7 +1447,7 @@
       } catch { app.isAdmin = false; }
     }
     if (window.Visibility) Visibility.setAdmin(app.isAdmin);
-    if (window.MyDeck && app.user) { MyDeck.load("kings", true).then(() => repaint()); MyDeck.load("truth", true).then(() => repaint()); }
+    if (window.MyDeck && app.user) { (window.GameRegistry ? GameRegistry.list().map((g) => g.id) : ["kings", "truth", "flychess", "balddice"]).forEach((id) => MyDeck.load(id, true).then(() => repaint())); }
   }
 
   async function submitAuth(form, kind) {
@@ -1473,7 +1481,7 @@
   async function boot() {
     if (window.DeckVersions) DeckVersions.checkHashImport();
     await refreshMe();
-    if (window.MyDeck && app.user) { MyDeck.load("kings").then(() => repaint()); MyDeck.load("truth").then(() => repaint()); }
+    if (window.MyDeck && app.user) { (window.GameRegistry ? GameRegistry.list().map((g) => g.id) : ["kings", "truth", "flychess", "balddice"]).forEach((id) => MyDeck.load(id).then(() => repaint())); }
     const path = location.pathname;
     if (path.startsWith("/login")) {
       app.mode = "login";
@@ -2636,13 +2644,22 @@
   window.App = {
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     user: () => app.user,
+    showShellSetup(game) {
+      app.shellGame = game;
+      app.mode = "shell-setup";
+      paint({ resetScroll: true });
+    },
+    leaveShellSetup(game) {
+      app.mode = game === "truth" ? "tod-menu" : game === "flychess" ? "fly-menu" : game === "balddice" ? "bald" : "kings";
+      paint({ resetScroll: true });
+    },
     showMyDeck(game) {
       app.myDeckFrom = game;
       app.mode = "mydeck";
       paint({ resetScroll: true });
     },
     leaveMyDeck(game) {
-      app.mode = game === "truth" ? "tod-menu" : "kings";
+      app.mode = game === "truth" ? "tod-menu" : game === "flychess" ? "fly-menu" : game === "balddice" ? "bald" : "kings";
       paint({ resetScroll: true });
     },
     todPick: () => app.todPick || "random",
@@ -2656,5 +2673,75 @@
     showFlyOnline,
     flyMode: () => app.flyMode || "classic",
   };
+  if (window.GameShell) {
+    GameShell.attach("kings", {
+      createAction: "go-create",
+      joinAction: "go-join",
+      play({ mode, level, players }) {
+        if (mode === "create") { app.mode = "create"; paint({ resetScroll: true }); return; }
+        if (mode === "join") { app.mode = "join"; paint({ resetScroll: true }); return; }
+        Solo.start();
+        Solo.model.names = players.map((p) => p.name);
+        Solo.deal();
+        if (level && Solo.model && Solo.model.draft) Solo.model.draft.intensity = level;
+        app.mode = "solo";
+        paint({ resetScroll: true });
+      },
+    });
+    GameShell.attach("truth", {
+      createAction: "tod-create",
+      joinAction: "tod-join",
+      play({ mode, level, players }) {
+        if (mode === "create") { app.mode = "tod-setup"; app.todSetup = "create"; paint({ resetScroll: true }); return; }
+        if (mode === "join") { app.mode = "tod-setup"; app.todSetup = "join"; paint({ resetScroll: true }); return; }
+        app.todLevel = level || "lv1";
+        Tod.startSolo(players.map((p) => p.name), app.todPick || "random", app.todLevel);
+        app.mode = "tod-solo";
+        paint({ resetScroll: true });
+      },
+    });
+    GameShell.attach("flychess", {
+      createAction: "fly-create",
+      joinAction: "fly-join",
+      getLevels() {
+        const base = window.GameRegistry ? [...GameRegistry.byId("flychess").levels] : [];
+        const cfg = window.FlyStore && FlyStore.loadSpecialVersions ? FlyStore.loadSpecialVersions() : null;
+        const extras = cfg ? [...(cfg.multi?.custom || []), ...(cfg.custom || [])].map((v) => ({
+          id: v.id, tag: "自訂", name: v.name || "自訂棋盤", official: false,
+        })) : [];
+        return [...base, ...extras];
+      },
+      extraMenuHtml() {
+        const share = window.Fly && Fly.shareHtml ? Fly.shareHtml() : "";
+        const cfg = window.FlyStore && FlyStore.loadSpecialVersions ? FlyStore.loadSpecialVersions() : null;
+        const extras = cfg ? [...(cfg.multi?.custom || []), ...(cfg.custom || [])] : [];
+        const customHtml = extras.length
+          ? '<div class="shell-card" data-testid="fly-custom-list"><div class="shell-card-head"><h2 class="shell-card-title">我的 / 匯入的棋盤</h2></div><div class="shell-levels">'
+            + extras.map((v) => '<button type="button" class="shell-level-btn" data-action="fly-play" data-mode="' + KG.esc(v.id) + '" data-testid="fly-version-' + KG.esc(v.id) + '"><span class="shell-level-tag">自訂</span><span class="shell-level-name">' + KG.esc(v.name) + '</span></button>').join("")
+            + '</div></div>'
+          : "";
+        return share + customHtml;
+      },
+      play({ mode, level, players }) {
+        if (mode === "create") { app.mode = "fly-setup"; app.flySetup = "create"; paint({ resetScroll: true }); return; }
+        if (mode === "join") { app.mode = "fly-setup"; app.flySetup = "join"; paint({ resetScroll: true }); return; }
+        const chosen = level || "multi-simple";
+        app.flyMode = chosen;
+        Fly.startLocal(chosen, { players, skipWizard: true });
+        if (Fly.solo) {
+          app.mode = "fly-solo";
+          paint({ resetScroll: true });
+        }
+      },
+    });
+    GameShell.attach("balddice", {
+      play({ mode, level, players }) {
+        Bald.startFromShell({ mode, level, players });
+        app.mode = "bald";
+        paint({ resetScroll: true });
+      },
+    });
+  }
+
   boot();
 })();

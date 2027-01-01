@@ -58,6 +58,8 @@
 
 
   function boardFor(mode) {
+    const mine = window.MyDeck && MyDeck.flyBoard && MyDeck.flyBoard(mode);
+    if (mine) return mine;
     const all = loadBoards();
     if (all[mode]) return FlyRules.normalizeBoard(mode, all[mode]);
     const base = FlyRules.modeById(mode).baseMode;
@@ -304,16 +306,29 @@
       if (game.status === "task" && Number.isInteger(game.lastMoverIndex)) return game.lastMoverIndex;
       return game.turn;
     },
-    startLocal(modeId) {
+    startLocal(modeId, shellOpts) {
+      if (window.Visibility && Visibility.lockBlocked("fly:ver:" + modeId)) {
+        Visibility.lockedToast();
+        return;
+      }
       const mode = FlyRules.modeById(modeId);
-      const party = mode.id === "ktv" || mode.id === "classic" || mode.category === "special" || mode.category === "multi";
-      const saved = loadNames(mode.id);
-      let count = party ? 4 : mode.min;
-      if (mode.id === "classic") count = 4;
-      if (flexibleMode(mode) && Array.isArray(saved) && saved.length >= 2) count = Math.min(10, saved.length);
-      const players = Array.from({ length: count }, (_, index) => ({ id: `p${index}`, nickname: saved?.[index] || mode.defaults[index] || ("玩家" + (index + 1)) }));
-      const genders = loadGenders(mode.id);
-      players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
+      let players;
+      if (shellOpts && Array.isArray(shellOpts.players) && shellOpts.players.length >= 2) {
+        players = shellOpts.players.map((p, index) => ({
+          id: `p${index}`,
+          nickname: p.name || ("玩家" + (index + 1)),
+          gender: p.gender === "F" ? "F" : p.gender === "M" ? "M" : undefined,
+        }));
+      } else {
+        const party = mode.id === "ktv" || mode.id === "classic" || mode.category === "special" || mode.category === "multi";
+        const saved = loadNames(mode.id);
+        let count = party ? 4 : mode.min;
+        if (mode.id === "classic") count = 4;
+        if (flexibleMode(mode) && Array.isArray(saved) && saved.length >= 2) count = Math.min(10, saved.length);
+        players = Array.from({ length: count }, (_, index) => ({ id: `p${index}`, nickname: saved?.[index] || mode.defaults[index] || ("玩家" + (index + 1)) }));
+        const genders = loadGenders(mode.id);
+        players.forEach((player, index) => { if (genders?.[index]) player.gender = genders[index]; });
+      }
       this.solo = {
         game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id), mode.id)); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } FlyRules.applySpecialPunishments(g, loadSpecialsFor(mode.id)); return g; })(),
         mode: mode.id,
@@ -324,6 +339,7 @@
       this.hotEditorOpen = false;
       this.hotDraft = null;
       this.hotSpin = null;
+      if (shellOpts && shellOpts.skipWizard) this.wizardStep = 0;
     },
     game() {
       return this.mode === "solo" ? this.solo?.game : this.state?.game;
