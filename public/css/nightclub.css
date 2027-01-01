@@ -201,3 +201,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #4ce9ff; outline-
 .bald-mode-hero { border-color: rgba(180,122,255,.72); }
 .share-area { position: relative; }
 .share-head h2 { text-shadow: 0 0 8px rgba(180,122,255,.4); }
+
+/* /share: the empty placeholder section must not stretch and push the share area down. */
+.share-screen { flex: 0 0 auto; }
+.share-screen:empty { display: none; }

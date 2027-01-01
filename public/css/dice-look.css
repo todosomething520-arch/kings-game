@@ -1,0 +1,98 @@
+/* Ivory 3D dice modelled on icon concept D2. Gradients only; one soft drop shadow under each die. */
+.d3-face {
+  inset: 0;
+  border-radius: 22%;
+  overflow: hidden;
+  box-shadow: none;
+  background: radial-gradient(ellipse 95% 85% at 32% 24%, #fffdf8 0%, #f7efe0 52%, #eadcc4 100%);
+}
+/* Scale each face in its own plane so rounded corners overlap and the edge gaps close. */
+.d3-f1 { transform: rotateY(0deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+.d3-f6 { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+.d3-f2 { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+.d3-f5 { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+.d3-f3 { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+.d3-f4 { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)) scale(1.15); }
+
+/* Bevel rim: light on the lit edge, warm shade on the opposite edge. */
+.d3-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: calc(var(--s) * 0.045);
+  background: linear-gradient(145deg, rgba(255,255,255,.92) 0%, rgba(255,250,240,.28) 42%, rgba(168,132,82,.22) 72%, rgba(122,92,52,.38) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Per-face shading. Rest pose shows face 1 in front, face 3 on top, face 2 on the right. */
+.d3-face.d3-f1,
+.d3-face.d3-f1.is-blank {
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0) 0 7%, rgba(255,255,255,.42) 10%, rgba(255,255,255,0) 16%),
+    radial-gradient(ellipse 95% 85% at 30% 22%, #fffdf8 0%, #f8f0e1 50%, #ebddc6 100%);
+}
+.d3-face.d3-f3,
+.d3-face.d3-f3.is-blank {
+  background:
+    linear-gradient(165deg, rgba(255,255,255,.8) 0%, rgba(255,255,255,.18) 38%, rgba(255,255,255,0) 62%),
+    radial-gradient(ellipse 100% 90% at 36% 24%, #ffffff 0%, #fcf6ea 55%, #f1e6d2 100%);
+}
+.d3-face.d3-f2,
+.d3-face.d3-f2.is-blank {
+  background:
+    linear-gradient(205deg, rgba(255,252,245,.2) 0%, rgba(255,255,255,0) 42%),
+    radial-gradient(ellipse 100% 90% at 28% 18%, #f4ebd9 0%, #e9dcc4 52%, #d8c8ab 100%);
+}
+.d3-face.d3-f5,
+.d3-face.d3-f5.is-blank {
+  background: radial-gradient(ellipse 100% 90% at 30% 20%, #f7f0e0 0%, #eee2cc 55%, #e0d1b6 100%);
+}
+.d3-face.d3-f6,
+.d3-face.d3-f6.is-blank {
+  background: radial-gradient(ellipse 100% 90% at 32% 22%, #fbf6ec 0%, #f3ead8 55%, #e6d8c0 100%);
+}
+.d3-face.d3-f4,
+.d3-face.d3-f4.is-blank {
+  background: radial-gradient(ellipse 100% 90% at 30% 20%, #efe5d2 0%, #e4d6be 55%, #d4c4a8 100%);
+}
+
+/* 光頭骰子 blank faces keep their soft shine mark. */
+.d3-shine {
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, rgba(255,255,255,.95), rgba(255,255,255,.15) 62%, rgba(255,255,255,0) 74%);
+}
+
+/* Recessed pips */
+.d3-pips i.on {
+  background:
+    radial-gradient(circle at 50% 68%, rgba(255,255,255,0) 52%, rgba(255,255,255,.5) 76%, rgba(255,255,255,0) 100%),
+    radial-gradient(circle at 40% 32%, #4a3a32 0%, #1c1411 46%, #080505 82%);
+}
+.d3-pips i.on.red {
+  background:
+    radial-gradient(circle at 50% 68%, rgba(255,255,255,0) 52%, rgba(255,255,255,.45) 76%, rgba(255,255,255,0) 100%),
+    radial-gradient(circle at 40% 32%, #ff7a86 0%, #c4162e 44%, #6c0716 84%);
+}
+.d3-shadow {
+  background: radial-gradient(closest-side, rgba(0,0,0,.58), rgba(150,80,190,.16) 68%, rgba(0,0,0,0));
+}
+.d3-text { color: #2c1c10; }
+
+/* Faint neon rim reflection, static gradient, no blur. */
+.d3-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(255,79,163,.16), rgba(255,79,163,0) 28%),
+    linear-gradient(295deg, rgba(76,233,255,.14), rgba(76,233,255,0) 26%);
+}
