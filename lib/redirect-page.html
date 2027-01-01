@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>OB-PARTY GAME 已搬到新網址</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#09060f;color:#f4eef8;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;text-align:center;padding:24px}a{color:#ffd166}</style>
+</head>
+<body>
+<main>
+<p>OB-PARTY GAME 已搬到新網址，正在帶你過去…</p>
+<p><a id="go" href="__TARGET__/">前往新網址</a></p>
+</main>
+<script>
+(() => {
+  const TARGET = __TARGET_JSON__;
+  const FLAG = "ob-party-origin-migrated";
+  const MAX_URL = 8000;
+  const path = location.pathname + location.search;
+  const hash = location.hash || "";
+  const link = document.getElementById("go");
+  const plain = TARGET + path + hash;
+  link.href = plain;
+  const done = () => { try { return localStorage.getItem(FLAG) === "1"; } catch { return true; } };
+  const mark = () => { try { localStorage.setItem(FLAG, "1"); } catch {} };
+  window.addEventListener("pagehide", mark);
+  if (done()) { location.replace(plain); return; }
+
+  const items = {};
+  let count = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k === FLAG) continue;
+      items[k] = localStorage.getItem(k);
+      count++;
+    }
+  } catch {}
+  if (!count) { location.replace(plain); return; }
+
+  const toB64u = (bytes) => {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  async function encode() {
+    const json = new TextEncoder().encode(JSON.stringify({ v: 1, items }));
+    if (typeof CompressionStream === "function") {
+      try {
+        const packed = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+        return "1d." + toB64u(packed);
+      } catch {}
+    }
+    return "1p." + toB64u(json);
+  }
+  function withHash(code) {
+    if (!hash || hash === "#") return "#migrate=" + code;
+    return hash + "&migrate=" + code;
+  }
+  function postInstead(code) {
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = TARGET + "/migrate-import";
+    form.acceptCharset = "UTF-8";
+    const add = (name, value) => { const i = document.createElement("input"); i.type = "hidden"; i.name = name; i.value = value; form.appendChild(i); };
+    add("data", code);
+    add("path", path);
+    add("hash", hash);
+    document.body.appendChild(form);
+    form.submit();
+  }
+  encode().then((code) => {
+    const url = TARGET + path + withHash(code);
+    if (url.length <= MAX_URL) { location.replace(url); }
+    else postInstead(code);
+  }).catch(() => { location.replace(plain); });
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=__TARGET__/" /></noscript>
+</body>
+</html>

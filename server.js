@@ -73,6 +73,52 @@ export function createServerApp(options = {}) {
     }
     auth.runWithUser(state, next);
   });
+  // ===== Origin migration / redirect to the new site URL =====
+  // Set REDIRECT_TO (for example https://new-domain.example) on the OLD service only.
+  const redirectTo = (() => {
+    const raw = String((options.env || process.env).REDIRECT_TO || "").trim();
+    if (!raw) return "";
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+      return u.origin;
+    } catch { return ""; }
+  })();
+  const redirectPageHtml = redirectTo
+    ? fs.readFileSync(path.join(__dirname, "lib", "redirect-page.html"), "utf8")
+      .replaceAll("__TARGET_JSON__", JSON.stringify(redirectTo).replace(/</g, "\\u003c"))
+      .replaceAll("__TARGET__", redirectTo.replace(/"/g, "%22"))
+    : "";
+  if (redirectTo) {
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      const p = req.path;
+      if (p === "/health" || p === "/migrate-import" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
+      if (/\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
+      let host = "";
+      try { host = new URL(redirectTo).host; } catch {}
+      if (host && String(req.get("host") || "").toLowerCase() === host.toLowerCase()) return next();
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).type("html").send(redirectPageHtml);
+    });
+  }
+
+  // Receives large migrations posted by the old origin (form POST, so it works cross-origin).
+  app.post("/migrate-import", express.urlencoded({ extended: false, limit: "8mb" }), (req, res) => {
+    const body = req.body || {};
+    const data = typeof body.data === "string" && /^1[dp]\.[A-Za-z0-9_-]+$/.test(body.data) && body.data.length <= 8_000_000 ? body.data : "";
+    let dest = "/";
+    const rawPath = typeof body.path === "string" ? body.path : "/";
+    if (/^\/(?!\/)[^\s\\]*$/.test(rawPath) && rawPath.length <= 2000) dest = rawPath;
+    const rawHash = typeof body.hash === "string" ? body.hash : "";
+    if (/^#[^\s]*$/.test(rawHash) && rawHash.length <= 200000 && !rawHash.includes("migrate=")) dest += rawHash;
+    const html = fs.readFileSync(path.join(__dirname, "lib", "migrate-receive.html"), "utf8")
+      .replace("__DATA_JSON__", JSON.stringify(data).replace(/</g, "\\u003c"))
+      .replace("__DEST_JSON__", JSON.stringify(dest).replace(/</g, "\\u003c"));
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(html);
+  });
+
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "1mb" }));
 
@@ -886,6 +932,7 @@ export function createServerApp(options = {}) {
     if (!shareIdOk(req.params.id)) { res.status(404).json({ ok: false, error: "找不到這篇分享" }); return; }
     sendStore(res, await shareStore.apply(req.params.id));
   });
+
 
   app.get("/health", (_req, res) => {
     res.status(200).type("text/plain").send("ok");

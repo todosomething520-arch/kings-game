@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>正在搬移資料 · OB-PARTY GAME</title>
+<script src="/js/migrate-import.js"></script>
+</head>
+<body>
+<p>正在搬移你的資料…</p>
+<script>
+(() => {
+  const data = __DATA_JSON__;
+  try {
+    const items = data && window.OBMigrateImport ? window.OBMigrateImport.decodePayload(data) : null;
+    if (items) window.OBMigrateImport.importItems(items);
+  } catch {}
+  location.replace(__DEST_JSON__);
+})();
+</script>
+</body>
+</html>
