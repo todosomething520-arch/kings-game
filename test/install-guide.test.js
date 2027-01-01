@@ -89,8 +89,13 @@ test("home-screen guide, browser variants, dismissal and manifest", async () => 
       await banner(page).waitFor({ state: "visible" });
       assert.match(await banner(page).innerText(), /加到主畫面/);
       assert.match(await banner(page).innerText(), /像 App 一樣快速開啟 OB-PARTY GAME/);
-      assert.equal(await page.getByTestId("a2hs-icon").getAttribute("src"), "/favicon.svg");
-      assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/manifest.webmanifest");
+      assert.equal(await page.getByTestId("a2hs-icon").getAttribute("src"), "/apple-touch-icon.png?v=3");
+      await page.waitForFunction(() => {
+        const img = document.querySelector('[data-testid="a2hs-icon"]');
+        return img && img.complete && img.naturalWidth === 180;
+      });
+      assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"), "/apple-touch-icon.png?v=3");
+      assert.equal(await page.locator('link[rel="manifest"]').getAttribute("href"), "/manifest.webmanifest?v=3");
       assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute("content"), "OB-PARTY GAME");
       await shot(page, "iphone-banner");
 
@@ -133,6 +138,7 @@ test("home-screen guide, browser variants, dismissal and manifest", async () => 
       await page.evaluate(() => {
         const link = document.createElement("link");
         link.rel = "apple-touch-icon";
+        document.querySelector('link[rel="apple-touch-icon"]').remove();
         link.href = "/icon-192.png";
         document.head.appendChild(link);
         window.dispatchEvent(new Event("pageshow"));

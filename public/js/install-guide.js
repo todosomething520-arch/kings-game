@@ -43,7 +43,7 @@
 
   function iconSource() {
     const apple = document.querySelector('link[rel~="apple-touch-icon"]');
-    return (apple && apple.getAttribute("href")) || "/favicon.svg";
+    return (apple && apple.getAttribute("href")) || "/favicon-32.png?v=3";
   }
 
   function steps(items) {
@@ -198,7 +198,7 @@
     banner = root.querySelector(".a2hs-banner");
     sheet = root.querySelector(".a2hs-sheet-wrap");
     icon = root.querySelector(".a2hs-icon");
-    icon.onerror = () => { icon.onerror = null; icon.src = "/favicon.svg"; };
+    icon.onerror = () => { icon.onerror = null; icon.src = "/favicon-32.png?v=3"; };
 
 
     root.addEventListener("click", (e) => {
