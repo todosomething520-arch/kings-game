@@ -1,0 +1,215 @@
+
+/* Each die element reserves the full space used by its 3D rotation and bounce. */
+html body .d3-die,
+html body .d3-die.d3-pips,
+html body .d3-die.d3-text,
+html body .d3-die.d3-bald {
+  --s: 48px;
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: calc(var(--s) * 1.95);
+  height: calc(var(--s) * 2.25);
+  max-width: none;
+  perspective: calc(var(--s) * 10);
+  perspective-origin: 50% calc(var(--s) * 1.2);
+  overflow: visible;
+}
+html body .d3-die .d3-lift {
+  left: calc(var(--s) * .475);
+  top: calc(var(--s) * .7);
+  width: var(--s);
+  height: var(--s);
+}
+html body .d3-die .d3-shadow {
+  left: 22%;
+  right: 22%;
+  bottom: calc(var(--s) * .12);
+  height: calc(var(--s) * .16);
+}
+
+html body .hot-die-card.d3-hot,
+html body .bald-text-die {
+  box-sizing: border-box;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding-top: 6px;
+  overflow: visible;
+}
+html body .bald-q-dice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 4px;
+}
+html body .bald-q-dice-row.bald-q-four { row-gap: 8px; }
+html body .hot-dice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+html body .hot-die-card.d3-hot .d3-die,
+html body .bald-text-die .d3-die {
+  --s: clamp(24px, calc((100vw - 110px) / 4), 54px);
+  align-self: center;
+}
+html body .dice-3d {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: auto;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  place-items: center;
+  flex: 0 0 auto;
+}
+html body .dice-3d .d3-die { --s: clamp(28px, 10vw, 42px); }
+html body .fly-play .fly-center-dice .dice-3d .d3-die,
+html body .fly-center-dice .dice-3d .d3-die { --s: clamp(24px, 8.5vw, 36px); }
+html body .partner-dice .dice-3d .d3-die,
+html body .fly-play .partner-dice .dice-3d .d3-die { --s: clamp(24px, 7.5vw, 32px); }
+
+html body .fly-play .fly-center-dice { overflow: visible; }
+html body .fly-play .is-hot-board .fly-center-dice .dice-3d { left: auto; top: auto; }
+
+html body .bald-bowl {
+  box-sizing: border-box;
+  width: min(330px, 100%);
+  max-width: 100%;
+  overflow: visible;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  padding: 10% 5%;
+  gap: 2px;
+}
+html body .bald-die.d3-bald-slot {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+html body .bald-die.d3-bald-slot .d3-die { --s: clamp(22px, 9vw, 44px); }
+
+@supports (container-type: inline-size) {
+  html body .hot-die-card.d3-hot,
+  html body .bald-text-die,
+  html body .bald-bowl,
+  html body .partner-dice {
+    container-type: inline-size;
+  }
+  html body .spiral-board,
+  html body .ludo-board { container-type: inline-size; }
+
+  html body .hot-die-card.d3-hot .d3-die,
+  html body .bald-text-die .d3-die { --s: min(60px, calc(100cqw * .512)); }
+  html body .bald-die.d3-bald-slot .d3-die { --s: min(44px, calc(100cqw * .14)); }
+  html body .fly-center-dice .dice-3d .d3-die,
+  html body .fly-play .fly-center-dice .dice-3d .d3-die { --s: min(36px, calc(100cqw * .115)); }
+  html body .fly-play .is-hot-board .fly-center-dice .dice-3d .d3-die { --s: min(30px, calc(100cqw * .095)); }
+  html body .partner-dice .dice-3d .d3-die,
+  html body .fly-play .partner-dice .dice-3d .d3-die { --s: min(32px, calc(100cqw * .12)); }
+}
+
+/* Fly chess keeps its fixed-height layout without clipping moving dice. */
+html body:has(.fly-play):not(.modal-open),
+html body:has(.fly-play):not(.modal-open) .stage,
+html body .fly-play {
+  overflow: visible;
+}
+
+@keyframes d3-lift {
+  0% { transform: translate3d(calc(var(--dx, 0px) * -.5), calc(var(--s) * -.3), 0); animation-timing-function: cubic-bezier(.45,0,.9,.5); }
+  30% { transform: translate3d(calc(var(--dx, 0px) * .5), 0, 0); animation-timing-function: cubic-bezier(.1,.5,.5,1); }
+  50% { transform: translate3d(calc(var(--dx, 0px) * .25), calc(var(--s) * -.14), 0); animation-timing-function: cubic-bezier(.1,.5,.5,1); }
+  70% { transform: translate3d(0, 0, 0); }
+  82% { transform: translate3d(0, calc(var(--s) * -.06), 0); }
+  93%, 100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes d3-squash {
+  0%, 27% { transform: scale(1, 1); }
+  31% { transform: scale(1.04, .94); }
+  37% { transform: scale(.99, 1.02); }
+  42%, 67% { transform: scale(1, 1); }
+  71% { transform: scale(1.03, .96); }
+  77%, 90% { transform: scale(1, 1); }
+  94% { transform: scale(1.01, .98); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes d3-tumble {
+  0% { transform: rotateX(var(--sx)) rotateY(var(--sy)) rotateZ(var(--sz)) scale(.84); }
+  70% { transform: rotateX(calc(var(--ex) + 40deg)) rotateY(calc(var(--ey) - 30deg)) rotateZ(12deg) scale(.84); }
+  86% { transform: rotateX(calc(var(--ex) - 7deg)) rotateY(calc(var(--ey) + 6deg)) rotateZ(-4deg) scale(.95); }
+  94% { transform: rotateX(calc(var(--ex) + 3deg)) rotateY(calc(var(--ey) - 2deg)) rotateZ(2deg) scale(1); }
+  100% { transform: rotateX(var(--ex)) rotateY(var(--ey)) rotateZ(0deg) scale(1); }
+}
+@keyframes d3-landed {
+  0% { transform: scale(.97); }
+  100% { transform: scale(1); }
+}
+
+/* Pre-wrapped face labels: at most three lines, sized relative to the die. */
+html body .d3-face > .d3-text {
+  display: block;
+  box-sizing: border-box;
+  width: 88%;
+  max-width: 88%;
+  max-height: none;
+  overflow: visible;
+  transform: none;
+  font-size: calc(var(--s) * var(--tf, .22));
+  line-height: 1.12;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+html body .d3-face > .d3-text .d3-line {
+  display: block;
+  white-space: nowrap;
+}
+
+/* Size fly-chess buttons to the complete dice scene and keep the roll button clear. */
+html body .fly-play .fly-center-dice .dice-3d,
+html body .fly-center-dice .dice-3d,
+html body .partner-dice .dice-3d,
+html body .fly-play .partner-dice .dice-3d,
+html body .ludo-center .dice-3d,
+html body .fly-play .is-hot-board .fly-center-dice .dice-3d {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+html body .fly-play .fly-center-dice {
+  gap: 2px;
+  transform: none;
+}
+html body .fly-play .is-hot-board .fly-center-dice {
+  left: 34%;
+  right: 28%;
+  height: auto;
+  min-height: 9.2%;
+  transform: none;
+}
+html body .fly-play .is-hot-board .fly-center-dice .fly-center-roll {
+  position: static;
+  left: auto;
+  top: auto;
+  flex: 0 0 auto;
+  z-index: 2;
+}
+
+/* Popup dialogs scroll vertically for long tasks; keep dice inset from their edges. */
+html body .fly-banner {
+  box-sizing: border-box;
+  width: min(366px, calc(100% - 24px));
+}

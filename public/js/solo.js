@@ -243,15 +243,8 @@
       const players = this.courtPlayers();
       const level = GameShell.levelLabel("kings", m.draft?.intensity || "lv1");
       const dice = m.courtDiceOn || this.courtDice();
-      const shortDieText = (value) => {
-        const text = String(value == null ? "" : value);
-        const group = text.match(/^(.+?)（.+）$/);
-        const short = group ? group[1] : text;
-        const chars = [...short];
-        return chars.length > 8 ? chars.slice(0, 7).join("") + "…" : short;
-      };
       const dieCard = (label, value, options, testid) => '<div class="hot-die-card d3-hot pm-die ' + (rolling ? "is-tumbling" : "") + '" data-testid="' + testid + '">'
-        + Dice3D.dieHtml({ kind: "text", text: shortDieText(value || "？"), options: (options || []).map(shortDieText), rolling, label: label + "：" + (value || "") })
+        + Dice3D.dieHtml({ kind: "text", text: value || "？", options, rolling, label: label + "：" + (value || "") })
         + "<small>" + label + "</small><b>" + KG.esc(rolling ? "…" : (value || "")) + "</b></div>";
       var rolling = m.phase === "fate";
       const pair = m.courtPair || { doer: 0, receiver: 1 };

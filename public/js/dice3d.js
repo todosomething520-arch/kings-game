@@ -53,6 +53,75 @@
     return len <= 2 ? "len-s" : len <= 4 ? "len-m" : len <= 8 ? "len-l" : "len-xl";
   }
 
+
+  function charWidth(ch) {
+    if (ch === " " || ch === "\t") return .35;
+    if (/[ilI1.,:;'!|\-]/.test(ch)) return .4;
+    if (/[MW@#%&]/.test(ch)) return 1;
+    var c = ch.codePointAt(0);
+    if (c < 128) return /[A-Z0-9]/.test(ch) ? .78 : .64;
+    if (c >= 0x1f000) return 1.35;
+    if (c === 0xfe0f || c === 0x200d) return 0;
+    return 1.05;
+  }
+  function textWidth(chars) {
+    var w = 0;
+    for (var i = 0; i < chars.length; i++) w += charWidth(chars[i]);
+    return w;
+  }
+  function fitLabel(value) {
+    var text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+    var chars = typeof Intl !== "undefined" && Intl.Segmenter
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), function (x) { return x.segment; })
+      : Array.from(text);
+    var best = { lines: [text], size: .3 };
+    var bestScore = -1;
+    var maxLines = Math.min(3, Math.max(1, chars.length));
+    function consider(cuts) {
+      var lines = [], start = 0, widest = 0, penalty = 0;
+      var ends = cuts.concat([chars.length]);
+      for (var i = 0; i < ends.length; i++) {
+        var part = chars.slice(start, ends[i]);
+        var line = part.join("").trim();
+        lines.push(line);
+        widest = Math.max(widest, textWidth(Array.from(line)));
+        if (i < cuts.length) {
+          var prev = chars[ends[i] - 1], next = chars[ends[i]];
+          if (/[、，,。！？!?\s）)]/.test(prev)) penalty -= 1.6;
+          else if (/[（(]/.test(next)) penalty -= 1.4;
+          else if (/[）)、，,。！？!?]/.test(next) || /[（(]/.test(prev)) penalty += 1;
+          else if (/[A-Za-z0-9]/.test(prev) && /[A-Za-z0-9]/.test(next)) penalty += .3;
+        }
+        start = ends[i];
+      }
+      var cap = chars.length <= 2 ? .3 : chars.length <= 4 ? .22 : .22;
+      var size = Math.min(cap, .82 / Math.max(widest, .1), .78 / (lines.length * 1.12));
+      var balance = 0;
+      if (lines.length > 1) {
+        for (var n = 0; n < lines.length; n++) {
+          var lw = textWidth(Array.from(lines[n]));
+          balance += Math.max(0, widest * .55 - lw) / Math.max(widest, .1);
+        }
+      }
+      var score = size * 10 - penalty * .1 - (lines.length - 1) * .22 - balance * .8;
+      if (score > bestScore) { bestScore = score; best = { lines: lines, size: size }; }
+    }
+    consider([]);
+    if (maxLines >= 2) {
+      for (var i = 1; i < chars.length; i++) {
+        consider([i]);
+        if (maxLines >= 3) {
+          // Very long custom labels use even partitions to keep rendering inexpensive.
+          if (chars.length <= 40) {
+            for (var j = i + 1; j < chars.length; j++) consider([i, j]);
+          }
+        }
+      }
+      if (chars.length > 40) consider([Math.ceil(chars.length / 3), Math.ceil(chars.length * 2 / 3)]);
+    }
+    return best;
+  }
+
   function rand(min, max) { return min + Math.random() * (max - min); }
   function sign() { return Math.random() < 0.5 ? -1 : 1; }
 
@@ -65,8 +134,11 @@
     if (kind === "text") {
       var list = textFaces(opts.text, opts.options);
       landFace = 1;
+      var cache = Object.create(null);
       for (var i = 0; i < 6; i++) {
-        faces += '<span class="d3-face d3-f' + (i + 1) + '"><span class="d3-text ' + textClass(list[i]) + '">' + esc(list[i]) + "</span></span>";
+        var fitted = cache[list[i]] || (cache[list[i]] = fitLabel(list[i]));
+        var labelHtml = fitted.lines.map(function (line) { return '<span class="d3-line">' + esc(line) + "</span>"; }).join("");
+        faces += '<span class="d3-face d3-f' + (i + 1) + '"><span class="d3-text ' + textClass(list[i]) + '" style="--tf:' + fitted.size.toFixed(4) + '">' + labelHtml + "</span></span>";
       }
     } else if (kind === "bald") {
       var value = Number(opts.value) || 0;
@@ -87,7 +159,7 @@
       var turnsX = sign() * (2 + Math.floor(Math.random() * 2)) * 360;
       var turnsY = sign() * (2 + Math.floor(Math.random() * 2)) * 360;
       style += "--sx:" + (end.x + turnsX + Math.round(rand(-40, 40))) + "deg;--sy:" + (end.y + turnsY + Math.round(rand(-40, 40))) + "deg;--sz:" + Math.round(sign() * rand(120, 300)) + "deg;";
-      style += "--dx:" + Math.round(rand(-1, 1) * (opts.scatter || 6)) + "px;--h:" + Math.round(rand(34, 46)) + "px;";
+      style += "--dx:calc(var(--s) * " + (rand(-1, 1) * .1).toFixed(3) + "));--h:" + Math.round(rand(34, 46)) + "px;";
       style += "--dl:" + Math.round(opts.delay || 0) + "ms;";
     }
     return '<span class="d3-die d3-' + kind + (rolling ? " is-rolling" : "") + '" style="' + style + '" data-face="' + landFace + '"' + (opts.label ? ' aria-label="' + esc(opts.label) + '"' : ' aria-hidden="true"') + '>'
@@ -118,7 +190,7 @@
     }
   }
 
-  var api = { ROLL_MS: ROLL_MS, REDUCED_MS: REDUCED_MS, FACE_TURN: FACE_TURN, clampFace: clampFace, faceAngles: faceAngles, faceTransform: faceTransform, textFaces: textFaces, dieHtml: dieHtml, reducedMotion: reducedMotion, rollDuration: rollDuration, bounceTicks: bounceTicks };
+  var api = { ROLL_MS: ROLL_MS, REDUCED_MS: REDUCED_MS, FACE_TURN: FACE_TURN, clampFace: clampFace, faceAngles: faceAngles, faceTransform: faceTransform, textFaces: textFaces, fitLabel: fitLabel, dieHtml: dieHtml, reducedMotion: reducedMotion, rollDuration: rollDuration, bounceTicks: bounceTicks };
   root.Dice3D = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

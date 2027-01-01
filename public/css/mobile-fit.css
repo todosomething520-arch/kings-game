@@ -1,10 +1,10 @@
 
-/* Site-wide mobile fit. Clip keeps sticky headers working. */
-:where(html, body, .stage, #view) {
+/* Site-wide mobile fit. Only the page root guards horizontal overflow. */
+:where(html) {
   overflow-x: hidden;
 }
 @supports (overflow: clip) {
-  :where(html, body, .stage, #view) {
+  :where(html) {
     overflow-x: clip;
   }
 }
@@ -47,12 +47,6 @@ body, .stage, #view {
 .hot-die-card, .bald-text-die, .dice-3d, .pm-dice-row {
   min-width: 0;
   max-width: 100%;
-  overflow-x: hidden;
-}
-@supports (overflow: clip) {
-  .hot-die-card, .bald-text-die, .dice-3d, .pm-dice-row {
-    overflow-x: clip;
-  }
 }
 .hot-die-card b, .bald-text-die b, .pm-pair-note, .pm-duration, .pm-decree-text, .pm-history-list li {
   max-width: 100%;
@@ -60,9 +54,7 @@ body, .stage, #view {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
-.d3-text.len-xl { font-size: 11px; letter-spacing: 0; line-height: 1.05; }
-.pm-die.d3-hot { padding-top: 24px; justify-content: flex-start; box-sizing: border-box; }
-.pm-die .d3-text { max-height: 100%; overflow: hidden; }
+.pm-die.d3-hot { justify-content: flex-start; box-sizing: border-box; }
 .obhot-bar { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .obhot-bar-info { min-width: 0; }
 
