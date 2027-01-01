@@ -211,6 +211,48 @@
     } });
   }
 
+  function openBulk(game, id) {
+    if (!canEdit(game)) { toast("只有房主可以編輯題庫"); return; }
+    const v = find(game, id);
+    if (!v) { toast("找不到這個自訂版本"); return; }
+    const fields = BulkEditor.fieldsFor(game).map((f) => {
+      const kind = game === "kings" ? "entries" : f.key;
+      return { ...f, items: listOf(v, game, kind).map((x) => itemText(game, x)), maxCount: v.legacy ? 30 : C.MAX_ITEMS, maxLength: game === "kings" ? 80 : 120 };
+    });
+    BulkEditor.open({
+      official: false, game, name: v.name, title: "批量編輯・" + (v.legacy ? "Lv" + id.slice(2) + " " : "") + v.name,
+      fields,
+      onSave(lists) {
+        if (!canEdit(game) || !find(game, id)) throw new Error("目前無法編輯這個版本");
+        updateVersion(game, id, { apply(level) {
+          for (const f of fields) {
+            const kind = game === "kings" ? "entries" : f.key;
+            const prefix = game === "kings" ? "e" : "t";
+            level[kind] = lists[f.key].map((t, i) => {
+              const entryId = prefix + Date.now().toString(36) + i;
+              return game === "kings" ? { id: entryId, template: t } : { id: entryId + (kind === "dares" ? "d" : "t"), text: t };
+            });
+          }
+        } });
+        const saved = find(game, id);
+        for (const f of fields) {
+          const actual = listOf(saved, game, game === "kings" ? "entries" : f.key).map((x) => itemText(game, x));
+          if (JSON.stringify(actual) !== JSON.stringify(lists[f.key])) throw new Error("部分題目沒能儲存，請檢查內容");
+        }
+        if (game === "kings" && window.Deck && Deck.invalidate) Deck.invalidate(id);
+        const u = ui[game];
+        u.bulk = false;
+        u.bulkDraft = {};
+      },
+      onSaved(text) {
+        const y = window.scrollY;
+        repaint();
+        window.scrollTo(0, y);
+        toast(text);
+      },
+    });
+  }
+
   // ---- UI ----
   function itemsHtml(game, v, kind, labelText) {
     const list = listOf(v, game, kind);
@@ -429,7 +471,7 @@
     }
   }
 
-  window.DeckVersions = {
+  window.DeckVersions = { openBulk, canEdit,
     customs, find, allLevels, label, isCustomId, kingsCommands, truthPrompts, manageHtml, editorHtml,
     editing: (game) => Boolean(ui[game].editId && find(game, ui[game].editId)),
     handle, addVersion, importShare, syncPayload, checkHashImport, sizeAll,

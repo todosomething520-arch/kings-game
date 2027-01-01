@@ -67,6 +67,7 @@
     };
   }
 
+  const changedLevels = new Set();
   function ensure(draft, numberMax) {
     if (draft.mode === "custom") return;
     if (window.Visibility && Visibility.blocked("kings:level:" + (draft.intensity || "lv1"))) {
@@ -77,6 +78,10 @@
         draft.initialized = false;
       }
     }
+    if (draft.command && changedLevels.has(draft.intensity)) {
+      draft.command = null;
+    }
+    changedLevels.delete(draft.intensity);
     const valid = draft.command
       && draft.command.level === draft.intensity
       && draft.command.slots <= numberMax
@@ -99,6 +104,7 @@
 
   function setIntensity(draft, intensity, numberMax) {
     draft.intensity = intensity;
+    changedLevels.delete(intensity);
     draft.mode = "deck";
     draft.initialized = true;
     pick(draft, numberMax);
@@ -163,6 +169,7 @@
 
   window.DeckStore = { load, save, STORAGE_KEY };
   window.Deck = {
+    invalidate(id) { changedLevels.add(id); },
     newDraft,
     ensure,
     setIntensity,

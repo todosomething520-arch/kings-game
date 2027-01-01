@@ -80,11 +80,31 @@
     lists.set(key, normalized.map(({ html, ...rest }) => rest));
     const visible = ordered.filter((e) => !e.visibilityHidden);
     return visible.map((e, i) => {
-      if (!editing || !e.custom) return e.html;
+      if (!editing || !e.custom) return withBulk(key, e, e.html);
       const html = e.html.replace('<div class="fly-version-edit"', '<div class="fly-version-edit has-move"');
       const end = html.lastIndexOf("</div>");
-      return html.slice(0, end) + buttons(key, e, i, visible.length) + html.slice(end);
+      return withBulk(key, e, html.slice(0, end) + buttons(key, e, i, visible.length) + html.slice(end));
     }).join("");
+  }
+
+  function withBulk(key, e, html) {
+    if (!e.bulk || !html) return html;
+    return '<div class="bulk-level-card" data-testid="bulk-row-' + esc(key + "-" + e.id) + '">' + html
+      + '<div class="bulk-level-tools">' + e.bulk + "</div></div>";
+  }
+
+  function bulkControls(key, item) {
+    if ((key !== "kings" && key !== "truth") || !window.BulkEditor) return "";
+    const id = String(item.id);
+    const attrs = ' data-game="' + key + '" data-id="' + esc(id) + '" data-testid="bulk-open-' + esc(key + "-" + id) + '" aria-label="批量編輯 ' + esc(item.name) + '">批量編輯</button>';
+    if (item.custom) {
+      if (window.DeckVersions && window.DeckVersions.canEdit && !DeckVersions.canEdit(key)) return "";
+      return '<button type="button" class="bulk-level-edit" data-bulk-open="custom"' + attrs;
+    }
+    if (!/^lv[1-5]$/.test(id)) return "";
+    const admin = Boolean(window.Visibility && Visibility.isAdmin && Visibility.isAdmin());
+    return '<span class="bulk-official-note">官方題庫（由管理員維護）</span>'
+      + (admin ? '<button type="button" class="bulk-level-edit" data-bulk-open="official"' + attrs : "");
   }
 
   function order(key, entries) {
@@ -98,7 +118,7 @@
       const html = editing
         ? '<div class="fly-version-edit' + (custom ? "" : " is-fixed") + '"><span class="fly-version-fixed-name">' + (item.custom ? "自訂 " : "Lv" + esc(item.heat) + " ") + esc(item.name) + '</span>' + (custom ? "" : '<span class="fly-version-lock">🔒 原始</span>') + '</div>'
         : renderItem(item);
-      return { id: item.id, name: item.name, custom, html };
+      return { id: item.id, name: item.name, custom, html, bulk: bulkControls(key, item) };
     });
     if (window.Visibility) {
       for (const e of entries) {
@@ -113,7 +133,7 @@
     const testid = key === "kings" ? "level-picker" : "tod-level-picker";
     return '<div class="version-level-wrap" data-version-level-wrap="' + key + '">'
       + '<div class="fly-levels-head"><span>選擇等級</span><button type="button" class="fly-version-mini" data-action="version-order-edit" data-order-list="' + key + '" data-testid="version-order-edit-' + key + '">' + (editing ? "完成" : "編輯版本") + '</button></div>'
-      + '<div class="' + (editing ? "fly-levels is-editing" : "level-picker") + '" data-testid="' + testid + '" role="group" aria-label="選擇等級">' + content + '</div></div>';
+      + '<div class="' + (editing ? "fly-levels is-editing" : "level-picker") + (window.BulkEditor && (key === "kings" || key === "truth") ? " bulk-levels" : "") + '" data-testid="' + testid + '" role="group" aria-label="選擇等級">' + content + '</div></div>';
   }
   const levelData = new Map();
 
@@ -184,5 +204,10 @@
     });
   }
 
-  window.VersionOrder = { key: KEY, rows, order, levels, move, handle };
+  function refreshAllLevels() {
+    if (typeof document === "undefined") return;
+    for (const key of ["kings", "truth"]) refreshLevels(key);
+  }
+
+  window.VersionOrder = { key: KEY, rows, order, levels, move, handle, refreshAllLevels };
 })();

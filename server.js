@@ -14,7 +14,7 @@ import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
-import { applySection, factoryDefaults, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
+import { applySection, factoryDefaults, DECK_OFFICIAL_IDS, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
 import { createSupportStore } from "./lib/support-store.js";
 import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
 import { sendWebPush } from "./lib/webpush.js";
@@ -417,6 +417,47 @@ export function createServerApp(options = {}) {
       res.json({ ok: true, content: saved });
     } catch (err) {
       res.status(400).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
+  app.put("/api/admin/content/bulk", refuseCrossSite, requireAdmin, async (req, res) => {
+    try {
+      const { section, id, lists, previous } = req.body || {};
+      if (!["kings", "truth"].includes(section) || !DECK_OFFICIAL_IDS.includes(id)) throw new Error("沒有這個官方等級");
+      const fields = section === "kings" ? ["cards"] : ["truths", "dares"];
+      const max = section === "kings" ? 80 : 120;
+      const clean = {};
+      for (const field of fields) {
+        const raw = lists?.[field];
+        if (!Array.isArray(raw) || raw.some((item) => typeof item !== "string")) throw new Error("題庫格式不正確");
+        const items = raw.map((item) => item.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+        if (!items.length) throw new Error("官方題庫不能是空的");
+        if (items.length > 120) throw new Error("每一類題目最多 120 條");
+        if (items.some((item) => [...item].length > max)) throw new Error("每條題目最多 " + max + " 個字");
+        if (items.some((item) => /[<>]/.test(item))) throw new Error("題目不能包含 < 或 >");
+        clean[field] = items;
+      }
+      const saved = await serializeOfficial(async () => {
+        const loaded = await official.load({ fresh: true });
+        if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
+        const existing = loaded.content?.[section]?.[id] || {};
+        const defaults = factoryDefaults()[section][id];
+        if (previous !== undefined) {
+          for (const field of fields) {
+            const current = existing[field]?.length ? existing[field] : defaults[field];
+            if (JSON.stringify(previous?.[field]) !== JSON.stringify(current)) {
+              const err = new Error("這個等級已被更新，請關閉後重新開啟，再重新編輯");
+              err.status = 409;
+              throw err;
+            }
+          }
+        }
+        const next = { ...existing, ...clean };
+        return official.save(sanitizeOfficial(applySection(loaded.content, section, { [id]: next })));
+      });
+      res.json({ ok: true, content: saved });
+    } catch (err) {
+      res.status(err.status || 400).json({ ok: false, error: err.message || "沒能儲存" });
     }
   });
 

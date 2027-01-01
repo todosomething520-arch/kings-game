@@ -193,10 +193,23 @@
     return '<details class="adm-item" data-testid="admin-' + section + "-" + id.replace(":", "-") + '"><summary>🔒 ' + esc(d.name) + ' <small>（原名 ' + esc(factoryName) + "）</small>" + (hasOverride(section, id) ? '<span class="adm-badge">已修改</span>' : "") + importBadge(section, id) + '</summary><div class="adm-item-body">' + importHtml(section, id) + body + resetHtml(section, id) + "</div></details>";
   }
 
+  function adminBulkHtml(section) {
+    return '<div class="admin-bulk-list" data-testid="admin-bulk-list-' + section + '">'
+      + LEVELS.map((id) => {
+        const off = (data.content[section] || {})[id] || {};
+        const def = data.defaults[section][id];
+        const count = section === "kings" ? (off.cards || def.cards).length
+          : (off.truths || def.truths).length + (off.dares || def.dares).length;
+        return '<div class="admin-bulk-row"><span><b>Lv' + id.slice(2) + " " + esc(off.name || def.name) + '</b><small>' + count + ' 條・官方題庫</small></span>'
+          + '<button type="button" class="bulk-level-edit" data-act="bulk-open" data-section="' + section + '" data-id="' + id + '" data-testid="admin-bulk-' + section + "-" + id + '">批量編輯</button></div>';
+      }).join("")
+      + '<p class="adm-note">Lv6、Lv7 與其他自訂版本由玩家在遊戲中各自批量編輯。</p></div>';
+  }
+
   function sectionHtml(section, title, inner, note) {
     const st = status[section];
     return '<details class="adm-section" open data-testid="admin-section-' + section + '"><summary>' + title + '</summary><div class="adm-section-body">'
-      + (note ? '<p class="adm-note">' + note + "</p>" : "") + inner
+      + (note ? '<p class="adm-note">' + note + "</p>" : "") + ((section === "kings" || section === "truth") ? adminBulkHtml(section) : "") + inner
       + '<div class="adm-savebar"><button type="button" class="primary" data-act="save" data-section="' + section + '" data-testid="admin-save-' + section + '">儲存' + title + '</button>'
       + (st ? '<span class="adm-status' + (st.error ? " is-error" : "") + '" data-testid="admin-status-' + section + '">' + esc(st.text) + "</span>" : "") + "</div></div></details>";
   }
@@ -386,6 +399,39 @@
       }
       render();
       return;
+    }
+    if (act === "bulk-open" && (section === "kings" || section === "truth")) {
+      const originalName = listDraft(section, id).name;
+      return BulkEditor.openOfficial(section, id, {
+        notice(fields) {
+          const d = drafts[section][id];
+          const changed = fields.some((f) => {
+            const text = section === "kings" ? d.text : d[f.key];
+            return JSON.stringify(BulkEditor.parse(text).items) !== JSON.stringify(f.items);
+          });
+          return changed ? "這個等級有尚未發布的修改。這裡顯示目前已發布的題庫；儲存新內容會取代這些未發布的題目。" : "";
+        },
+        onSave(res) {
+          data.content[section] = data.content[section] || {};
+          data.content[section][id] = clone(res.content[section][id]);
+          const old = drafts[section][id];
+          const fresh = listDraft(section, id);
+          // Keep an unpublished rename, but replace the edited question lists.
+
+          if (old.name !== originalName) fresh.name = old.name;
+          fresh.perItem = old.perItem;
+          drafts[section][id] = fresh;
+          delete importInfo[section + ":" + id];
+        },
+        onSaved(text) {
+          status[section] = { text };
+          render();
+        },
+        onError(text) {
+          status[section] = { text, error: true };
+          render();
+        },
+      });
     }
     if (act === "save") return saveSection(section);
     if (act === "reset") { resetArmed[section + ":" + id] = true; render(); return; }

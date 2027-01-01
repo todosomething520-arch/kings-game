@@ -53,7 +53,9 @@
     return before !== signature();
   }
   function setAdmin(value) {
+    const changed = admin !== Boolean(value);
     admin = Boolean(value);
+    if (changed && window.VersionOrder && window.VersionOrder.refreshAllLevels) window.VersionOrder.refreshAllLevels();
   }
-  window.Visibility = { blocked, isHidden, item, flyKeys, preparing, notice, toast, refresh, setAdmin, badge };
+  window.Visibility = { isAdmin: () => admin, blocked, isHidden, item, flyKeys, preparing, notice, toast, refresh, setAdmin, badge };
 })();
