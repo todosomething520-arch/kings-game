@@ -1,0 +1,203 @@
+/* V2 nightclub theme. Static spotlight and fog gradients; no blur filters. */
+:root {
+  --bg: #000;
+  --ink: #fff8fd;
+  --muted: #ded3e8;
+  --faint: #c0b2ce;
+  --pink: #ff4fa3;
+  --pink-2: #ff8ac6;
+  --cyan: #4ce9ff;
+  --blue: #579dff;
+  --purple: #b47aff;
+  --green: #55f5b0;
+  --stroke: rgba(180, 122, 255, .58);
+  --display: "Bodoni Moda", "Noto Serif TC", Georgia, serif;
+  --shadow: 0 0 12px rgba(180, 122, 255, .2);
+}
+html { background: #000; }
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 90% 300px at 50% -80px, rgba(255,255,255,.18), transparent 75%),
+    radial-gradient(ellipse 70% 500px at 0% 30%, rgba(255,79,163,.2), transparent 76%),
+    radial-gradient(ellipse 70% 500px at 100% 42%, rgba(76,233,255,.17), transparent 76%),
+    radial-gradient(ellipse 90% 360px at 50% 100%, rgba(180,122,255,.2), transparent 78%),
+    #000;
+}
+.ambient {
+  background:
+    linear-gradient(116deg, transparent 3%, rgba(255,255,255,.055) 12%, rgba(255,79,163,.16) 21%, transparent 38%),
+    linear-gradient(244deg, transparent 3%, rgba(255,255,255,.05) 12%, rgba(76,233,255,.14) 21%, transparent 38%),
+    linear-gradient(155deg, transparent 35%, rgba(85,245,176,.07) 48%, transparent 61%),
+    radial-gradient(ellipse 120% 260px at 50% 100%, rgba(255,255,255,.11), transparent 78%);
+}
+.ambient::before, .ambient::after {
+  content: "";
+  position: absolute;
+  top: -120px;
+  width: 62vw;
+  height: 115vh;
+  pointer-events: none;
+}
+.ambient::before {
+  left: -24vw;
+  background: linear-gradient(112deg, transparent 18%, rgba(255,79,163,.18) 42%, rgba(255,255,255,.055) 53%, transparent 76%);
+  transform: rotate(-9deg);
+}
+.ambient::after {
+  right: -24vw;
+  background: linear-gradient(248deg, transparent 18%, rgba(76,233,255,.16) 42%, rgba(180,122,255,.10) 53%, transparent 76%);
+  transform: rotate(9deg);
+}
+.ambient .orb { display: none; }
+.stage { isolation: isolate; }
+.topbar {
+  background: linear-gradient(180deg, #000 62%, rgba(0,0,0,.92));
+  border-bottom: 1px solid rgba(180,122,255,.24);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.brand { position: relative; }
+.brand-mark {
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,79,163,.82);
+  background: #030105 url("/apple-touch-icon.png?v=3") center / cover no-repeat;
+  box-shadow: 0 0 9px rgba(255,79,163,.36);
+}
+.brand-mark svg { display: none; }
+.brand-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: .96rem;
+  letter-spacing: .07em;
+  color: #fff5fb;
+  text-shadow: 0 0 7px rgba(255,79,163,.72);
+  animation: nightclub-sign-on .8s ease-out both;
+}
+@keyframes nightclub-sign-on {
+  0% { opacity: .35; text-shadow: none; }
+  22% { opacity: 1; }
+  34% { opacity: .65; }
+  48%, 100% { opacity: 1; text-shadow: 0 0 7px rgba(255,79,163,.72); }
+}
+h1, h2, .card-title, .share-head h2 {
+  font-family: var(--display);
+  font-weight: 700;
+}
+h1 {
+  color: #fff6fc;
+  letter-spacing: .025em;
+  text-shadow: 0 0 10px rgba(255,79,163,.46);
+}
+h2, .share-head h2 { color: #faf0ff; }
+.eyebrow { color: #ff8ac6; letter-spacing: .18em; }
+.lede, .muted, .fine, .seg-hint, .section-title { color: #ded3e8; }
+.site-footer { color: #c0b2ce; letter-spacing: .12em; }
+
+.glass, .game-card, .fly-mode, .fly-mode-card,
+.bald-mode-hero, .bald-mode-small, .share-card, .share-compose,
+.modal-card, .bald-modal-card, .hot-editor-card, .fly-cells-card,
+.fly-players-card, .fly-share-card, .dv-item {
+  background: linear-gradient(145deg, rgba(24,12,34,.94), rgba(7,4,12,.96));
+  border-color: rgba(180,122,255,.66);
+  box-shadow: 0 0 10px rgba(180,122,255,.18);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.game-card { border-style: solid; border-width: 1px; border-radius: 20px; }
+.game-card:nth-of-type(4n+1) { border-color: rgba(255,79,163,.8); }
+.game-card:nth-of-type(4n+2) { border-color: rgba(76,233,255,.72); }
+.game-card:nth-of-type(4n+3) { border-color: rgba(180,122,255,.8); }
+.game-card:nth-of-type(4n+4) { border-color: rgba(85,245,176,.7); }
+.game-card strong, .fly-mode-card strong, .bald-mode-hero-text b { color: #fff8fd; }
+.game-card .eyebrow { color: #ff8ac6; }
+.game-card:nth-of-type(4n+2) .eyebrow { color: #78efff; }
+.game-card:nth-of-type(4n+3) .eyebrow { color: #c8a5ff; }
+.game-card:nth-of-type(4n+4) .eyebrow { color: #79f7c0; }
+
+.btn-primary, .btn-ob, .a2hs-install, .a2hs-done {
+  color: #fff7fc;
+  background: linear-gradient(180deg, #290c22, #100610);
+  border: 1px solid #ff4fa3;
+  box-shadow: 0 0 10px rgba(255,79,163,.34);
+}
+.btn-ghost, .icon-btn, .share-btn, .share-chip, .fly-chip {
+  background: #08050d;
+  border-color: rgba(180,122,255,.64);
+}
+.btn-ghost { color: #f7edff; }
+.text-btn { color: #e7dcef; }
+input, textarea, select {
+  background: #07040b;
+  border-color: rgba(180,122,255,.58);
+}
+input:focus, textarea:focus, select:focus { outline: 2px solid #4ce9ff; outline-offset: 1px; }
+.share-btn.is-primary { background: #290c22; border-color: #ff4fa3; color: #fff7fc; }
+.share-chip.is-on, .fly-mode.is-on, .fly-mode-card.is-on,
+.bald-mode-hero.is-on, .bald-mode-small.is-on {
+  border-color: #ff4fa3;
+  background: #190a1b;
+  box-shadow: 0 0 9px rgba(255,79,163,.27);
+}
+.share-tag { background: #170e23; color: #d9bdff; }
+.share-note a { color: #78efff; }
+.share-attach { color: #d9bdff; }
+.cs-home-entry { background: #08050d; border-color: rgba(76,233,255,.58); }
+
+.modal-back, .fly-modal, .bald-modal {
+  background: rgba(0,0,0,.88);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.dock { background: linear-gradient(180deg, transparent, #000 30%); }
+.hero-card.is-king {
+  background: radial-gradient(ellipse at 50% 0%, #35102d, #09040d 75%);
+  border: 1px solid rgba(255,79,163,.82);
+  box-shadow: 0 0 12px rgba(255,79,163,.24);
+}
+.hero-card.is-num {
+  background: radial-gradient(ellipse at 50% 0%, #102534, #03070d 75%);
+  border: 1px solid rgba(76,233,255,.74);
+  box-shadow: 0 0 12px rgba(76,233,255,.2);
+}
+.code-row span {
+  background: #08050d;
+  border-color: #ff4fa3;
+  box-shadow: 0 0 8px rgba(255,79,163,.24);
+}
+.command-banner { box-shadow: 0 0 10px rgba(180,122,255,.2); }
+
+.cs-panel {
+  background: #08050d;
+  border-color: rgba(255,79,163,.68);
+  box-shadow: 0 0 12px rgba(255,79,163,.2);
+}
+.cs-tab.is-active, .cs-login-btn, .cs-send, .from-me .cs-bubble { background: #351044; }
+.cs-tab.is-active { border-color: #b47aff; }
+.a2hs-banner, .a2hs-sheet {
+  background: #08050d;
+  border-color: rgba(255,79,163,.72);
+  box-shadow: 0 0 10px rgba(255,79,163,.22);
+}
+.a2hs-sheet h2 { font-family: var(--display); }
+.a2hs-num { background: #25102e; color: #ffa0d2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-name { animation: none; }
+}
+
+.fly-cat {
+  background: linear-gradient(145deg, #160c22, #08050e);
+  border-color: rgba(180,122,255,.66);
+  box-shadow: 0 0 9px rgba(180,122,255,.16);
+}
+.fly-cat.is-on {
+  border-color: #ff4fa3;
+  background: linear-gradient(145deg, #2b0d25, #100610);
+  box-shadow: 0 0 10px rgba(255,79,163,.3);
+}
+.fly-mode, .fly-mode-card { border-color: rgba(180,122,255,.58); }
+.bald-mode-hero { border-color: rgba(180,122,255,.72); }
+.share-area { position: relative; }
+.share-head h2 { text-shadow: 0 0 8px rgba(180,122,255,.4); }
