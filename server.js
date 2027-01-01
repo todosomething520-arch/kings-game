@@ -95,7 +95,7 @@ export function createServerApp(options = {}) {
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       const p = req.path;
-      if (p === "/health" || p === "/migrate-import" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
+      if (p === "/health" || p === "/migrate-import" || p === "/manifest.webmanifest" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
       if (/\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
       const reqHost = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
       if (!OLD_HOSTS.has(reqHost)) return next();
@@ -696,6 +696,10 @@ export function createServerApp(options = {}) {
   });
   app.get(["/admin/icon-192.png", "/admin/icon-512.png"], (req, res) => {
     res.type("png").sendFile(path.join(__dirname, "admin", path.basename(req.path)));
+  });
+  app.get("/manifest.webmanifest", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.type("application/manifest+json").sendFile(path.join(__dirname, "public", "manifest.webmanifest"));
   });
   app.get("/admin/manifest.webmanifest", (_req, res) => {
     res.type("application/manifest+json").sendFile(path.join(__dirname, "admin", "manifest.webmanifest"));

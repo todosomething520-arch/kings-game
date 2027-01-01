@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "OB-PARTY GAME",
+  "short_name": "OB-PARTY",
+  "description": "OB-PARTY GAME：手機開局的派對大廳。",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09060f",
+  "theme_color": "#09060f",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

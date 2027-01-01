@@ -1,0 +1,60 @@
+#a2hs-root[hidden], #a2hs-root [hidden] { display: none !important; }
+#a2hs-root { position: relative; z-index: 15; color: #fff7fb; font-family: var(--sans, sans-serif); }
+#a2hs-root button { font-family: inherit; cursor: pointer; }
+.a2hs-banner {
+  position: fixed; z-index: 15;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  width: min(456px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 9px;
+  padding: 10px 8px 10px 10px;
+  background: #1c1229;
+  border: 1px solid rgba(255, 77, 141, .48);
+  border-radius: 18px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+  animation: a2hs-up .22s ease-out both;
+}
+.a2hs-icon { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 11px; object-fit: cover; background: #140812; }
+.a2hs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.a2hs-text strong { font-size: 15px; line-height: 1.25; }
+.a2hs-text span { color: #d8c7e4; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.a2hs-install { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #ff4d8d; color: #210817; font-size: 14px; font-weight: 800; }
+.a2hs-close { flex: 0 0 30px; width: 30px; height: 36px; padding: 0; border: 0; background: transparent; color: #d8c7e4; font-size: 17px; }
+body.a2hs-active .stage { padding-bottom: calc(var(--a2hs-space, 100px) + env(safe-area-inset-bottom)); }
+
+.a2hs-sheet-wrap { position: fixed; z-index: 16; left: 0; right: 0; bottom: 0; pointer-events: none; display: flex; justify-content: center; }
+.a2hs-sheet {
+  pointer-events: auto; width: min(480px, 100%);
+  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
+  background: #191022; border: 1px solid rgba(255, 77, 141, .4);
+  border-bottom: 0; border-radius: 24px 24px 0 0;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, .35);
+  animation: a2hs-sheet-up .24s ease-out both;
+}
+.a2hs-handle { width: 38px; height: 4px; margin: 0 auto 16px; border-radius: 4px; background: rgba(255,255,255,.25); }
+.a2hs-sheet h2 { margin: 0 0 20px; font-size: 19px; line-height: 1.35; text-align: center; }
+.a2hs-steps { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.a2hs-steps li { display: flex; align-items: center; gap: 12px; font-size: 15px; line-height: 1.5; }
+.a2hs-num { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #48203e; color: #ff7aad; font-size: 13px; font-weight: 700; }
+.a2hs-share { display: inline-block; vertical-align: middle; margin-left: 4px; color: #3ee0ff; }
+.a2hs-note { margin: 0 0 18px; color: #d8c7e4; line-height: 1.6; }
+.a2hs-done, .a2hs-copy { display: block; width: 100%; min-height: 46px; border-radius: 14px; font-size: 16px; font-weight: 700; }
+.a2hs-done { border: 0; background: #ff4d8d; color: #210817; }
+.a2hs-copy { margin-bottom: 10px; border: 1px solid #3ee0ff; background: transparent; color: #3ee0ff; }
+.a2hs-status { color: #d8c7e4; font-size: 13px; text-align: center; margin-bottom: 8px; }
+.a2hs-status:empty { display: none; }
+.a2hs-arrow { text-align: center; color: #ff7aad; font-size: 30px; line-height: 1; padding-top: 10px; }
+.a2hs-copy-area { position: fixed; left: -9999px; top: 0; }
+.a2hs-url { display: block; width: 100%; margin-top: 6px; padding: 8px; background: #09060f; color: #fff7fb; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; font-size: 16px; }
+#a2hs-root button:focus-visible { outline: 2px solid #3ee0ff; outline-offset: 2px; }
+@keyframes a2hs-up { from { transform: translate(-50%, 100%); } to { transform: translate(-50%, 0); } }
+@keyframes a2hs-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@media (max-width: 360px) {
+  .a2hs-banner { gap: 6px; padding-left: 8px; }
+  .a2hs-icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .a2hs-install { padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .a2hs-banner, .a2hs-sheet { animation: none; } }
+
+.a2hs-text .a2hs-brand { display: inline-block; font-size: inherit; color: inherit; white-space: nowrap; }
