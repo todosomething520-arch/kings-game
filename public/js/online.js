@@ -54,6 +54,10 @@
         const key = `${state.code}:${state.dealId}`;
         if (this.draftKey !== key) {
           this.draft = Deck.newDraft();
+          if (state.obhotActive) {
+            this.draft.intensity = "obhot";
+            this.draft.obhotResume = true;
+          }
           this.draftKey = key;
         }
       }

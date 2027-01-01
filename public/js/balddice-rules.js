@@ -207,6 +207,8 @@
     { id: "custom", name: "自訂", modeId: null },
   ];
 
+  if (root.OBHotCore) BALD_BUILTIN_VERSIONS.unshift({ id: "obhot", name: "OB熱門精選", modeId: null });
+
   function isBaldBuiltinVersion(id) {
     return BALD_BUILTIN_VERSIONS.some((v) => v.id === id);
   }
@@ -418,6 +420,18 @@
   function drawQingquCard(game, random) {
     if (!game.current) return null;
     if (game.current.card) return game.current.card;
+    if (game.obhot && root.OBHotCore) {
+      const tiers = root.OBHotUI ? root.OBHotUI.tiers("balddice") : game.obhotTiers;
+      const drawn = root.OBHotCore.obhotDraw(game.obhot, tiers, typeof random === "function" ? random : Math.random);
+      if (!drawn) {
+        if (game.obhot.pending) game.current.obhotWaiting = true;
+        return null;
+      }
+      game.current.obhotWaiting = false;
+      game.reshuffled = false;
+      game.current.card = drawn.text;
+      return game.current.card;
+    }
     game.reshuffled = false;
     if (!game.pile.length) {
       game.pile = shuffleList(game.deck, random);
@@ -480,6 +494,7 @@
 
   function baldDiceOn(setup, versionId) {
     const id = versionId || setup?.activeVersion || "custom";
+    if (id === "obhot") return false;
     // Only explicit user changes are stored in diceToggles; every version defaults to on.
     if (setup?.diceToggles && typeof setup.diceToggles[id] === "boolean") return setup.diceToggles[id];
     return true;

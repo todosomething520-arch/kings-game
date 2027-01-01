@@ -18,6 +18,12 @@
   }
 
   function drawLocal(state, kind) {
+    if (state.level === "obhot" && window.OBHotUI) {
+      if (!state.obhot) state.obhot = OBHotCore.obhotCreate();
+      const drawn = OBHotUI.draw("truth", state.obhot, kind);
+      state.reshuffled = false;
+      return drawn ? { kind, text: drawn.text, level: state.level, tier: drawn.tier } : null;
+    }
     const mine = window.MyDeck && MyDeck.truthPool(state.level, kind);
     if (mine) {
       const key0 = state.level + ":" + kind;
@@ -132,6 +138,7 @@
         round: 0,
         reshuffled: false,
       };
+      if (level === "obhot" && window.OBHotCore) this.solo.obhot = OBHotCore.obhotCreate();
       this.mode = "solo";
       this.nextSolo();
     },
@@ -148,6 +155,11 @@
 
     chooseSolo(kind) {
       const picked = kind === "random" ? (Math.random() < 0.5 ? "truth" : "dare") : kind;
+      if (this.solo?.level === "obhot" && this.solo.obhot?.pending) {
+        this.solo.obhotShow = true;
+        window.App.repaint();
+        return;
+      }
       const card = drawLocal(this.solo, picked);
       if (!card) {
         KG.toast("這一層還沒有題目");
@@ -228,7 +240,7 @@
 
     settingsHtml(mode, level) {
       const renderItem = (item) => (
-        `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>${item.custom ? "自訂" : "Lv" + item.heat}</b><span>${KG.esc(item.name)}</span></button>`
+        `<button type="button" class="level-btn heat-${item.heat} ${level === item.id ? "is-on" : ""}" data-action="tod-level" data-level="${item.id}"><b>${item.custom ? "自訂" : item.id === "obhot" ? "置頂" : "Lv" + item.heat}</b><span>${KG.esc(item.name)}</span></button>`
       );
       const picker = window.VersionOrder
         ? VersionOrder.levels("truth", window.DeckVersions ? DeckVersions.allLevels("truth") : TodDeck.todLevelMeta(loadDeck()), renderItem)

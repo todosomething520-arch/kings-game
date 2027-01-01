@@ -26,8 +26,11 @@ import {
 import { createFlyStore } from "../lib/flychess.js";
 
 test("ten modes and nine task boards stay unique and inside the safety line", () => {
-  assert.equal(FLY_MODES.length, 30);
-  assert.equal(FLY_MODES.filter((mode) => mode.lobby).length, 20);
+  // Preserve the original modes and add the shared OB熱門精選 board.
+  const originalModes = FLY_MODES.filter((mode) => mode.id !== "obhot");
+  assert.equal(FLY_MODES.filter((mode) => mode.id === "obhot").length, 1);
+  assert.equal(originalModes.length, 30);
+  assert.equal(originalModes.filter((mode) => mode.lobby).length, 20);
   const pathCells = spiralPath();
   assert.equal(pathCells.length, 50);
   assert.equal(pathCells[0].row, 0);

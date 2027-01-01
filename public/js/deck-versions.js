@@ -74,7 +74,11 @@
 
   function officialLevels(game) {
     const levels = game === "kings" ? DeckCore.LEVELS : TodDeck.TOD_LEVELS;
-    return levels.filter((l) => !l.custom).map((l) => ({ id: l.id, name: l.name, hint: l.hint, heat: l.heat, custom: false }));
+    const list = levels.filter((l) => !l.custom).map((l) => ({ id: l.id, name: l.name, hint: l.hint, heat: l.heat, custom: false }));
+    if (window.OBHotCore && (game === "kings" || game === "truth")) {
+      list.unshift({ id: "obhot", name: "OB熱門精選", hint: "從恥度 Lv1 開始，每 15 題可選擇升級", heat: 1, custom: false, pinned: true });
+    }
+    return list;
   }
 
   function allLevels(game) {
@@ -85,6 +89,7 @@
   }
 
   function label(game, id) {
+    if (id === "obhot") return "OB熱門精選";
     const v = find(game, id);
     if (v) return v.name;
     if (LEGACY.includes(id)) return id === "lv6" ? "自訂一" : "自訂二";

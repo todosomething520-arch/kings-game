@@ -14,6 +14,8 @@ import { createUserDeckStore, validateLists, validTarget, fieldsOf, registeredGa
 import { createUserUnlockStore } from "./lib/user-unlocks.js";
 import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
+import { OBHOT_NAME, obhotTiers, obhotValidTiers } from "./lib/obhot.js";
+import { GAME_REGISTRY as OBHOT_GAMES, levelById as obhotLevel } from "./lib/game-registry.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
 import { defaultCustomDeck } from "./lib/deck.js";
@@ -424,6 +426,43 @@ export function createServerApp(options = {}) {
     }
   });
 
+  app.put("/api/admin/obhot", refuseCrossSite, requireAdmin, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const available = OBHOT_GAMES.filter((g) => obhotLevel(g.id, "obhot")?.pinned).map((g) => g.id);
+      const targets = body.all === true ? available : [String(body.game || "")];
+      if (!targets.length || targets.some((g) => !available.includes(g))) throw new Error("沒有這個遊戲");
+      let tiers = null;
+      if (body.restore !== true) {
+        if (!Array.isArray(body.tiers) || body.tiers.length !== 4) throw new Error("需要 4 個恥度等級");
+        tiers = body.tiers.map((tier, i) => {
+          if (!Array.isArray(tier) || tier.some((x) => typeof x !== "string")) throw new Error("題目格式不正確");
+          const list = tier.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+          if (!list.length) throw new Error("恥度 Lv" + (i + 1) + " 至少要有一題");
+          if (list.length > 200) throw new Error("每個恥度等級最多 200 題");
+          if (list.some((x) => [...x].length > 200)) throw new Error("每題最多 200 字");
+          if (list.some((x) => x.includes("<") || x.includes(">"))) throw new Error("題目不能包含 < 或 >");
+          return list;
+        });
+      }
+      const saved = await serializeOfficial(async () => {
+        const loaded = await official.load({ fresh: true });
+        if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
+        const next = sanitizeOfficial(loaded.content);
+        next.obhot = { ...(next.obhot || {}) };
+        for (const g of targets) {
+          if (tiers) next.obhot[g] = { name: OBHOT_NAME, tiers: tiers.map((t) => t.slice()) };
+          else delete next.obhot[g];
+        }
+        next.updatedAt = new Date().toISOString();
+        return official.save(sanitizeOfficial(next));
+      });
+      res.json({ ok: true, content: saved });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
   app.put("/api/admin/content/bulk", refuseCrossSite, requireAdmin, async (req, res) => {
     try {
       const { section, id, lists, previous } = req.body || {};
@@ -609,7 +648,8 @@ export function createServerApp(options = {}) {
       return;
     }
     try {
-      if (/^lv[1-5]$/.test(target.level)
+      if (target.level === "obhot"
+        || /^lv[1-5]$/.test(target.level)
         || (target.game === "flychess" && !/^(multi|special)-v-/.test(target.level))
         || (target.game === "balddice" && !/^bv-/.test(target.level))) {
         await userDecks.remove(account.id, target.game, target.level);
@@ -1276,8 +1316,16 @@ export function createServerApp(options = {}) {
     }
   });
 
+  app.get("/js/obhot.js", (_req, res) => {
+    const source = fs.readFileSync(path.join(__dirname, "lib", "obhot.js"), "utf8").replace(/^export /gm, "");
+    const nl = String.fromCharCode(10);
+    res.set("Cache-Control", "no-cache");
+    res.type("application/javascript").send("(() => {" + nl + source + nl + "window.OBHotCore = { OBHOT_ID, OBHOT_NAME, OBHOT_EVERY, OBHOT_RANGES, OBHOT_ITEMS, obhotTiers, obhotValidTiers, obhotCreate, obhotDraw, obhotChoose, obhotUpgrade, obhotMove };" + nl + "})();" + nl);
+  });
+
   app.get("/js/game-registry.js", (_req, res) => {
-    const source = fs.readFileSync(path.join(__dirname, "lib", "game-registry.js"), "utf8").replace(/^export /gm, "");
+    const shared = fs.readFileSync(path.join(__dirname, "lib", "obhot.js"), "utf8").replace(/^export /gm, "");
+    const source = shared + String.fromCharCode(10) + fs.readFileSync(path.join(__dirname, "lib", "game-registry.js"), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
     res.set("Cache-Control", "no-cache");
     res.type("application/javascript").send("(() => {\n" + source + "\nwindow.GameRegistry = { list: () => GAME_REGISTRY, byId: gameById, levelById, isValidGameLevel, lockKeyFor, register: registerGame };\n})();\n");
   });
@@ -1307,7 +1355,8 @@ export function createServerApp(options = {}) {
   });
 
   app.get("/js/flychess-rules.js", (_req, res) => {
-    const tasks = fs.readFileSync(path.join(__dirname, "lib", "flychess-tasks.js"), "utf8").replace(/^export /gm, "");
+    const tasks = fs.readFileSync(path.join(__dirname, "lib", "obhot.js"), "utf8").replace(/^export /gm, "") + String.fromCharCode(10)
+      + fs.readFileSync(path.join(__dirname, "lib", "flychess-tasks.js"), "utf8").replace(/^export /gm, "");
     const boards = fs.readFileSync(path.join(__dirname, "lib", "flychess-boards.js"), "utf8").replace(/^export /gm, "");
     const modes = fs.readFileSync(path.join(__dirname, "lib", "flychess-modes.js"), "utf8").replace(/^export /gm, "");
     const source = fs.readFileSync(path.join(__dirname, "lib", "flychess-rules.js"), "utf8")
@@ -1317,7 +1366,7 @@ export function createServerApp(options = {}) {
     const share = fs.readFileSync(path.join(__dirname, "lib", "flychess-share.js"), "utf8")
       .replace(/^import .*$/gm, "")
       .replace(/^export /gm, "");
-    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\n${share}\nwindow.FlyRules = {\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, hotSpecialIndex, hotOriginalIndex, normalizeSpecialPunishments, applySpecialPunishments, DEFAULT_SPECIAL_PUNISHMENTS, HOT_SPECIAL_CELLS, finishIndex, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, HOT_SUGGESTIONS, hotSuggestionsForTier, resetHotDraftTier, eligibleTargets, defaultGender, normalizeGender, normalizePairingRules, canResizePlayers, setPairingRules, setPlayerGenders, addFlyPlayer, removeFlyPlayer, NO_TARGET_HINT, FLY_MAX_PLAYERS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, parseBulkDraft, formatBulkTasks, cellEffect, effectLabel, makeCellEffect, parseCellEffect, parseCellLine, encodeShare, decodeShare, migrateBoard, gamePath, pathSpot, pathSpecialIndex, pathRegularNumber, normalizeSpecialList, defaultSpecials, buildFlyPath, pathStep, validateShare, uniqueShareName, SPECIAL_BUILTIN_VERSIONS, normalizeSpecialVersions, specialVersionList, multiVersionList, categoryVersions, withCategoryVersions, isCustomSpecialVersionId, customVersionCategory, renameSpecialVersion, removeSpecialVersion, addSpecialVersion, setSpecialVersions, cleanVersionName, defaultDiceToggle, normalizeDiceToggles, diceToggleFor, flyWizardSteps, diceActive, diceTierForCell, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
+    res.type("application/javascript").send(`(() => {\n${tasks}\n${boards}\n${modes}\n${source}\n${share}\nwindow.FlyRules = { setObhotBoardTiers,\n  FLY_MODES, FLY_TASKS, FLY_BOARDS, FLY_CATEGORIES, FLY_LEVELS, hasPartnerDice, HOT_TIERS, isHotDiceMode, hotTierForCell, hotSpecialIndex, hotOriginalIndex, normalizeSpecialPunishments, applySpecialPunishments, DEFAULT_SPECIAL_PUNISHMENTS, HOT_SPECIAL_CELLS, finishIndex, defaultHotPools, parseHotItems, normalizeHotPools, rollHotDice, HOT_SUGGESTIONS, hotSuggestionsForTier, resetHotDraftTier, eligibleTargets, defaultGender, normalizeGender, normalizePairingRules, canResizePlayers, setPairingRules, setPlayerGenders, addFlyPlayer, removeFlyPlayer, NO_TARGET_HINT, FLY_MAX_PLAYERS, SPIRAL_FINISH, modeById, spiralPath, specialKind, defaultBoard, normalizeBoard,\n  parseBulkTasks, parseBulkDraft, formatBulkTasks, cellEffect, effectLabel, makeCellEffect, parseCellEffect, parseCellLine, encodeShare, decodeShare, migrateBoard, gamePath, pathSpot, pathSpecialIndex, pathRegularNumber, normalizeSpecialList, defaultSpecials, buildFlyPath, pathStep, validateShare, uniqueShareName, SPECIAL_BUILTIN_VERSIONS, normalizeSpecialVersions, specialVersionList, multiVersionList, categoryVersions, withCategoryVersions, isCustomSpecialVersionId, customVersionCategory, renameSpecialVersion, removeSpecialVersion, addSpecialVersion, setSpecialVersions, cleanVersionName, defaultDiceToggle, normalizeDiceToggles, diceToggleFor, flyWizardSteps, diceActive, diceTierForCell, createFlyGame, rollSpiral, resolveSpiral, finishCelebration, rollClassic, moveClassic, skipClassic,
   renamePlayers, partnerPool, rollPartner, cleanFlyName,\n  classicTrack, classicCoord, classicHome, publicFlyGame\n};\n})();\n`);
   });
 
@@ -1423,6 +1472,23 @@ export function createServerApp(options = {}) {
     };
   }
 
+  async function obhotOfficialTiers(game) {
+    const { content } = await official.load();
+    const tiers = content?.obhot?.[game]?.tiers;
+    return (obhotValidTiers(tiers) ? tiers : obhotTiers()).map((t) => t.slice());
+  }
+
+  async function obhotPersonalTiers(game, accountId) {
+    if (accountId) {
+      const all = await userDecks.overrides(accountId, game);
+      const cards = all?.obhot?.cards;
+      if (Array.isArray(cards) && cards.length) {
+        return obhotTiers(cards).map((t, i) => t.length ? t : [cards[cards.length < 4 ? Math.min(i, cards.length - 1) : 0]]);
+      }
+    }
+    return obhotOfficialTiers(game);
+  }
+
   io.on("connection", (socket) => {
     socket.use(async (packet, next) => {
       try {
@@ -1462,6 +1528,12 @@ export function createServerApp(options = {}) {
           if (room) required.push("truth:level:" + room.level);
         }
         if (event === "game:command" && payload?.intensity) required.push("kings:level:" + payload.intensity);
+        if (event === "game:obhot-draw") required.push("kings:level:obhot");
+        if (event === "tod:choose" || event === "tod:redraw") {
+          const binding = tod.bindingFor(socket.id);
+          const room = binding && tod.rooms.get(binding.code);
+          if (room?.level === "obhot") required.push("truth:level:obhot");
+        }
         if (required.some((key) => hidden.has(key))) {
           const ack = packet[packet.length - 1];
           if (typeof ack === "function") ack({ ok: false, error: PREPARING });
@@ -1596,6 +1668,21 @@ export function createServerApp(options = {}) {
 
     socket.on("game:start", (_payload = {}, ack) => hostAction("start", undefined, ack));
     socket.on("game:command", (payload = {}, ack) => hostAction("submitCommand", payload, ack));
+    socket.on("game:obhot-draw", async (payload = {}, ack) => {
+      try {
+        const { code, playerId } = actor();
+        const tiers = await obhotPersonalTiers("kings", socket.data.user?.id);
+        const room = store.obhotDraw(code, playerId, { tiers, resume: payload?.resume === true });
+        broadcast(room);
+        if (typeof ack === "function") {
+          if (room.obhotResult === "drawn" && room.obhotCard) ack({ ok: true, text: room.obhotCard.text });
+          else ack({ ok: false, pending: true, error: "請先選擇是否升級恥度" });
+        }
+      } catch (err) {
+        if (typeof ack === "function") ack({ ok: false, error: err.message || "抽題失敗，請再試一次" });
+      }
+    });
+    socket.on("game:obhot", (payload = {}, ack) => hostAction("obhotChoose", payload, ack));
     socket.on("game:reveal", (_payload = {}, ack) => hostAction("reveal", undefined, ack));
     socket.on("game:next", (_payload = {}, ack) => hostAction("nextRound", undefined, ack));
     socket.on("game:redeal", (_payload = {}, ack) => hostAction("redeal", undefined, ack));
@@ -1701,12 +1788,15 @@ export function createServerApp(options = {}) {
     socket.on("tod:deck", (payload = {}, ack) => todAction("setCustomDeck", payload, ack));
     socket.on("tod:versions", (payload = {}, ack) => todAction("setDeckVersions", payload, ack));
     socket.on("tod:start", (_payload = {}, ack) => todAction("start", undefined, ack));
+    socket.on("tod:obhot", (payload = {}, ack) => todAction("obhotChoose", payload, ack));
     async function todPersonalDraw(method, payload, ack) {
       let room;
       try {
         const { code, playerId } = todActor();
         const current = tod.currentAccount(code);
         const overrides = current ? await userDecks.overrides(current, "truth") : {};
+        const hotRoom = tod.rooms.get(code);
+        if (hotRoom?.level === "obhot") hotRoom.obhotTiers = await obhotOfficialTiers("truth");
         room = tod[method](code, playerId, payload, overrides);
       } catch (err) {
         if (typeof ack === "function") ack({ ok: false, error: err.message || "操作失敗" });
@@ -1814,7 +1904,18 @@ export function createServerApp(options = {}) {
 
     socket.on("fly:mode", (payload = {}, ack) => flyAction("setMode", payload.mode, ack));
     socket.on("fly:tasks", (payload = {}, ack) => flyAction("setTasks", payload.tasks, ack));
-    socket.on("fly:start", (_payload = {}, ack) => flyAction("start", undefined, ack));
+    socket.on("fly:start", async (_payload = {}, ack) => {
+      const binding = fly.bindingFor(socket.id);
+      const room = binding && fly.rooms.get(binding.code);
+      if (!room || room.mode !== "obhot") return flyAction("start", undefined, ack);
+      try {
+        const tiers = await obhotPersonalTiers("flychess", socket.data.user?.id);
+        flyAction("start", { obhotTiers: tiers }, ack);
+      } catch (err) {
+        if (typeof ack === "function") ack({ ok: false, error: err.message || "無法載入 OB熱門精選" });
+      }
+    });
+    socket.on("fly:obhot", (payload = {}, ack) => flyAction("obhotChoose", payload, ack));
     socket.on("fly:roll", (_payload = {}, ack) => flyAction("roll", undefined, ack));
     socket.on("fly:move", (payload = {}, ack) => flyAction("move", payload.planeId, ack));
     socket.on("fly:skip", (_payload = {}, ack) => flyAction("skip", undefined, ack));

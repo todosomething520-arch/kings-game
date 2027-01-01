@@ -52,7 +52,7 @@
     id = String(id || "");
     if (["classic", "love", "plus", "pro"].includes(id)) return ["fly:legacy:" + id];
     const keys = [];
-    if (id.startsWith("multi-")) keys.push("fly:cat:multi");
+    if (id.startsWith("multi-") || id === "obhot") keys.push("fly:cat:multi");
     else if (id.startsWith("special-")) keys.push("fly:cat:special");
     keys.push("fly:ver:" + id);
     return keys;

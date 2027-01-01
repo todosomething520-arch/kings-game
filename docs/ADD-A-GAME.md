@@ -106,3 +106,40 @@ GameShell.attach("wheel", {
 - [ ] 遊戲開始前優先讀 `MyDeck.override(gameId, level)`，確保專屬題庫生效
 - [ ] 新遊戲沒有改動或刪除既有 `localStorage` key（流程偏好由 `GameShell` 統一存在 `party-flow-prefs-v1`）
 - [ ] `npm test` 全部通過
+
+---
+
+## 所有遊戲共用的置頂題庫：OB熱門精選
+
+只要新遊戲有等級（hasLevels: true），在 lib/game-registry.js 的 GAME_REGISTRY 註冊，或呼叫 registerGame()，就會自動在該遊戲等級列表的**第一個位置**加入「OB熱門精選」，等級 id 為 obhot。即使該遊戲提供自訂的 GameShell.attach(..., { getLevels })，GameShell 也會確保它排在第一個。未來遊戲不需要另外加入這個等級。
+
+- 共用資料與抽題邏輯：lib/obhot.js。所有遊戲預設使用同一份 50 題，依序分四個恥度：Lv1 第 1–12 題、Lv2 第 13–25 題、Lv3 第 26–37 題、Lv4 第 38–50 題。
+- 遊戲中共用介面：public/js/obhot-ui.js（window.OBHotUI）。顯示目前「恥度 LvN」與隨時可用的「升級恥度 🔥」按鈕；同一恥度每抽 15 題會詢問「要升級恥度嗎？」。Lv4 會隱藏升級按鈕，也不再詢問。
+- 後台 public/js/admin-obhot.js 會依註冊表自動列出遊戲，管理員可分別編輯四個恥度的內容，並設定公開／上鎖／隱藏。新遊戲的開關 id 為 <game-id>:level:obhot。
+- 專屬題庫也會自動支援這個等級。
+
+新遊戲本體接上抽題與介面（開始一局時建立一次狀態，不要每回合重建）：
+
+~~~js
+const state = OBHotUI.create(); // { tier, count, total, used, last, pending }
+
+function drawNext() {
+  if (state.pending) return null; // 等玩家先選擇是否升級
+  const item = OBHotUI.draw("your-game", state);
+  return item ? item.text : null; // OBHotCore.obhotMove(item.text) 可讀取前進／後退格數
+}
+
+OBHotUI.register("your-game", () => {
+  if (!isPlayingYourGame || currentLevel !== "obhot") return null;
+  return {
+    state,
+    canAct: true,
+    ready: !isShowingCurrentItem, // true 時，滿 15 題會顯示升級詢問
+    unit: "題",
+  };
+});
+~~~
+
+線上房間若由伺服器抽題，請在伺服器使用 lib/obhot.js 的 obhotCreate、obhotDraw、obhotChoose 與 obhotUpgrade，並在上面的 adapter 提供 remote(action)，把 stay、upgrade、manual 傳給伺服器。
+
+沒有棋盤的遊戲直接顯示原文。沒有等級的玩法（例如光頭骰子的彩池積分、自由搖骰碗）不會顯示等級列表。只有完全不應使用此題庫的遊戲，才在設定中加 obhot: false。

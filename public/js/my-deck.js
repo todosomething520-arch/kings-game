@@ -67,6 +67,7 @@
         custom: Boolean(l.custom),
         legacy: l.id === "lv6" || l.id === "lv7",
         heat: l.heat,
+        tag: l.pinned ? "置頂" : "",
         visId: !l.custom ? (game + ":level:" + l.id) : null,
       }));
     }
@@ -98,6 +99,12 @@
 
   // Content shown when this account has no saved copy.
   function baseLists(game, id) {
+    if (id === "obhot" && window.OBHotCore) {
+      const official = window.OfficialContent?.content?.obhot?.[game]?.tiers;
+      const flat = (OBHotCore.obhotValidTiers(official) ? official : OBHotCore.obhotTiers()).flat();
+      if (game === "truth" || cfgFor(game)?.contentShape === "truth-dare") return { truths: flat.slice(), dares: flat.slice() };
+      return { cards: flat };
+    }
     if (game === "kings") {
       if (/^lv[1-5]$/.test(id)) {
         return { cards: DeckCore.BUILTIN.filter((row) => row[0] === id).map((row) => row[2]) };

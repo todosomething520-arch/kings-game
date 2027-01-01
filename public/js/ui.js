@@ -68,7 +68,7 @@
   function levelPicker(draft) {
     const renderItem = (item) => {
       const pressed = draft.intensity === item.id && draft.mode === "deck";
-      return `<button type="button" class="level-btn heat-${item.heat} ${pressed ? "is-on" : ""}" data-action="set-intensity" data-intensity="${item.id}" aria-pressed="${pressed}"><b>${item.custom ? "自訂" : "Lv" + item.heat}</b><span>${esc(item.name)}</span></button>`;
+      return `<button type="button" class="level-btn heat-${item.heat} ${pressed ? "is-on" : ""}" data-action="set-intensity" data-intensity="${item.id}" aria-pressed="${pressed}"><b>${item.custom ? "自訂" : item.id === "obhot" ? "置頂" : "Lv" + item.heat}</b><span>${esc(item.name)}</span></button>`;
     };
     if (window.VersionOrder) return VersionOrder.levels("kings", Deck.levels(), renderItem);
     const buttons = Deck.levels().map(renderItem).join("");
@@ -88,7 +88,9 @@
   function composerHtml(draft, numberMax, options = {}) {
     Deck.ensure(draft, numberMax);
     const current = Deck.levels().find((item) => item.id === draft.intensity);
-    const picker = levelPicker(draft);
+    const picker = draft.intensity === "obhot"
+      ? `<details class="obhot-kings-picker"><summary>更換等級（目前：OB熱門精選）</summary>${levelPicker(draft)}</details>`
+      : levelPicker(draft);
     const consent = `<p class="fine consent-note">任何人都可以跳過，也可以喝酒代替。</p>`;
     const edit = options.canEdit
       ? (window.DeckVersions ? DeckVersions.manageHtml("kings") : `<button type="button" class="text-btn" data-action="open-editor">編輯自訂 Lv6 / Lv7</button>`)
@@ -131,8 +133,9 @@
     return `<section class="composer glass">
       ${picker}
       <p class="seg-hint">${esc(current?.hint || "")}</p>
-      <blockquote class="cmd-preview" data-testid="command-preview">${esc(text)}</blockquote>
-      ${draft.command.slots ? `<div class="chip-row slot-row" aria-label="目標號碼">${slots}<button type="button" class="text-btn" data-action="reroll">換號碼</button></div>` : `<p class="seg-hint">這條沒有指定號碼。</p>`}
+      <blockquote class="cmd-preview" data-testid="command-preview">${esc(draft.command.level === "obhot" && !text ? (draft.obhotWaiting ? "請先選擇是否升級恥度" : "正在抽題…") : text)}</blockquote>
+      ${draft.command.level === "obhot" && !draft.command.slots && draft.command.template ? `<p class="field-label">指定執行的號碼</p><div class="chip-row" data-testid="obhot-targets">${Array.from({ length: numberMax }, (_, i) => `<button type="button" class="num-chip ${(draft.customTargets || []).includes(i + 1) ? "is-on" : ""}" data-action="toggle-target" data-n="${i + 1}" aria-pressed="${(draft.customTargets || []).includes(i + 1)}">${i + 1} 號</button>`).join("")}</div>` : ""}
+      ${draft.command.slots ? `<div class="chip-row slot-row" aria-label="目標號碼">${slots}<button type="button" class="text-btn" data-action="reroll">換號碼</button></div>` : `${draft.command.level === "obhot" ? "" : '<p class="seg-hint">這條沒有指定號碼。</p>'}`}
       <div class="composer-actions">
         <button type="button" class="btn btn-ghost" data-action="shuffle-cmd">換一條</button>
         <button type="button" class="btn btn-ghost" data-action="tweak">自己改</button>

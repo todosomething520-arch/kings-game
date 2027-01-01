@@ -333,6 +333,10 @@
         game: (() => { const g = FlyRules.createFlyGame(players, mode.id, boardFor(mode.id), 4, loadHotPools(mode.category, poolScope(mode.id), mode.id)); if (g.kind === "spiral") { FlyRules.setPairingRules(g, loadPairingRules()); g.diceOn = diceToggleFor(mode.id); } FlyRules.applySpecialPunishments(g, loadSpecialsFor(mode.id)); return g; })(),
         mode: mode.id,
       };
+      if (mode.id === "obhot" && window.OBHotUI) {
+        FlyRules.setObhotBoardTiers(this.solo.game, OBHotUI.tiers("flychess"));
+        this.solo.game.diceOn = false;
+      }
       this.mode = "solo";
       this.editing = mode.level === "custom";
       this.editCell = null;
@@ -407,6 +411,15 @@
         const key = "fly:ver:" + e.id;
         return { ...e, html: Visibility.item(key, e.html), visibilityHidden: Visibility.blocked(key) };
       });
+      if (window.OBHotCore) {
+        const hotHtml = fixedRow("obhot", "🔥", "OB熱門精選", "置頂 · 從恥度 Lv1 開始，隨時可升級", "fly-level-obhot");
+        entries.unshift({
+          id: "obhot", name: "OB熱門精選", custom: false, pinned: true,
+          html: window.Visibility ? Visibility.item("fly:ver:obhot", hotHtml) : hotHtml,
+          visibilityHidden: Boolean(window.Visibility && Visibility.blocked("fly:ver:obhot")),
+        });
+      }
+
       const rows = window.VersionOrder ? VersionOrder.rows("flychess-" + cat.id, entries, editing) : entries.filter((e) => !e.visibilityHidden).map((e) => e.html).join("");
       const editTools = editing ? '<div class="fly-version-tools">'
           + '<div class="fly-version-add">'
@@ -506,9 +519,9 @@
             <button type="button" class="text-btn" data-action="fly-menu-toggle" data-testid="fly-settings">設定</button>
             ${this.settingsMenuOpen ? `<div class="fly-drop" data-testid="fly-settings-menu">
               <button type="button" data-action="fly-names" data-testid="fly-menu-players">玩家設定</button>
-              ${mode.tasks && game.kind === "spiral" ? `<button type="button" data-action="fly-dice-toggle" data-testid="fly-menu-dice-toggle">四骰：${FlyRules.diceActive(game) ? "開" : "關"}</button>` : ""}
+              ${mode.tasks && game.kind === "spiral" && game.mode !== "obhot" ? `<button type="button" data-action="fly-dice-toggle" data-testid="fly-menu-dice-toggle">四骰：${FlyRules.diceActive(game) ? "開" : "關"}</button>` : ""}
               ${FlyRules.diceActive(game) ? `<button type="button" data-action="fly-hot-editor" data-testid="fly-menu-dice">四骰設定</button>` : ""}
-              ${game.kind === "spiral" && Array.isArray(game.board) && (mode.tasks || FlyRules.isHotDiceMode(mode.id)) ? `<button type="button" data-action="fly-cells-editor" data-testid="fly-menu-cells">格子處罰設定</button>` : ""}
+              ${game.kind === "spiral" && Array.isArray(game.board) && (mode.tasks || FlyRules.isHotDiceMode(mode.id)) && game.mode !== "obhot" ? `<button type="button" data-action="fly-cells-editor" data-testid="fly-menu-cells">格子處罰設定</button>` : ""}
               ${FlyRules.isCustomSpecialVersionId(mode.id) || mode.level === "custom" ? `<button type="button" data-action="fly-share" data-mode="${mode.id}" data-testid="fly-menu-share">分享</button>` : ""}
               <button type="button" data-action="fly-settings" data-testid="fly-menu-sound">${this.soundOn === false ? "音效：關" : "音效：開"}</button>
             </div>` : ""}

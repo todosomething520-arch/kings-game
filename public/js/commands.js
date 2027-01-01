@@ -41,7 +41,85 @@
     return DeckCore.fillTemplate(template, numbers);
   }
 
+  function setHotCommand(draft, text, numberMax) {
+    draft.mode = "deck";
+    const slots = DeckCore.slotsOf(text);
+    draft.command = { id: "obhot-" + String(Date.now()) + "-" + String(Math.random()), level: "obhot", template: text, slots };
+    draft.numbers = slots ? roll(slots, numberMax) : [];
+    draft.customTargets = slots ? [] : roll(1, numberMax);
+    draft.obhotWaiting = false;
+    draft.obhotLoading = false;
+  }
+
+  function pickHot(draft, numberMax) {
+    if (window.Online && window.Online.draft === draft) {
+      if (draft.obhotLoading) return;
+      draft.mode = "deck";
+      draft.obhotLoading = true;
+      if (!draft.command || draft.command.level !== "obhot") {
+        draft.command = { id: "obhot-loading", level: "obhot", template: "", slots: 0 };
+        draft.numbers = [];
+      }
+      draft.initialized = true;
+      const resume = Boolean(draft.obhotResume);
+      draft.obhotResume = false;
+      window.Online.emit("game:obhot-draw", { resume }).then((res) => {
+        draft.obhotLoading = false;
+        if (window.Online.draft !== draft || draft.intensity !== "obhot") return;
+        if (res && res.ok && res.text) setHotCommand(draft, res.text, numberMax);
+        else if (res && res.pending) {
+          draft.obhotWaiting = true;
+          if (draft.command?.id === "obhot-loading" || !draft.command) {
+            draft.command = { id: "obhot-waiting", level: "obhot", template: "", slots: 0 };
+            draft.numbers = [];
+          }
+        } else if (window.KG && KG.toast) KG.toast(res?.error || "抽題失敗，請再試一次");
+        if (window.App && App.repaint) App.repaint();
+      });
+      return;
+    }
+    const m = window.Solo && Solo.model;
+    if (!m || !window.OBHotUI) {
+      draft.command = null;
+      draft.numbers = [];
+      return;
+    }
+    if (!m.obhot) m.obhot = OBHotCore.obhotCreate();
+    draft.initialized = true;
+    if (m.obhot.pending) {
+      draft.obhotWaiting = true;
+      draft.mode = "deck";
+      if (!draft.command || draft.command.level !== "obhot") {
+        draft.command = { id: "obhot-waiting", level: "obhot", template: "", slots: 0 };
+        draft.numbers = [];
+      }
+      return;
+    }
+    const drawn = OBHotUI.draw("kings", m.obhot);
+    if (drawn) setHotCommand(draft, drawn.text, numberMax);
+  }
+
+  function ensureHot(draft, numberMax) {
+    if (!draft.command || draft.command.level !== "obhot") {
+      pickHot(draft, numberMax);
+      return;
+    }
+    if (draft.obhotLoading) return;
+    const pending = window.Online && window.Online.draft === draft
+      ? Boolean(window.Online.state?.obhot?.pending)
+      : Boolean(window.Solo?.model?.obhot?.pending);
+    if (draft.obhotWaiting && !pending) {
+      draft.obhotWaiting = false;
+      pickHot(draft, numberMax);
+      return;
+    }
+    if (draft.command.id === "obhot-loading" || draft.command.id === "obhot-waiting") {
+      if (!draft.obhotWaiting) pickHot(draft, numberMax);
+    }
+  }
+
   function pick(draft, numberMax) {
+    if (draft.intensity === "obhot") { pickHot(draft, numberMax); return; }
     const usable = poolFor(draft.intensity, numberMax);
     draft.mode = "deck";
     if (!usable.length) {
@@ -72,6 +150,11 @@
   const changedLevels = new Set();
   function ensure(draft, numberMax) {
     if (draft.mode === "custom") return;
+    if (draft.intensity === "obhot" && !(window.Visibility && Visibility.blocked("kings:level:obhot"))) {
+      ensureHot(draft, numberMax);
+      draft.initialized = true;
+      return;
+    }
     if (window.Visibility && Visibility.blocked("kings:level:" + (draft.intensity || "lv1"))) {
       const next = window.DeckCore.LEVELS.find((l) => !Visibility.blocked("kings:level:" + l.id));
       if (next) {
@@ -106,6 +189,7 @@
 
   function setIntensity(draft, intensity, numberMax) {
     draft.intensity = intensity;
+    draft.obhotWaiting = false;
     changedLevels.delete(intensity);
     draft.mode = "deck";
     draft.initialized = true;
@@ -160,6 +244,9 @@
         intensity: draft.intensity,
         source: "custom",
       };
+    }
+    if (draft.command?.level === "obhot" && !draft.command.slots) {
+      return { text: preview(draft), targets: [...(draft.customTargets || [])], intensity: "obhot", source: "deck" };
     }
     return {
       text: preview(draft),

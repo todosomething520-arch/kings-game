@@ -1,0 +1,30 @@
+.shell-levels .shell-level-btn.is-pinned { grid-column: 1 / -1; border-color: #ff4f9a; background: linear-gradient(120deg, #4b1245, #2b164d); }
+.shell-level-btn.is-pinned.is-on { border-color: #ffd166; box-shadow: inset 0 0 0 1px #ffd166; }
+.shell-pinned-hint { display: block; margin-top: 2px; color: #f3d9ef; font-size: .78rem; text-align: left; }
+.obhot-bar { position: sticky; top: 6px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding: 9px 10px 9px 12px; border: 1px solid #ff4f9a; border-radius: 14px; background: #251032; color: #fff; }
+.obhot-bar-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.obhot-kicker { width: 100%; font-size: .72rem; letter-spacing: .04em; color: #ff9dcc; }
+.obhot-bar-info strong { font-size: 1.05rem; color: #ffd166; white-space: nowrap; }
+.obhot-count { font-size: .78rem; color: #e0d2e9; white-space: nowrap; }
+.obhot-upgrade { flex: 0 0 auto; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 999px; background: linear-gradient(110deg, #ff3d8b, #ff7845); color: #fff; font: inherit; font-size: .9rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.obhot-upgrade:disabled { opacity: .5; cursor: default; }
+.obhot-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(8, 4, 14, .78); }
+.obhot-dialog { width: 100%; max-width: 360px; box-sizing: border-box; padding: 24px 20px; border: 1px solid #ff4f9a; border-radius: 20px; background: #1d102b; color: #f7efff; text-align: center; }
+.obhot-dialog h2 { margin: 8px 0 12px; font-size: 1.55rem; }
+.obhot-dialog p { margin: 8px 0; }
+.obhot-dialog .btn { margin: 0; }
+.obhot-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.obhot-admin-host { width: 100%; box-sizing: border-box; }
+.obhot-admin-locks { display: grid; gap: 6px; margin: 10px 0 14px; }
+.obhot-admin-lock { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid #ffffff18; }
+.obhot-admin-lock > span, .obhot-admin-tabs, .obhot-admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.obhot-admin-host button { font: inherit; font-size: .82rem; padding: 6px 9px; border-radius: 9px; border: 1px solid #ffffff30; background: #241a32; color: #f4eef8; cursor: pointer; }
+.obhot-admin-host button.primary { background: #c72578; border-color: #ff62ac; color: #fff; }
+.obhot-admin-tabs { margin: 14px 0 10px; }
+.obhot-admin-tier label { display: block; margin: 10px 0 5px; font-weight: 700; color: #ffd166; }
+.obhot-admin-host .obhot-admin-tier textarea { overflow-y: auto; resize: vertical; }
+.obhot-admin-tier textarea { display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px; border: 1px solid #ffffff30; background: #120b1d; color: #f4eef8; font: inherit; font-size: .9rem; line-height: 1.5; resize: vertical; }
+.obhot-admin-actions { margin-top: 10px; }
+.obhot-kings-picker summary { cursor: pointer; padding: 10px 0; color: #f4eef8; font-size: .92rem; }
+.obhot-kings-picker[open] summary { margin-bottom: 4px; }
+.obhot-dialog .fine { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }

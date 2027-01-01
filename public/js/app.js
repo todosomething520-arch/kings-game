@@ -497,6 +497,7 @@
     const selEnd = active?.selectionEnd;
     const scrollY = window.scrollY;
     view.innerHTML = render();
+    if (window.OBHotUI) OBHotUI.sync(app.mode);
     updateChrome();
     if (focusId) {
       const next = document.getElementById(focusId);
@@ -2684,6 +2685,7 @@
         Solo.model.names = players.map((p) => p.name);
         Solo.deal();
         if (level && Solo.model && Solo.model.draft) Solo.model.draft.intensity = level;
+        if (level === "obhot" && window.OBHotCore) Solo.model.obhot = OBHotCore.obhotCreate();
         app.mode = "solo";
         paint({ resetScroll: true });
       },

@@ -29,7 +29,9 @@
     const mode = (cfg.modes || []).find((m) => m.id === modeId);
     if (mode && (mode.usesLevels === false || mode.id === "create" || mode.id === "join")) return [];
     const h = handlers.get(gameId);
-    const list = h && typeof h.getLevels === "function" ? h.getLevels(modeId) : (cfg.levels || []);
+    let list = h && typeof h.getLevels === "function" ? [...h.getLevels(modeId)] : [...(cfg.levels || [])];
+    const pinned = (cfg.levels || []).find((l) => l.pinned);
+    if (pinned) list = [pinned, ...list.filter((l) => l.id !== pinned.id)];
     return list.filter((l) => {
       if (!l.visId || !window.Visibility) return true;
       return !Visibility.blocked(l.visId);
@@ -66,7 +68,8 @@
     let levelId = cur.level;
     const picked = levels.find((l) => l.id === levelId);
     if (!picked || isLevelLocked(picked)) {
-      const firstOpen = levels.find((l) => !isLevelLocked(l));
+      // Keep the previous default level for first-time players; the pinned collection is opt-in.
+      const firstOpen = levels.find((l) => !l.pinned && !isLevelLocked(l)) || levels.find((l) => !isLevelLocked(l));
       levelId = firstOpen ? firstOpen.id : (levels[0] ? levels[0].id : "");
     }
     const min = cfg.players?.min || 2;
@@ -178,13 +181,14 @@
             const adminLocked = !locked && l.visId && window.Visibility && Visibility.isAdmin() && Visibility.isLocked(l.visId);
             const on = !locked && prefs.level === l.id;
             const lockText = locked ? "🔒 上鎖" : adminLocked ? "🔒 管理員測試" : "";
-            return '<button type="button" class="shell-level-btn' + (on ? " is-on" : "") + (locked ? " is-locked" : "") + '"'
+            return '<button type="button" class="shell-level-btn' + (l.pinned ? " is-pinned" : "") + (on ? " is-on" : "") + (locked ? " is-locked" : "") + '"'
               + ' data-action="shell-pick-level" data-game="' + esc(gameId) + '" data-level="' + esc(l.id) + '" data-locked="' + (locked ? "1" : "0") + '"'
               + ' data-testid="shell-level-' + esc(l.id) + '">'
               + '<span class="shell-level-top"><span class="shell-level-tag">' + esc(l.tag || "") + '</span>'
               + (lockText ? '<span class="shell-lock-pill" data-testid="shell-lock-' + esc(l.id) + '">' + lockText + '</span>' : "")
               + '</span>'
               + '<span class="shell-level-name">' + esc(l.name) + '</span>'
+              + (l.pinned ? '<span class="shell-pinned-hint">從恥度 Lv1 開始 · 共 4 級 · 隨時可升級 🔥</span>' : "")
               + '</button>';
           }).join("")
         + '</div>'
@@ -277,7 +281,7 @@
       const cur = getPrefs(gameId);
       const keepLevel = levels.some((l) => l.id === cur.level && !isLevelLocked(l))
         ? cur.level
-        : (levels.find((l) => !isLevelLocked(l))?.id || "");
+        : (levels.find((l) => !l.pinned && !isLevelLocked(l))?.id || levels.find((l) => !isLevelLocked(l))?.id || "");
       patchPrefs(gameId, { mode: nextMode, level: keepLevel });
       repaint();
       return true;

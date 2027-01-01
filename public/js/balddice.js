@@ -475,6 +475,7 @@
 
 
     versionCards(versionId) {
+      if (versionId === "obhot" && window.OBHotUI) return OBHotUI.tiers("balddice").flat();
       const mine = window.MyDeck && MyDeck.baldCards && MyDeck.baldCards(versionId);
       if (mine && mine.length) return BaldRules.drawableCards(mine);
       if (BaldRules.isBaldBuiltinVersion(versionId)) {
@@ -494,6 +495,7 @@
       return BaldRules.drawableCards(item.cards);
     },
     defaultBuiltinCards(versionId) {
+      if (versionId === "obhot" && window.OBHotCore) return OBHotCore.OBHOT_ITEMS.slice();
       if (versionId === "custom") return BaldRules.drawableCards(this.activeCards());
       if (String(versionId).startsWith("fly:")) return builtinFlyCards(versionId.slice(4));
       return BaldRules.drawableCards(this.activeCards());
@@ -1036,6 +1038,11 @@
       BaldRules.setQingquDeck(this.qgame, this.versionCards(versionId));
       this.qgame.versionId = versionId;
       this.qgame.diceOn = BaldRules.baldDiceOn(this.qsetup, versionId);
+      if (versionId === "obhot" && window.OBHotCore) {
+        this.qgame.obhot = OBHotCore.obhotCreate();
+        this.qgame.obhotTiers = window.OBHotUI ? OBHotUI.tiers("balddice") : OBHotCore.obhotTiers();
+        this.qgame.diceOn = false;
+      }
       this.qgame.pools = flyPoolsFor(versionId);
       this.mode = "qingqu";
       this.screen = "play";

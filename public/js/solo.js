@@ -69,7 +69,9 @@
       this.model.seats = unique.map((name, index) => ({ name, card: cards[index] }));
       this.model.cursor = 0;
       this.model.command = null;
+      const previous = this.model.draft?.intensity;
       this.model.draft = Deck.newDraft();
+      if (previous === "obhot" && this.model.obhot) this.model.draft.intensity = "obhot";
       this.model.round += 1;
       this.model.phase = "cover";
       this.playedFlip = "";

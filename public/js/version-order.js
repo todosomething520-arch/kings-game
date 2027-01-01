@@ -41,6 +41,11 @@
   }
 
   function sort(key, entries, remember = true) {
+    const pinned = entries.filter((e) => e.id === "obhot" || e.pinned);
+    if (pinned.length) {
+      const rest = entries.filter((e) => !(e.id === "obhot" || e.pinned));
+      return [...pinned, ...sort(key, rest, remember)];
+    }
     const all = load();
     const stored = Array.isArray(all[key]) ? all[key] : null;
     if (!stored) {
@@ -116,7 +121,7 @@
     const entries = items.map((item) => {
       const custom = Boolean(item.custom);
       const html = editing
-        ? '<div class="fly-version-edit' + (custom ? "" : " is-fixed") + '"><span class="fly-version-fixed-name">' + (item.custom ? "自訂 " : "Lv" + esc(item.heat) + " ") + esc(item.name) + '</span>' + (custom ? "" : '<span class="fly-version-lock">🔒 原始</span>') + '</div>'
+        ? '<div class="fly-version-edit' + (custom ? "" : " is-fixed") + '"><span class="fly-version-fixed-name">' + (item.custom ? "自訂 " : item.pinned ? "置頂 " : "Lv" + esc(item.heat) + " ") + esc(item.name) + '</span>' + (custom ? "" : '<span class="fly-version-lock">🔒 原始</span>') + '</div>'
         : renderItem(item);
       return { id: item.id, name: item.name, custom, html, bulk: bulkControls(key, item) };
     });

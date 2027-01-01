@@ -236,6 +236,7 @@
       const res = await api("PUT", payload);
       data.hidden = res.hidden || [];
       data.locked = res.locked || [];
+      document.dispatchEvent(new CustomEvent("admin-visibility-changed", { detail: { hidden: data.hidden, locked: data.locked } }));
       status = desired === "hidden" ? "已儲存：隱藏" : desired === "locked" ? "已儲存：🔒上鎖" : "已儲存：公開";
     } catch (err) {
       error = true;
@@ -244,6 +245,13 @@
       busy = false;
       draw(id);
     }
+  });
+
+  document.addEventListener("obhot-visibility", (e) => {
+    if (!data) return;
+    data.hidden = e.detail.hidden || [];
+    data.locked = e.detail.locked || [];
+    draw();
   });
 
   draw();
