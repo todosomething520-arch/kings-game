@@ -58,3 +58,7 @@
 .cs-reply textarea { flex: 1; font: inherit; border-radius: 10px; padding: 8px; }
 .cs-settings { margin-top: 10px; }
 .cs-settings input { width: 100%; font: inherit; padding: 8px; border-radius: 8px; box-sizing: border-box; }
+
+/* 客服 button: keep the header from overlapping on narrow phones */
+@media (max-width: 430px) { .topbar .top-actions { gap: 2px; } .topbar .text-btn { padding: 0 5px; } .topbar .brand-name { font-size: 0.72rem; } }
+@media (max-width: 370px) { .topbar .brand-name { display: none; } }
