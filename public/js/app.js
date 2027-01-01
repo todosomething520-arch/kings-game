@@ -499,6 +499,7 @@
     view.innerHTML = render();
     if (window.OBHotUI) OBHotUI.sync(app.mode);
     updateChrome();
+    if (window.PlayFlow) PlayFlow.sync();
     if (focusId) {
       const next = document.getElementById(focusId);
       if (next) {
@@ -629,6 +630,7 @@
 
   function showSolo() {
     Online.active = false;
+    if (window.GameShell) { GameShell.openSetup("kings"); return; }
     Solo.start();
     app.mode = "solo";
     paint({ resetScroll: true });
@@ -977,6 +979,26 @@
         if (!ok) KG.toast("一次最多點 4 個號碼");
       });
     }
+    if (String(action).startsWith("court-") && Solo.model) {
+      if (action === "court-order") {
+        if (!Solo.courtOrder()) KG.toast("這一層還沒有題目，請從齒輪選單調整等級");
+        paint({ resetScroll: true });
+        blip(760, 0.08);
+        return;
+      }
+      if (action === "court-done" || action === "court-skip") {
+        if (action === "court-skip") KG.toast("已略過，罰喝一杯");
+        Solo.courtNext();
+        paint({ resetScroll: true });
+        return;
+      }
+      if (action === "court-setup") {
+        Solo.stop();
+        GameShell.openSetup("kings");
+        return;
+      }
+    }
+    if (String(action).startsWith("pm-") && window.PlayFlow) { PlayFlow.handle(action, el); return; }
     if (action === "solo-add") {
       if (Solo.model.names.length >= 12) return;
       Solo.model.names.push(`玩家${Solo.model.names.length + 1}`);
@@ -2703,9 +2725,11 @@
         if (mode === "join") { app.mode = "join"; paint({ resetScroll: true }); return; }
         Solo.start();
         Solo.model.names = players.map((p) => p.name);
-        Solo.deal();
+        Solo.model.draft = Deck.newDraft();
         if (level && Solo.model && Solo.model.draft) Solo.model.draft.intensity = level;
         if (level === "obhot" && window.OBHotCore) Solo.model.obhot = OBHotCore.obhotCreate();
+        Solo.courtStart(players);
+        window.OBStats?.play("kings");
         app.mode = "solo";
         paint({ resetScroll: true });
       },
@@ -2719,6 +2743,7 @@
         if (mode === "join") { app.mode = "tod-setup"; app.todSetup = "join"; paint({ resetScroll: true }); return; }
         app.todLevel = level || "lv1";
         Tod.startSolo(players.map((p) => p.name), app.todPick || "random", app.todLevel);
+        if (Tod.solo) Tod.solo.genders = players.map((p) => p.gender === "F" ? "F" : "M");
         app.mode = "tod-solo";
         paint({ resetScroll: true });
       },

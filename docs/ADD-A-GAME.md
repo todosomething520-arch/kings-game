@@ -143,3 +143,12 @@ OBHotUI.register("your-game", () => {
 線上房間若由伺服器抽題，請在伺服器使用 lib/obhot.js 的 obhotCreate、obhotDraw、obhotChoose 與 obhotUpgrade，並在上面的 adapter 提供 remote(action)，把 stay、upgrade、manual 傳給伺服器。
 
 沒有棋盤的遊戲直接顯示原文。沒有等級的玩法（例如光頭骰子的彩池積分、自由搖骰碗）不會顯示等級列表。只有完全不應使用此題庫的遊戲，才在設定中加 obhot: false。
+
+## playmingle 式流程（選單 → 派對玩家設定 → 遊戲）
+
+新遊戲只要在 `lib/game-registry.js` 註冊，就會自動得到：
+
+- **遊戲選單頁**：`GameShell.menuHtml(id)`，外框卡片、圖示、大標題、三行標語（`menuLines`，沒有就用 `lede`），按鈕依序為「開始派對」「專屬題庫」「遊戲說明」，有線上模式時再加「線上開房」「加入房間」，最後是「← 返回首頁」。
+- **派對玩家設定頁**：`GameShell.setupHtml(id)`，人數 −/＋（範圍用 `players.min`／`players.max`）、等級格狀按鈕（OB熱門精選固定第一，上鎖等級會跳出「即將開放解鎖」）、每位玩家一列名字＋男／女，最後是「開始遊戲」。名字、性別、等級記在 `party-flow-prefs-v1`。
+- **遊戲中的極簡頁首與齒輪選單**：由 `public/js/play-flow.js` 負責。在該檔的 `ctx()` 加上新遊戲「正在單機遊玩」的判斷，回傳 `{ game, round, level, levels }`，就會出現「← 返回 · 第 N 回合 · 等級 · ⚙」，並隱藏網站導覽。齒輪選單固定有「調整等級」「遊戲說明」「離開遊戲」（會先問「確定要中斷遊戲？」）。等級名稱一律用 `GameShell.levelLabel(game, level)`，設定頁和遊戲中才會一致。
+- 遊戲畫面裡不要再放等級清單、編輯或批量編輯按鈕，也不要在頁首下方再放一個「返回」。

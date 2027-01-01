@@ -82,9 +82,141 @@
       this.model.phase = "announced";
     },
 
+
+    // ---- playmingle-style court flow: 群臣就位 → 國王下令 → A → B 聖旨 → 完成任務 ----
+    courtPlayers() {
+      const m = this.model;
+      const names = m.names.map((n) => String(n || "").trim()).filter(Boolean);
+      const genders = m.genders || [];
+      return names.map((name, i) => ({ name, gender: genders[i] === "F" ? "F" : "M" }));
+    },
+
+    courtStart(players) {
+      const m = this.model;
+      if (Array.isArray(players) && players.length) {
+        m.names = players.map((p) => p.name);
+        m.genders = players.map((p) => (p.gender === "F" ? "F" : "M"));
+      }
+      m.court = true;
+      m.round = Math.max(1, m.round || 1);
+      m.courtTask = null;
+      m.courtPair = null;
+      m.phase = "court";
+    },
+
+    courtPickPair() {
+      const players = this.courtPlayers();
+      const n = players.length;
+      const last = this.model.courtLast;
+      let doer = Math.floor(Math.random() * n);
+      if (last && n > 2 && doer === last.doer) doer = (doer + 1 + Math.floor(Math.random() * (n - 1))) % n;
+      const others = players.map((_, i) => i).filter((i) => i !== doer);
+      const g = players[doer].gender;
+      const opposite = others.filter((i) => players[i].gender !== g);
+      const pool = opposite.length ? opposite : others;
+      const receiver = pool[Math.floor(Math.random() * pool.length)];
+      return { doer, receiver };
+    },
+
+    courtDrawText() {
+      const m = this.model;
+      const level = m.draft?.intensity || "lv1";
+      if (level === "obhot" && window.OBHotUI) {
+        if (!m.obhot) m.obhot = OBHotCore.obhotCreate();
+        const drawn = OBHotUI.draw("kings", m.obhot);
+        const text = drawn ? drawn.text : "";
+        return text || "";
+      }
+      const numberMax = Math.max(1, this.courtPlayers().length - 1);
+      Deck.ensure(m.draft, numberMax);
+      Deck.pick(m.draft, numberMax);
+      return m.draft.command ? m.draft.command.template : "";
+    },
+
+    courtPersonalize(text, a, b) {
+      return String(text || "")
+        .replace(/\{a\}號?/g, a)
+        .replace(/\{b\}號?/g, b)
+        .replace(/\{c\}號?/g, b)
+        .replace(/\{d\}號?/g, a);
+    },
+
+    courtOrder() {
+      const m = this.model;
+      const text = this.courtDrawText();
+      if (!text) return false;
+      const pair = this.courtPickPair();
+      const players = this.courtPlayers();
+      m.courtPair = pair;
+      m.courtLast = pair;
+      m.courtTask = this.courtPersonalize(text, players[pair.doer].name, players[pair.receiver].name);
+      m.courtRaw = text;
+      m.phase = "decree";
+      return true;
+    },
+
+    courtRedraw() {
+      const m = this.model;
+      if (m.phase !== "decree" || !m.courtPair) return;
+      const text = this.courtDrawText();
+      if (!text) return;
+      const players = this.courtPlayers();
+      m.courtTask = this.courtPersonalize(text, players[m.courtPair.doer].name, players[m.courtPair.receiver].name);
+    },
+
+    courtNext() {
+      const m = this.model;
+      m.round += 1;
+      m.courtTask = null;
+      m.courtPair = null;
+      m.phase = "court";
+    },
+
+    courtAvatar(p, i, extra = "") {
+      const initial = [...String(p.name || "").trim()][0] || String(i + 1);
+      return '<span class="pm-person ' + extra + '"><span class="pm-avatar pm-avatar-lg is-' + (p.gender === "F" ? "f" : "m") + '">' + KG.esc(initial) + '</span><span class="pm-person-name">' + KG.esc(p.name) + "</span></span>";
+    },
+
+    courtHtml() {
+      const m = this.model;
+      const players = this.courtPlayers();
+      const level = GameShell.levelLabel("kings", m.draft?.intensity || "lv1");
+      if (m.phase === "court") {
+        return '<section class="screen pm-screen pm-play" data-testid="kings-court">'
+          + '<div class="pm-frame pm-court">'
+          + '<p class="pm-level-label" data-testid="kings-court-level">' + KG.esc(level) + "</p>"
+          + '<h1 class="pm-court-title">群臣就位</h1>'
+          + '<div class="pm-court-grid">' + players.map((p, i) => this.courtAvatar(p, i)).join("") + "</div>"
+          + '<p class="pm-court-count" data-testid="kings-court-count">共 ' + players.length + " 位群臣</p>"
+          + "</div>"
+          + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="court-order" data-testid="kings-order">國王下令</button>'
+          + '<button type="button" class="pm-back-link" data-action="court-setup" data-testid="kings-back-setup">← 返回設定</button>'
+          + "</section>";
+      }
+      const pair = m.courtPair || { doer: 0, receiver: 1 };
+      const a = players[pair.doer] || players[0];
+      const b = players[pair.receiver] || players[1];
+      return '<section class="screen pm-screen pm-play" data-testid="kings-decree">'
+        + '<div class="pm-frame pm-decree-pair pm-reveal">'
+        + '<p class="pm-level-label">' + KG.esc(level) + "</p>"
+        + '<h1 class="pm-court-title">皇命已下</h1>'
+        + '<div class="pm-pair">' + this.courtAvatar(a, pair.doer, "is-doer") + '<span class="pm-arrow" aria-hidden="true">→</span>' + this.courtAvatar(b, pair.receiver, "is-receiver") + "</div>"
+        + '<p class="pm-pair-note" data-testid="kings-pair">' + KG.esc(a.name) + " 對 " + KG.esc(b.name) + "</p>"
+        + "</div>"
+        + '<div class="pm-frame pm-decree pm-reveal">'
+        + '<p class="pm-decree-kicker">聖旨</p>'
+        + '<p class="pm-decree-text" data-testid="kings-task">「' + KG.esc(m.courtTask || "") + '」</p>'
+        + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>'
+        + "</div>"
+        + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="court-done" data-testid="kings-done">完成任務</button>'
+        + '<button type="button" class="pm-quiet-link" data-action="court-skip" data-testid="kings-skip">略過／罰喝一杯</button>'
+        + "</section>";
+    },
+
     html() {
       const model = this.model;
       if (!model) return "";
+      if (model.court && (model.phase === "court" || model.phase === "decree")) return this.courtHtml();
       if (model.phase === "setup") return this.setupHtml();
       if (model.phase === "cover") return this.coverHtml();
       if (model.phase === "peek") return this.peekHtml();
