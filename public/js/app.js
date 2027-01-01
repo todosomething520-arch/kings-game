@@ -1247,6 +1247,7 @@
 
   $("modal-root").addEventListener("click", (event) => {
     if (event.target.classList.contains("modal-back")) KG.closeModal(false);
+    else if (event.target.closest && event.target.closest("[data-modal-close]")) KG.closeModal(false);
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -2675,9 +2676,20 @@
     flyMode: () => app.flyMode || "classic",
   };
   if (window.GameShell) {
+    function deckShellLevels(gameId) {
+      const cfg = window.GameRegistry ? GameRegistry.byId(gameId) : null;
+      const base = cfg ? [...cfg.levels] : [];
+      if (!window.DeckVersions) return base;
+      const extras = DeckVersions.localCustoms(gameId)
+        .filter((v) => !v.legacy && !base.some((l) => l.id === v.id))
+        .map((v) => ({ id: v.id, tag: "自訂", name: v.name || "自訂版本", official: false, heat: 6 }));
+      if (!extras.length) return base;
+      return [...base, ...(window.VersionOrder ? VersionOrder.order(gameId, extras.map((v) => ({ ...v, custom: true }))) : extras)];
+    }
     GameShell.attach("kings", {
       createAction: "go-create",
       joinAction: "go-join",
+      getLevels() { return deckShellLevels("kings"); },
       play({ mode, level, players }) {
         if (mode === "create") { app.mode = "create"; paint({ resetScroll: true }); return; }
         if (mode === "join") { app.mode = "join"; paint({ resetScroll: true }); return; }
@@ -2693,6 +2705,7 @@
     GameShell.attach("truth", {
       createAction: "tod-create",
       joinAction: "tod-join",
+      getLevels() { return deckShellLevels("truth"); },
       play({ mode, level, players }) {
         if (mode === "create") { app.mode = "tod-setup"; app.todSetup = "create"; paint({ resetScroll: true }); return; }
         if (mode === "join") { app.mode = "tod-setup"; app.todSetup = "join"; paint({ resetScroll: true }); return; }
