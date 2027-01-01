@@ -86,9 +86,8 @@
     // ---- playmingle-style court flow: 群臣就位 → 國王下令 → A → B 聖旨 → 完成任務 ----
     courtPlayers() {
       const m = this.model;
-      const names = m.names.map((n) => String(n || "").trim()).filter(Boolean);
       const genders = m.genders || [];
-      return names.map((name, i) => ({ name, gender: genders[i] === "F" ? "F" : "M" }));
+      return m.names.map((n, i) => ({ name: String(n || "").trim(), gender: genders[i] === "F" ? "F" : "M" })).filter((p) => p.name);
     },
 
     courtStart(players) {
@@ -101,21 +100,59 @@
       m.round = Math.max(1, m.round || 1);
       m.courtTask = null;
       m.courtPair = null;
+      m.courtHistory = [];
+      m.courtRecorded = false;
       m.phase = "court";
+    },
+
+    courtDice() {
+      return window.GameShell && GameShell.courtDice ? GameShell.courtDice("kings") : { target: true, duration: true };
+    },
+
+    durationPool() {
+      let pool = null;
+      try {
+        const pools = window.FlyStore && FlyStore.loadHotPools ? FlyStore.loadHotPools("multi") : null;
+        pool = pools && pools[0] && pools[0].durations;
+      } catch { pool = null; }
+      return Array.isArray(pool) && pool.length ? pool : ["10下", "15下", "15秒", "30秒"];
     },
 
     courtPickPair() {
       const players = this.courtPlayers();
       const n = players.length;
+      const R = window.FlyRules;
+      const rules = window.GameShell && GameShell.pairingRules ? GameShell.pairingRules() : {};
       const last = this.model.courtLast;
       let doer = Math.floor(Math.random() * n);
       if (last && n > 2 && doer === last.doer) doer = (doer + 1 + Math.floor(Math.random() * (n - 1))) % n;
       const others = players.map((_, i) => i).filter((i) => i !== doer);
-      const g = players[doer].gender;
-      const opposite = others.filter((i) => players[i].gender !== g);
-      const pool = opposite.length ? opposite : others;
-      const receiver = pool[Math.floor(Math.random() * pool.length)];
-      return { doer, receiver };
+      const allowed = (i) => {
+        const ga = players[doer].gender;
+        const gb = players[i].gender;
+        if (ga === "M" && gb === "M") return !rules.forbidMM;
+        if (ga === "F" && gb === "F") return !rules.forbidFF;
+        return !rules.forbidMF;
+      };
+      let eligible = others.filter(allowed);
+      if (!eligible.length) eligible = others; // every pairing forbidden: fall back so the game can continue
+      const options = eligible.map((i) => ({ kind: "one", indices: [i] }));
+      if (rules.multi && n >= 3) {
+        if (eligible.length >= 2) options.push({ kind: "two" });
+        if (eligible.length >= 3) options.push({ kind: "three" });
+        if (eligible.length >= 2) options.push({ kind: "all" });
+      }
+      const pick = options[Math.floor(Math.random() * options.length)];
+      let receivers;
+      if (pick.kind === "one") receivers = pick.indices;
+      else {
+        const shuffled = eligible.slice().sort(() => Math.random() - 0.5);
+        receivers = pick.kind === "two" ? shuffled.slice(0, 2) : pick.kind === "three" ? shuffled.slice(0, 3) : eligible.slice();
+        receivers.sort((a, b) => a - b);
+      }
+      const names = receivers.map((i) => players[i].name).join("、");
+      const label = pick.kind === "one" ? names : (pick.kind === "two" ? "兩位" : pick.kind === "three" ? "三位" : "所有人") + "（" + names + "）";
+      return { doer, receiver: receivers[0], receivers, kind: pick.kind, label };
     },
 
     courtDrawText() {
@@ -151,7 +188,13 @@
       m.courtLast = pair;
       m.courtTask = this.courtPersonalize(text, players[pair.doer].name, players[pair.receiver].name);
       m.courtRaw = text;
-      m.phase = "decree";
+      const dice = this.courtDice();
+      const pool = this.durationPool();
+      m.courtDuration = dice.duration ? pool[Math.floor(Math.random() * pool.length)] : "";
+      m.courtDiceOn = dice;
+      m.courtRecorded = false;
+      m.courtSkipped = false;
+      m.phase = dice.target || dice.duration ? "fate" : "decree";
       return true;
     },
 
@@ -164,8 +207,26 @@
       m.courtTask = this.courtPersonalize(text, players[m.courtPair.doer].name, players[m.courtPair.receiver].name);
     },
 
+    courtRecord(skipped) {
+      const m = this.model;
+      if (m.courtRecorded || !m.courtPair) return;
+      const players = this.courtPlayers();
+      const a = players[m.courtPair.doer];
+      const b = players[m.courtPair.receiver];
+      if (!a || !b) return;
+      if (!Array.isArray(m.courtHistory)) m.courtHistory = [];
+      m.courtHistory.push({ round: m.round, a: a.name, b: b.name, ga: a.gender, gb: b.gender, task: m.courtTask || "", duration: m.courtDuration || "", target: (m.courtPair && m.courtPair.label) || b.name, skipped: Boolean(skipped), level: m.draft?.intensity || "lv1" });
+      m.courtRecorded = true;
+    },
+
+    courtReveal() {
+      const m = this.model;
+      if (m && m.court && m.phase === "fate") m.phase = "decree";
+    },
+
     courtNext() {
       const m = this.model;
+      this.courtRecord(m.courtSkipped);
       m.round += 1;
       m.courtTask = null;
       m.courtPair = null;
@@ -181,6 +242,29 @@
       const m = this.model;
       const players = this.courtPlayers();
       const level = GameShell.levelLabel("kings", m.draft?.intensity || "lv1");
+      const dice = m.courtDiceOn || this.courtDice();
+      const dieCard = (label, value, options, testid) => '<div class="hot-die-card d3-hot pm-die ' + (rolling ? "is-tumbling" : "") + '" data-testid="' + testid + '">'
+        + Dice3D.dieHtml({ kind: "text", text: value || "？", options, rolling, label: label + "：" + (value || "") })
+        + "<small>" + label + "</small><b>" + KG.esc(rolling ? "…" : (value || "")) + "</b></div>";
+      var rolling = m.phase === "fate";
+      const pair = m.courtPair || { doer: 0, receiver: 1 };
+      const a = players[pair.doer] || players[0];
+      const bLabel = pair.label || (players[pair.receiver] || players[1]).name;
+      const bNames = (pair.receivers || [pair.receiver]).map((k) => players[k]).filter(Boolean);
+      const diceRow = (dice.target || dice.duration) && window.Dice3D
+        ? '<div class="pm-dice-row" data-testid="kings-dice">'
+          + (dice.target ? dieCard("對象骰", bLabel, players.map((p) => p.name), "kings-die-target") : "")
+          + (dice.duration ? dieCard("時數骰", m.courtDuration, this.durationPool(), "kings-die-duration") : "")
+          + "</div>"
+        : "";
+      if (m.phase === "fate") {
+        return '<section class="screen pm-screen pm-play pm-fate" data-testid="kings-dice-roll">'
+          + '<div class="pm-frame pm-fate-card">'
+          + '<p class="pm-level-label">' + KG.esc(level) + "</p>"
+          + '<h1 class="pm-court-title pm-fate-text">擲骰中...</h1>'
+          + diceRow
+          + "</div></section>";
+      }
       if (m.phase === "court") {
         return '<section class="screen pm-screen pm-play" data-testid="kings-court">'
           + '<div class="pm-frame pm-court">'
@@ -190,18 +274,21 @@
           + '<p class="pm-court-count" data-testid="kings-court-count">共 ' + players.length + " 位群臣</p>"
           + "</div>"
           + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="court-order" data-testid="kings-order">國王下令</button>'
-          + '<button type="button" class="pm-back-link" data-action="court-setup" data-testid="kings-back-setup">← 返回設定</button>'
+          + '<div class="pm-court-links">'
+          + '<button type="button" class="pm-back-link pm-back-setup" data-action="court-setup" data-testid="kings-back-setup">← 返回設定</button>'
+          + ((m.courtHistory || []).length ? '<button type="button" class="pm-back-link pm-history-link" data-action="court-history" data-testid="kings-history">典籍回顧</button>' : "")
+          + "</div>"
           + "</section>";
       }
-      const pair = m.courtPair || { doer: 0, receiver: 1 };
-      const a = players[pair.doer] || players[0];
       const b = players[pair.receiver] || players[1];
       return '<section class="screen pm-screen pm-play" data-testid="kings-decree">'
         + '<div class="pm-frame pm-decree-pair pm-reveal">'
         + '<p class="pm-level-label">' + KG.esc(level) + "</p>"
         + '<h1 class="pm-court-title">皇命已下</h1>'
-        + '<div class="pm-pair">' + this.courtAvatar(a, pair.doer, "is-doer") + '<span class="pm-arrow" aria-hidden="true">→</span>' + this.courtAvatar(b, pair.receiver, "is-receiver") + "</div>"
-        + '<p class="pm-pair-note" data-testid="kings-pair">' + KG.esc(a.name) + " 對 " + KG.esc(b.name) + "</p>"
+        + '<div class="pm-pair">' + this.courtAvatar(a, pair.doer, "is-doer") + '<span class="pm-arrow" aria-hidden="true">→</span>' + (bNames.length > 1 ? '<span class="pm-multi-receivers">' + bNames.map((p, k) => this.courtAvatar(p, k, "is-receiver")).join("") + "</span>" : this.courtAvatar(b, pair.receiver, "is-receiver")) + "</div>"
+        + '<p class="pm-pair-note" data-testid="kings-pair">' + KG.esc(a.name) + " 對 " + KG.esc(bLabel) + "</p>"
+        + (diceRow ? diceRow.replace('pm-reveal', '') : "")
+        + (dice.duration && m.courtDuration ? '<p class="pm-duration" data-testid="kings-duration">' + (/\d+\s*(秒|分鐘|分|下|次)/.test(m.courtTask || "") ? "建議時數" : "時數") + "：" + KG.esc(m.courtDuration) + "</p>" : "")
         + "</div>"
         + '<div class="pm-frame pm-decree pm-reveal">'
         + '<p class="pm-decree-kicker">聖旨</p>'
@@ -216,7 +303,7 @@
     html() {
       const model = this.model;
       if (!model) return "";
-      if (model.court && (model.phase === "court" || model.phase === "decree")) return this.courtHtml();
+      if (model.court && (model.phase === "court" || model.phase === "decree" || model.phase === "fate")) return this.courtHtml();
       if (model.phase === "setup") return this.setupHtml();
       if (model.phase === "cover") return this.coverHtml();
       if (model.phase === "peek") return this.peekHtml();

@@ -120,3 +120,40 @@ body.pm-playing .topbar .top-actions, body.pm-playing .topbar .brand { display: 
 /* no duplicate back button under the minimal header; editing lives in 專屬題庫 */
 body.pm-playing .fly-top > [data-action="fly-back"], body.pm-playing .fly-top > [data-action="bq-leave"] { visibility: hidden; }
 body.pm-playing [data-testid="fly-menu-cells"], body.pm-playing [data-testid="bald-q-menu-cards"] { display: none !important; }
+
+/* kings: count bubbles, gender select, fate reveal, history */
+.pm-bubbles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.pm-bubble { width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(214, 170, 255, .45); background: #1c1028; color: #e6d6f7; font-size: 18px; font-weight: 700; cursor: pointer; }
+.pm-bubble.is-on { border-color: #ff7ab8; background: #c8327a; color: #fff; box-shadow: 0 0 0 2px rgba(255, 122, 184, .35); }
+.pm-gender-select { height: 38px; min-width: 64px; padding: 0 8px; border-radius: 10px; border: 1px solid #2f6fd6; background: #120a1b; color: #fff; font-size: 15px; }
+.pm-gender-select.is-f { border-color: #d6428a; }
+.pm-need-players { text-align: center; }
+.pm-court-links { display: flex; justify-content: center; gap: 18px; }
+.pm-back-setup { color: #e6d6f7; font-size: 16px; padding: 10px 16px; border: 1px solid rgba(214, 170, 255, .45); border-radius: 999px; }
+.pm-history-link { color: #ffd27a; font-size: 16px; padding: 10px 16px; border: 1px solid rgba(255, 210, 122, .5); border-radius: 999px; }
+.pm-fate-card { text-align: center; padding: 40px 16px; }
+.pm-fate-crowns { display: flex; justify-content: center; gap: 18px; margin: 18px 0 10px; }
+.pm-fate-crown { display: inline-flex; color: #ffd27a; animation: pm-shuffle 0.75s ease-in-out infinite alternate; }
+.pm-fate-crown svg { width: 52px; height: 40px; }
+.pm-fate-crown:nth-child(2) { animation-delay: -0.25s; animation-direction: alternate-reverse; }
+.pm-fate-crown:nth-child(3) { animation-delay: -0.5s; }
+@keyframes pm-shuffle { from { transform: translateY(0) rotate(-8deg); } to { transform: translateY(-14px) rotate(8deg); } }
+.pm-fate-text { animation: pm-pulse 0.75s ease-in-out infinite alternate; }
+@keyframes pm-pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pm-fate-crown, .pm-fate-text { animation: none; } }
+.pm-history-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow: auto; text-align: left; }
+.pm-history-list li { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(180, 140, 230, .3); background: #150c1f; }
+.pm-history-round { font-size: 12px; color: #c9a6ff; }
+.pm-history-pair { font-weight: 700; color: #ffd27a; }
+.pm-history-skip { font-size: 12px; color: #9d8bb0; }
+.pm-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.pm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: #efe6f8; cursor: pointer; }
+.pm-check input { width: 18px; height: 18px; accent-color: #ff5fa2; }
+.pm-sub { font-size: 13px; color: #c9a6ff; margin-top: 4px; }
+.pm-note-left { text-align: left; }
+.pm-dice-row { display: flex; justify-content: center; gap: 18px; margin: 12px 0 4px; }
+.pm-die { cursor: default; }
+.pm-duration { margin: 6px 0 0; color: #ffd27a; font-weight: 700; }
+.pm-multi-receivers { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.pm-multi-receivers .pm-person { width: 60px; }
+.pm-multi-receivers .pm-person .pm-avatar { width: 48px; height: 48px; font-size: 20px; }

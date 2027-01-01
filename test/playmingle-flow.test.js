@@ -30,21 +30,27 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
       for (const id of ["shell-start-" + game, "mydeck-entry-" + game, "shell-rules-" + game, "shell-home-" + game]) assert.equal(await L(id).count(), 1, game + " " + id);
       await L("shell-start-" + game).click();
       await L("shell-setup-" + game).waitFor();
-      assert.equal(await L("shell-count-value").innerText().then(Number) > 0, true);
-      const before = Number(await L("shell-count-value").innerText());
-      await L("shell-count-plus").click();
-      assert.equal(Number(await L("shell-count-value").innerText()), before + 1);
-      assert.equal(await L("shell-gender-" + before + "-f").count(), 1);
+      if (game === "kings") {
+        assert.equal(await L("shell-count-bubbles").locator("button").count(), 7);
+        await L("shell-count-6").click();
+        assert.equal(await page.locator(".pm-player").count(), 6);
+        assert.equal(await L("shell-gender-5").count(), 1);
+      } else {
+        const before = Number(await L("shell-count-value").innerText());
+        await L("shell-count-plus").click();
+        assert.equal(Number(await L("shell-count-value").innerText()), before + 1);
+        assert.equal(await L("shell-gender-" + before + "-f").count(), 1);
+      }
       assert.equal(await page.locator('[data-testid="shell-levels"] [data-action="shell-pick-level"]').first().getAttribute("data-level"), "obhot");
       // names and genders are remembered
       await page.locator('[data-testid="shell-player-1"]').fill("測試乙");
-      await L("shell-gender-1-m").click();
+      if (game === "kings") await L("shell-gender-1").selectOption("M"); else await L("shell-gender-1-m").click();
       await L("shell-back-" + game).click();
       await L("shell-menu-" + game).waitFor();
       await L("shell-start-" + game).click();
       await L("shell-setup-" + game).waitFor();
       assert.equal(await page.locator('[data-testid="shell-player-1"]').inputValue(), "測試乙");
-      assert.equal(await L("shell-gender-1-m").getAttribute("aria-pressed"), "true");
+      if (game === "kings") assert.equal(await L("shell-gender-1").inputValue(), "M"); else assert.equal(await L("shell-gender-1-m").getAttribute("aria-pressed"), "true");
       await L("shell-back-" + game).click();
       await L("shell-menu-" + game).waitFor();
       await L("shell-home-" + game).click();
@@ -65,7 +71,7 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     for (const bad of ["批量編輯", "編輯版本", "公布這條命令", "選擇等級", "官方題庫"]) assert.equal(view.includes(bad), false, "play has " + bad);
     assert.equal(await page.locator('[data-testid="level-picker"]').count(), 0);
     await L("kings-order").click();
-    await L("kings-decree").waitFor();
+    await L("kings-decree").waitFor({ timeout: 5000 });
     const task = await L("kings-task").innerText();
     assert.match(task, /^「.+」$/);
     assert.equal(/\{\w\}|號/.test(task), false, task);
@@ -78,7 +84,7 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     await L("kings-court").waitFor();
     assert.match(await L("pm-chip").innerText(), /第 2 回合/);
     await L("kings-order").click();
-    await L("kings-decree").waitFor();
+    await L("kings-decree").waitFor({ timeout: 5000 });
     await L("kings-skip").click();
     await L("kings-court").waitFor();
     assert.match(await L("pm-chip").innerText(), /第 3 回合/);
@@ -92,18 +98,18 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     assert.equal(await L("kings-court-level").innerText(), "OB熱門精選");
     assert.match(await L("pm-chip").innerText(), /OB熱門精選/);
     await L("kings-order").click();
-    await L("kings-decree").waitFor();
+    await L("kings-decree").waitFor({ timeout: 5000 });
     assert.equal((await L("kings-task").innerText()).includes("[object"), false);
     await L("pm-gear").click();
     await L("pm-redraw").click();
-    await L("kings-decree").waitFor();
+    await L("kings-decree").waitFor({ timeout: 5000 });
 
     // header back asks, cancel stays, confirm goes to setup
     await L("pm-back").click();
     await L("confirm-dialog").waitFor();
     assert.match(await L("confirm-dialog").innerText(), /確定要中斷遊戲？/);
     await page.locator('[data-action="confirm-no"]').click();
-    await L("kings-decree").waitFor();
+    await L("kings-decree").waitFor({ timeout: 5000 });
     await L("pm-gear").click();
     await L("pm-leave").click();
     await L("confirm-dialog").waitFor();

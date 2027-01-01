@@ -123,8 +123,56 @@
     return (tag ? tag + " " : "") + (l.name || "");
   }
 
-  function defaultPlayers(cfg) {
-    const count = cfg.players?.defaultCount || cfg.players?.min || 2;
+  // 國王 follows the playmingle recording: count bubbles 2–8, default 4.
+  function rangeFor(gameId, cfg) {
+    if (gameId === "kings") return { min: 2, max: 8, def: 4, bubbles: true };
+    return { min: cfg.players?.min || 2, max: cfg.players?.max || 10, def: cfg.players?.defaultCount || cfg.players?.min || 2, bubbles: false };
+  }
+
+
+  // 對象骰 / 時數骰 settings shared with 飛行棋 / 光頭骰子.
+  const COURT_DICE_KEY = "party-court-dice-v1";
+  function readJsonKey(key) { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; } }
+  function pairingRules() {
+    const raw = readJsonKey("flychess-pairing-rules-v1");
+    return window.FlyRules ? FlyRules.normalizePairingRules(raw) : { forbidMM: Boolean(raw.forbidMM), forbidMF: Boolean(raw.forbidMF), forbidFF: Boolean(raw.forbidFF), multi: Boolean(raw.multi) };
+  }
+  function setPairingRule(key, on) {
+    const next = { ...pairingRules(), [key]: Boolean(on) };
+    localStorage.setItem("flychess-pairing-rules-v1", JSON.stringify(window.FlyRules ? FlyRules.normalizePairingRules(next) : next));
+  }
+  function courtDice(gameId) {
+    const all = readJsonKey(COURT_DICE_KEY);
+    const cur = all[gameId] || {};
+    return { target: cur.target !== false, duration: cur.duration !== false };
+  }
+  function setCourtDice(gameId, key, on) {
+    const all = readJsonKey(COURT_DICE_KEY);
+    all[gameId] = { ...courtDice(gameId), [key]: Boolean(on) };
+    localStorage.setItem(COURT_DICE_KEY, JSON.stringify(all));
+  }
+  function diceSettingsHtml(gameId) {
+    if (gameId !== "kings" && gameId !== "truth") return "";
+    const dice = courtDice(gameId);
+    const rules = pairingRules();
+    const box = (attr, key, label, on, testid) => '<label class="pm-check"><input type="checkbox" ' + attr + '="' + key + '" data-game="' + esc(gameId) + '"' + (on ? " checked" : "") + ' data-testid="' + testid + '" /><span>' + label + "</span></label>";
+    return '<div class="pm-block pm-dice-settings" data-testid="shell-dice-settings">'
+      + '<p class="pm-label">骰子</p><div class="pm-checks">'
+      + box("data-court-dice", "target", "對象骰", dice.target, "shell-dice-target")
+      + box("data-court-dice", "duration", "時數骰", dice.duration, "shell-dice-duration")
+      + "</div>"
+      + (dice.target ? '<p class="pm-label pm-sub">對象骰禁止配對</p><div class="pm-checks">'
+        + box("data-pairing-rule", "forbidMM", "禁止男男", rules.forbidMM, "shell-rule-forbidMM")
+        + box("data-pairing-rule", "forbidMF", "禁止男女", rules.forbidMF, "shell-rule-forbidMF")
+        + box("data-pairing-rule", "forbidFF", "禁止女女", rules.forbidFF, "shell-rule-forbidFF")
+        + '</div><p class="pm-label pm-sub">多人選項</p><div class="pm-checks">'
+        + box("data-pairing-rule", "multi", "允許多人", rules.multi, "shell-rule-multi")
+        + '</div><p class="pm-note pm-note-left">打勾後對象骰可能骰出 兩位／三位／所有人</p>' : "")
+      + "</div>";
+  }
+
+  function defaultPlayers(cfg, gameId) {
+    const count = gameId ? rangeFor(gameId, cfg).def : (cfg.players?.defaultCount || cfg.players?.min || 2);
     const defaults = cfg.players?.defaults || [];
     const nick = window.App && App.nickname ? App.nickname() : "";
     const out = [];
@@ -155,15 +203,14 @@
         || levels.find((l) => !l.pinned && !isLevelLocked(l)) || levels.find((l) => !isLevelLocked(l));
       levelId = firstOpen ? firstOpen.id : (levels[0] ? levels[0].id : "");
     }
-    const min = cfg.players?.min || 2;
-    const max = cfg.players?.max || 10;
+    const { min, max } = rangeFor(gameId, cfg);
     const defaults = cfg.players?.defaults || [];
     const players = Array.isArray(cur.players) && cur.players.length >= min
       ? cur.players.slice(0, max).map((p, i) => ({
-          name: String(p?.name || defaults[i] || ("玩家 " + (i + 1))).slice(0, 12),
+          name: String(p?.name ?? defaults[i] ?? ("玩家 " + (i + 1))).slice(0, 12),
           gender: p?.gender === "F" ? "F" : "M",
         }))
-      : defaultPlayers(cfg);
+      : defaultPlayers(cfg, gameId);
     return {
       mode: modeId,
       level: levelId,
@@ -265,8 +312,9 @@
     const usesLevels = Boolean(cfg.hasLevels) && (!currentMode || currentMode.usesLevels !== false);
     const levels = usesLevels ? levelsFor(gameId, prefs.mode, true) : [];
     const showPlayers = !currentMode || (currentMode.usesPlayers !== false && currentMode.id !== "free");
-    const min = cfg.players?.min || 2;
-    const max = cfg.players?.max || 10;
+    const range = rangeFor(gameId, cfg);
+    const min = range.min;
+    const max = range.max;
     const count = prefs.players.length;
 
     wrapOrder = orderWrapper(gameId, levels);
@@ -276,13 +324,19 @@
         + "</div></div>"
       : "";
 
-    const countBlock = showPlayers
-      ? '<div class="pm-block" data-testid="shell-players-count"><p class="pm-label">人數</p>'
-        + '<div class="pm-stepper" role="group" aria-label="玩家人數">'
+    const stepper = '<div class="pm-stepper" role="group" aria-label="玩家人數">'
         + '<button type="button" class="pm-step" data-action="shell-player-step" data-game="' + esc(gameId) + '" data-delta="-1" data-testid="shell-count-minus" aria-label="減少人數"' + (count <= min ? " disabled" : "") + ">−</button>"
         + '<span class="pm-step-value" data-testid="shell-count-value">' + count + "</span>"
         + '<button type="button" class="pm-step" data-action="shell-player-step" data-game="' + esc(gameId) + '" data-delta="1" data-testid="shell-count-plus" aria-label="增加人數"' + (count >= max ? " disabled" : "") + ">＋</button>"
-        + "</div>"
+        + "</div>";
+    let bubbles = '<div class="pm-bubbles" role="group" aria-label="玩家人數" data-testid="shell-count-bubbles">';
+    for (let n = min; n <= max; n += 1) {
+      bubbles += '<button type="button" class="pm-bubble' + (n === count ? " is-on" : "") + '" data-action="shell-player-count" data-game="' + esc(gameId) + '" data-count="' + n + '" aria-pressed="' + (n === count) + '" data-testid="shell-count-' + n + '">' + n + "</button>";
+    }
+    bubbles += "</div>";
+    const countBlock = showPlayers
+      ? '<div class="pm-block" data-testid="shell-players-count"><p class="pm-label' + (range.bubbles ? "" : "") + '">人數</p>'
+        + (range.bubbles ? bubbles : stepper)
         + '<p class="pm-range">' + min + "–" + max + " 人</p></div>"
       : "";
 
@@ -301,10 +355,14 @@
         + prefs.players.map((p, i) => '<div class="pm-player">'
           + '<span class="pm-avatar is-' + (p.gender === "F" ? "f" : "m") + '" aria-hidden="true">' + esc([...String(p.name || "").trim()][0] || String(i + 1)) + "</span>"
           + '<input type="text" class="pm-player-input" maxlength="12" value="' + esc(p.name) + '" placeholder="玩家 ' + (i + 1) + ' 的名字…" aria-label="玩家 ' + (i + 1) + ' 名字" data-shell-name="' + i + '" data-game="' + esc(gameId) + '" data-testid="shell-player-' + i + '" />'
-          + '<span class="pm-gender" role="group" aria-label="玩家 ' + (i + 1) + ' 性別">'
+          + (gameId === "kings"
+            ? '<select class="pm-gender-select is-' + (p.gender === "F" ? "f" : "m") + '" aria-label="玩家 ' + (i + 1) + ' 性別" data-shell-gender="' + i + '" data-game="' + esc(gameId) + '" data-testid="shell-gender-' + i + '">'
+              + '<option value="M"' + (p.gender !== "F" ? " selected" : "") + '>男</option><option value="F"' + (p.gender === "F" ? " selected" : "") + '>女</option></select>'
+            : '<span class="pm-gender" role="group" aria-label="玩家 ' + (i + 1) + ' 性別">'
           + '<button type="button" class="pm-gender-chip is-m' + (p.gender !== "F" ? " is-on" : "") + '" data-action="shell-set-gender" data-game="' + esc(gameId) + '" data-index="' + i + '" data-gender="M" aria-pressed="' + (p.gender !== "F") + '" data-testid="shell-gender-' + i + '-m">男</button>'
           + '<button type="button" class="pm-gender-chip is-f' + (p.gender === "F" ? " is-on" : "") + '" data-action="shell-set-gender" data-game="' + esc(gameId) + '" data-index="' + i + '" data-gender="F" aria-pressed="' + (p.gender === "F") + '" data-testid="shell-gender-' + i + '-f">女</button>'
-          + "</span></div>").join("")
+          + "</span>")
+          + "</div>").join("")
         + "</div></div>"
       : "";
 
@@ -319,6 +377,7 @@
       + countBlock
       + levelSection
       + playerSection
+      + diceSettingsHtml(gameId)
       + "</div>"
       + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="shell-play" data-game="' + esc(gameId) + '" data-testid="shell-play-' + esc(gameId) + '">開始遊戲</button>'
       + "</section>";
@@ -353,7 +412,8 @@
 
   function setCount(gameId, count) {
     const cfg = cfgFor(gameId);
-    const next = Math.max(cfg.players?.min || 2, Math.min(cfg.players?.max || 10, count));
+    const rg = rangeFor(gameId, cfg);
+    const next = Math.max(rg.min, Math.min(rg.max, count));
     const cur = getPrefs(gameId);
     const defaults = cfg.players?.defaults || [];
     const players = cur.players.slice(0, next);
@@ -444,17 +504,21 @@
           return true;
         }
       }
+      const named = prefs.players
+        .map((p) => ({ name: String(p.name || "").trim(), gender: p.gender === "F" ? "F" : "M" }))
+        .filter((p) => p.name);
+      if (named.length < 2) {
+        if (window.KG && KG.openModal) {
+          KG.openModal('<div class="modal-back"><div class="modal-card pm-need-players" role="dialog" aria-modal="true" data-testid="shell-need-players">'
+            + '<h2>請至少輸入 2 位玩家的名字</h2>'
+            + '<button type="button" class="btn btn-primary" data-modal-close="1" data-testid="shell-need-players-close">關閉</button>'
+            + '</div></div>');
+        } else if (window.KG) KG.toast("請至少輸入 2 位玩家的名字");
+        return true;
+      }
       const h = handlers.get(gameId);
       if (h && typeof h.play === "function") {
-        h.play({
-          gameId,
-          mode: prefs.mode,
-          level: prefs.level,
-          players: prefs.players.map((p, i) => ({
-            name: (p.name || "").trim() || ("玩家 " + (i + 1)),
-            gender: p.gender === "F" ? "F" : "M",
-          })),
-        });
+        h.play({ gameId, mode: prefs.mode, level: prefs.level, players: named });
       }
       return true;
     }
@@ -474,10 +538,28 @@
     if (avatar) avatar.textContent = [...el.value.trim()][0] || String(idx + 1);
   });
 
+  document.addEventListener("change", (event) => {
+    const el = event.target;
+    if (!el || !el.dataset || el.dataset.shellGender === undefined) return;
+    const gameId = el.dataset.game;
+    const idx = Number(el.dataset.shellGender);
+    if (!gameId || Number.isNaN(idx)) return;
+    const cur = getPrefs(gameId);
+    patchPrefs(gameId, { players: cur.players.map((p, i) => i === idx ? { ...p, gender: el.value === "F" ? "F" : "M" } : p) });
+    repaint();
+  });
+
+  document.addEventListener("change", (event) => {
+    const el = event.target;
+    if (!el || !el.dataset) return;
+    if (el.dataset.courtDice) { setCourtDice(el.dataset.game, el.dataset.courtDice, el.checked); repaint(); }
+    else if (el.dataset.pairingRule) { setPairingRule(el.dataset.pairingRule, el.checked); repaint(); }
+  });
+
   window.GameShell = {
     customVersions,
     attach, menuHtml, setupHtml, openSetup, openRules, rulesHtml, handle, getPrefs, patchPrefs,
-    levelsFor, levelLabel, isLevelLocked, iconFor,
+    levelsFor, levelLabel, isLevelLocked, pairingRules, courtDice, iconFor,
     activeGame: () => activeGame,
     setActiveGame: (id) => { activeGame = id; },
   };
