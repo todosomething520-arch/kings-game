@@ -83,7 +83,16 @@
 .d3-shadow {
   background: radial-gradient(closest-side, rgba(0,0,0,.58), rgba(150,80,190,.16) 68%, rgba(0,0,0,0));
 }
-.d3-text { color: #2c1c10; }
+/* Confine the existing inner text element to the visible center of each enlarged face.
+   Scaling the inner text preserves line breaks while the face background still closes the corners. */
+.d3-face > .d3-text {
+  box-sizing: border-box;
+  color: #2c1c10;
+  max-width: 92%;
+  max-height: 96%;
+  overflow: hidden;
+  transform: scale(.85);
+}
 
 /* Faint neon rim reflection, static gradient, no blur. */
 .d3-face::after {
