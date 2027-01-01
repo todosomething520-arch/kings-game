@@ -88,16 +88,19 @@
       this.game = BaldRules.createPoolGame(this.setup);
       this.mode = "pool";
       this.screen = "play";
+      window.OBStats?.play("balddice");
     },
     startFree() {
       this.mode = "free";
       this.screen = "play";
+      this.freeStatsSent = false;
     },
     roll() {
       if (this.mode === "qingqu") return this.qingquRoll();
       if (this.rolling) return;
       if (this.mode === "pool" && (!this.game || this.game.status !== "play")) return;
       const dice = BaldRules.rollAll();
+      if (this.mode !== "pool" && !this.freeStatsSent) { this.freeStatsSent = true; window.OBStats?.play("balddice"); }
       this.beginRoll(dice);
       setTimeout(() => {
         this.pendingDice = null;
@@ -1000,6 +1003,7 @@
       this.mode = "qingqu";
       this.screen = "play";
       this.qWizard = 0;
+      window.OBStats?.play("balddice");
       this.qModal = null;
       this.qMenuOpen = false;
       this.qRestartConfirm = false;

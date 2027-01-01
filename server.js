@@ -15,6 +15,7 @@ import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
 import { applySection, factoryDefaults, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
 import { createSupportStore } from "./lib/support-store.js";
+import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
 import { sendWebPush } from "./lib/webpush.js";
 import { createOfficialStore } from "./lib/official-store.js";
 import { VISIBILITY_GROUPS, VISIBILITY_IDS, cleanHidden, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
@@ -86,6 +87,7 @@ export function createServerApp(options = {}) {
 
   function sendUser(res, user, req) {
     res.setHeader("Set-Cookie", auth.cookieFor(user.id, req));
+    recordStats({ op: "login", user_id: user.id, ...(options.statsNow ? { now: options.statsNow() } : {}) });
     res.json({ ok: true, user });
   }
 
@@ -138,6 +140,7 @@ export function createServerApp(options = {}) {
 
   function finishLogin(req, res, user, nextPath) {
     res.setHeader("Set-Cookie", [auth.cookieFor(user.id, req), oauth.clearStateCookie(req)]);
+    recordStats({ op: "login", user_id: user.id, ...(options.statsNow ? { now: options.statsNow() } : {}) });
     // Every successful login lands on the home page.
     res.redirect("/");
   }
@@ -648,6 +651,99 @@ export function createServerApp(options = {}) {
     res.type("application/manifest+json").sendFile(path.join(__dirname, "admin", "manifest.webmanifest"));
   });
 
+
+  // ===== 使用數據 =====
+  const statsDir = options.dataDir || process.env.DATA_DIR || path.join(process.cwd(), "data");
+  const stats = options.statsStore || createStatsStore({
+    baseUrl: String(officialEnv.OFFICIAL_STORE_URL || "").replace(/\/content\/?$/, ""),
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    fetchImpl: options.storeFetchImpl || fetch,
+    memory: officialEnv.OFFICIAL_STORE_MEMORY === "1" || !officialEnv.OFFICIAL_STORE_URL,
+    listUsers: () => {
+      try { return JSON.parse(fs.readFileSync(path.join(statsDir, "users.json"), "utf8")).users || []; } catch { return []; }
+    },
+  });
+  const statsHits = new Map();
+  const statsRecent = new Map();
+  const statsPending = new Set();
+  function statsAllow(key, max, windowMs = 60000) {
+    const now = Date.now();
+    let entry = statsHits.get(key);
+    if (!entry || now - entry.start >= windowMs) {
+      if (statsHits.size >= 20000) {
+        for (const [k, v] of statsHits) if (now - v.start >= windowMs) statsHits.delete(k);
+        if (statsHits.size >= 20000 && !statsHits.has(key)) return false;
+      }
+      entry = { start: now, count: 0 };
+      statsHits.set(key, entry);
+    }
+    entry.count++;
+    return entry.count <= max;
+  }
+  function recordStats(body) {
+    // Tracking must never break login or gameplay.
+    let p;
+    try { p = Promise.resolve(stats.call(body)).catch(() => {}); }
+    catch { p = Promise.resolve(); }
+    statsPending.add(p);
+    p.finally(() => statsPending.delete(p));
+    return p;
+  }
+  function statsTrack(req, res, next) {
+    res.setHeader("Cache-Control", "no-store");
+    const vid = req.body && req.body.visitor;
+    if (typeof vid !== "string" || !/^[a-f0-9]{32}$/.test(vid)) {
+      res.status(400).json({ ok: false, error: "bad visitor" });
+      return;
+    }
+    const origin = req.get("origin");
+    if (origin) {
+      let host = "";
+      try { host = new URL(origin).host; } catch {}
+      if (host !== req.get("host")) { res.status(403).json({ ok: false, error: "這個請求不是從本站送出的" }); return; }
+    }
+    if (!statsAllow("ip:" + req.ip, 180) || !statsAllow("v:" + req.path + ":" + vid, req.path.endsWith("play") ? 30 : 6) || !statsAllow("global", 3000)) {
+      res.status(429).json({ ok: false, error: "too many requests" });
+      return;
+    }
+    next();
+  }
+  app.post("/api/stats/heartbeat", refuseCrossSite, statsTrack, async (req, res) => {
+    const vid = req.body.visitor;
+    const user = auth.userFromCookie(req.headers.cookie);
+    const now = options.statsNow ? options.statsNow() : Date.now();
+    const day = taipeiDay(now);
+    const sig = day + "|" + (user ? user.id : "");
+    const prev = statsRecent.get(vid);
+    if (prev && prev.sig === sig && now - prev.at < 45000) { res.status(204).end(); return; }
+    if (statsRecent.size > 20000) for (const [k, v] of statsRecent) if (now - v.at >= 45000) statsRecent.delete(k);
+    if (statsRecent.size <= 20000 || statsRecent.has(vid)) statsRecent.set(vid, { sig, at: now });
+    try {
+      await stats.call({ op: "heartbeat", visitor: vid, ...(user ? { user_id: user.id } : {}), ...(options.statsNow ? { now } : {}) });
+      res.status(204).end();
+    } catch {
+      statsRecent.delete(vid);
+      res.status(503).json({ ok: false, error: "統計暫時無法記錄" });
+    }
+  });
+  app.post("/api/stats/play", refuseCrossSite, statsTrack, async (req, res) => {
+    const game = req.body.game;
+    if (!["kings", "truth", "flychess", "balddice"].includes(game)) { res.status(400).json({ ok: false, error: "bad game" }); return; }
+    try {
+      await stats.call({ op: "event", metric: "play:" + game, ...(options.statsNow ? { now: options.statsNow() } : {}) });
+      res.status(204).end();
+    } catch { res.status(503).json({ ok: false, error: "統計暫時無法記錄" }); }
+  });
+  app.get("/api/admin/stats", requireAdmin, async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      await Promise.all([...statsPending]);
+      res.json(await stats.call({ op: "read", ...(options.statsNow ? { now: options.statsNow() } : {}) }));
+    } catch {
+      res.status(503).json({ ok: false, error: "數據暫時無法讀取，請稍後再試" });
+    }
+  });
+
   app.get("/admin", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!adminAccount(req)) {
@@ -1041,6 +1137,7 @@ export function createServerApp(options = {}) {
       if (!created) return;
       const room = guard(ack, () => accept(created.session));
       if (!room) return;
+      recordStats({ op: "event", metric: "rooms" });
       succeed(ack, { session: publicSession(created.session) });
     });
 
@@ -1109,6 +1206,7 @@ export function createServerApp(options = {}) {
         return store[method](code, playerId, payload);
       });
       if (!room) return;
+      if (method === "start" || (method === "nextRound" && room.status !== "lobby")) recordStats({ op: "event", metric: "play:kings" });
       broadcast(room);
       succeed(ack);
     }
@@ -1165,6 +1263,7 @@ export function createServerApp(options = {}) {
       if (!created) return;
       const room = todGuard(ack, () => todAccept(created.session));
       if (!room) return;
+      recordStats({ op: "event", metric: "rooms" });
       if (typeof ack === "function") ack({ ok: true, session: created.session });
     });
 
@@ -1208,6 +1307,7 @@ export function createServerApp(options = {}) {
         return tod[method](code, playerId, payload);
       });
       if (!room) return;
+      if (method === "start") recordStats({ op: "event", metric: "play:truth" });
       todBroadcast(room);
       if (typeof ack === "function") ack({ ok: true });
     }
@@ -1265,6 +1365,7 @@ export function createServerApp(options = {}) {
       if (!created) return;
       const room = flyGuard(ack, () => flyAccept(created.session));
       if (!room) return;
+      recordStats({ op: "event", metric: "rooms" });
       if (typeof ack === "function") ack({ ok: true, session: created.session });
     });
 
@@ -1307,6 +1408,7 @@ export function createServerApp(options = {}) {
         return fly[method](code, playerId, payload);
       });
       if (!room) return;
+      if (method === "start") recordStats({ op: "event", metric: "play:flychess" });
       flyBroadcast(room);
       if (typeof ack === "function") ack({ ok: true });
     }

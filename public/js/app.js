@@ -705,7 +705,7 @@
     if (action === "bald-start") { Bald.startPool(); paint({ resetScroll: true }); return; }
     if (action === "bald-start-free") { Bald.startFree(); paint({ resetScroll: true }); return; }
     if (action === "bald-roll") return Bald.roll();
-    if (action === "bald-again") { Bald.game = BaldRules.createPoolGame(Bald.setup); Bald.game.round = (Bald.roundSeen || 1) + 1; Bald.roundSeen = Bald.game.round; paint(); return; }
+    if (action === "bald-again") { Bald.game = BaldRules.createPoolGame(Bald.setup); window.OBStats?.play("balddice"); Bald.game.round = (Bald.roundSeen || 1) + 1; Bald.roundSeen = Bald.game.round; paint(); return; }
     if (action === "bald-lobby") { if (Bald.mode === "qingqu") Bald.leaveQingqu(); if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.screen = "lobby"; Bald.rulesOpen = false; paint({ resetScroll: true }); return; }
     if (action === "bald-rules") { if (Bald.screen === "lobby" && Bald.mode === "pool") Bald.readSetupForm(); Bald.rulesOpen = true; paint(); return; }
     if (action === "bald-rules-close") { Bald.rulesOpen = false; paint(); return; }
@@ -982,6 +982,7 @@
         return;
       }
       Solo.deal();
+      window.OBStats?.play("kings");
       paint({ resetScroll: true });
       return;
     }
@@ -1764,6 +1765,7 @@
     if (app.mode === "fly-solo" && Fly.solo) {
       Fly.startLocal(Fly.solo.mode);
       Fly.wizardStep = 0;
+      window.OBStats?.play("flychess");
     }
     paint({ resetScroll: true });
   }
@@ -1808,7 +1810,9 @@
 
   async function finishWizard() {
     await saveWizardStep();
+    const startingLocal = app.mode === "fly-solo" && Fly.wizardStep > 0;
     Fly.wizardStep = 0;
+    if (startingLocal) window.OBStats?.play("flychess");
     paint({ resetScroll: true });
   }
 
@@ -2471,6 +2475,7 @@
       level = TodDeck.TOD_LEVELS.find((l) => !Visibility.blocked("truth:level:" + l.id))?.id || "lv6";
     }
     Tod.startSolo(names, app.todPick || "random", level);
+      window.OBStats?.play("truth");
       app.mode = "tod-solo";
       paint({ resetScroll: true });
     } catch (err) {

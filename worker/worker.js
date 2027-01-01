@@ -319,9 +319,170 @@ async function support(request, env) {
   return json({ ok: false, error: "bad operation" }, 400);
 }
 
+
+const statsReady = new WeakMap();
+let statsPrunedAt = 0;
+const STATS_DAY = 86400000;
+const statsDay = (ms) => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
+const statsStart = (day) => Date.parse(day + "T00:00:00+08:00");
+const statsAgo = (day, n) => statsDay(statsStart(day) - n * STATS_DAY);
+const STATS_METRICS = ["play:kings", "play:truth", "play:flychess", "play:balddice", "rooms"];
+
+function ensureStats(db, now) {
+  if (!statsReady.has(db)) {
+    const p = (async () => {
+      await ensureUsers(db);
+      const cols = await db.prepare("PRAGMA table_info(app_users)").all();
+      const names = new Set((cols.results || []).map((c) => c.name));
+      for (const col of ["last_login", "last_seen"]) {
+        if (!names.has(col)) {
+          try { await db.prepare("ALTER TABLE app_users ADD COLUMN " + col + " INTEGER").run(); }
+          catch (err) { if (!/duplicate column/i.test(String(err && err.message || err))) throw err; }
+        }
+      }
+      await db.batch([
+        db.prepare("CREATE TABLE IF NOT EXISTS stats_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"),
+        db.prepare("CREATE TABLE IF NOT EXISTS stats_daily (day TEXT NOT NULL, metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, metric))"),
+        db.prepare("CREATE TABLE IF NOT EXISTS stats_presence (visitor_id TEXT PRIMARY KEY, last_seen INTEGER NOT NULL)"),
+        db.prepare("CREATE INDEX IF NOT EXISTS stats_presence_seen ON stats_presence(last_seen)"),
+        db.prepare("CREATE TABLE IF NOT EXISTS stats_visitors (day TEXT NOT NULL, visitor_id TEXT NOT NULL, PRIMARY KEY (day, visitor_id)) WITHOUT ROWID"),
+        db.prepare("CREATE INDEX IF NOT EXISTS stats_visitors_id ON stats_visitors(visitor_id, day)"),
+        db.prepare("CREATE TRIGGER IF NOT EXISTS stats_visitor_added AFTER INSERT ON stats_visitors BEGIN INSERT INTO stats_daily (day, metric, count) VALUES (NEW.day, 'visitors', 1) ON CONFLICT(day, metric) DO UPDATE SET count = count + 1; END"),
+        db.prepare("INSERT OR IGNORE INTO stats_meta (key, value) VALUES ('started', ?)").bind(statsDay(now)),
+      ]);
+    })().catch((err) => { statsReady.delete(db); throw err; });
+    statsReady.set(db, p);
+  }
+  return statsReady.get(db);
+}
+
+async function stats(request, env) {
+  if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
+  if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const text = await request.text();
+  if (text.length > 5000) return json({ ok: false, error: "too large" }, 413);
+  let b;
+  try { b = JSON.parse(text); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  if (!b || typeof b !== "object") return json({ ok: false, error: "bad json" }, 400);
+  const db = env.DB;
+  const now = Number.isFinite(b.now) ? b.now : Date.now();
+  const day = statsDay(now);
+  await ensureStats(db, now);
+  const prune = async (force = false) => {
+    if (!force && Math.abs(now - statsPrunedAt) < 60000) return;
+    statsPrunedAt = now;
+    await db.batch([
+      db.prepare("DELETE FROM stats_presence WHERE last_seen < ?").bind(now - 180000),
+      db.prepare("DELETE FROM stats_visitors WHERE day < ?").bind(statsAgo(day, 29)),
+    ]);
+  };
+
+  if (b.op === "heartbeat") {
+    const vid = String(b.visitor || "");
+    if (!/^[a-f0-9]{32}$/.test(vid)) return json({ ok: false, error: "bad visitor" }, 400);
+    await prune();
+    const stmts = [
+      db.prepare("INSERT INTO stats_presence (visitor_id, last_seen) VALUES (?, ?) ON CONFLICT(visitor_id) DO UPDATE SET last_seen = excluded.last_seen").bind(vid, now),
+      db.prepare("INSERT OR IGNORE INTO stats_visitors (day, visitor_id) VALUES (?, ?)").bind(day, vid),
+    ];
+    if (b.user_id) {
+      stmts.push(db.prepare("UPDATE app_users SET last_seen = ? WHERE id = ? AND (last_seen IS NULL OR last_seen < ?)").bind(now, String(b.user_id), Math.max(statsStart(day), now - 240000)));
+    }
+    await db.batch(stmts);
+    return json({ ok: true });
+  }
+  if (b.op === "login") {
+    await db.prepare("UPDATE app_users SET last_login = ?, last_seen = ? WHERE id = ?").bind(now, now, String(b.user_id || "")).run();
+    return json({ ok: true });
+  }
+  if (b.op === "event") {
+    if (!STATS_METRICS.includes(b.metric)) return json({ ok: false, error: "bad metric" }, 400);
+    await db.prepare("INSERT INTO stats_daily (day, metric, count) VALUES (?, ?, 1) ON CONFLICT(day, metric) DO UPDATE SET count = count + 1").bind(day, b.metric).run();
+    return json({ ok: true });
+  }
+  if (b.op === "remove_test_visitor") {
+    const vid = String(b.visitor || "");
+    const rows = await db.prepare("SELECT day FROM stats_visitors WHERE visitor_id = ?").bind(vid).all();
+    const stmts = [db.prepare("DELETE FROM stats_presence WHERE visitor_id = ?").bind(vid)];
+    for (const r of rows.results || []) {
+      stmts.push(db.prepare("DELETE FROM stats_visitors WHERE day = ? AND visitor_id = ?").bind(r.day, vid));
+      stmts.push(db.prepare("UPDATE stats_daily SET count = MAX(0, count - 1) WHERE day = ? AND metric = 'visitors'").bind(r.day));
+    }
+    await db.batch(stmts);
+    return json({ ok: true });
+  }
+  if (b.op === "read") {
+    await prune(true);
+    const d7 = statsAgo(day, 6);
+    const d30 = statsAgo(day, 29);
+    const todayStart = statsStart(day);
+    const weekStart = statsStart(d7);
+    const [presence, daily, unique, members, identities, meta] = await Promise.all([
+      db.prepare("SELECT COUNT(*) AS n FROM stats_presence WHERE last_seen >= ?").bind(now - 180000).first(),
+      db.prepare("SELECT day, metric, count FROM stats_daily WHERE day >= ? AND day <= ?").bind(d30, day).all(),
+      db.prepare("SELECT COUNT(DISTINCT CASE WHEN day >= ? THEN visitor_id END) AS today, COUNT(DISTINCT CASE WHEN day >= ? THEN visitor_id END) AS week, COUNT(DISTINCT visitor_id) AS month FROM stats_visitors WHERE day >= ? AND day <= ?").bind(day, d7, d30, day).all(),
+      db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(created_at >= ?), 0) AS new_today, COALESCE(SUM(last_seen >= ? OR last_login >= ?), 0) AS logged_today, COALESCE(SUM(last_login >= ?), 0) AS login_events_today, COALESCE(SUM(last_seen >= ? OR last_login >= ?), 0) AS active_week FROM app_users").bind(todayStart, todayStart, todayStart, todayStart, weekStart, weekStart).first(),
+      db.prepare("SELECT COUNT(DISTINCT a.user_id) AS linked, (SELECT COUNT(*) FROM app_users u2 WHERE NOT EXISTS (SELECT 1 FROM app_identities i2 WHERE i2.user_id = u2.id)) AS password FROM app_identities a JOIN app_users u ON u.id = a.user_id").first(),
+      db.prepare("SELECT value FROM stats_meta WHERE key = 'started'").first(),
+    ]);
+    // COUNT(DISTINCT CASE...) with day >= ? for today: rows are only within the selected range.
+    const rows = daily.results || [];
+    const u = (unique.results || [])[0] || {};
+    return json({
+      ok: true,
+      started: meta ? meta.value : day,
+      ...buildStats(day, rows, {
+        online: Number(presence && presence.n) || 0,
+        visitors: { today: Number(u.today) || 0, week: Number(u.week) || 0, month: Number(u.month) || 0 },
+        members: {
+          total: Number(members.total) || 0,
+          newToday: Number(members.new_today) || 0,
+          loggedToday: Number(members.logged_today) || 0,
+          loginEventsToday: Number(members.login_events_today) || 0,
+          activeWeek: Number(members.active_week) || 0,
+          external: Number(identities.linked) || 0,
+          password: Number(identities.password) || 0,
+        },
+      }),
+      updatedAt: now,
+    });
+  }
+  return json({ ok: false, error: "bad operation" }, 400);
+}
+
+function buildStats(day, rows, extra) {
+  const map = new Map(rows.map((r) => [r.day + "|" + r.metric, Number(r.count) || 0]));
+  const get = (d, m) => map.get(d + "|" + m) || 0;
+  const daily = [];
+  for (let i = 0; i < 30; i++) {
+    const d = statsAgo(day, i);
+    daily.push({ day: d, visitors: get(d, "visitors") });
+  }
+  const metric = (m) => {
+    let week = 0;
+    for (let i = 0; i < 7; i++) week += get(statsAgo(day, i), m);
+    return { today: get(day, m), week };
+  };
+  return {
+    today: day,
+    ...extra,
+    daily,
+    games: {
+      kings: metric("play:kings"),
+      truth: metric("play:truth"),
+      flychess: metric("play:flychess"),
+      balddice: metric("play:balddice"),
+    },
+    rooms: metric("rooms"),
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/stats") {
+      try { return await stats(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
+    }
     if (url.pathname === "/support") {
       try { return await support(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
     }
