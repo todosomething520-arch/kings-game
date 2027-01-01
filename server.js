@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import express from "express";
+import { addSocialMeta } from "./lib/social-meta.js";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -57,7 +58,7 @@ export function createServerApp(options = {}) {
   app.disable("x-powered-by");
   app.use(async (req, res, next) => {
     if (!auth.remote || !req.headers.cookie || req.path === "/api/logout" || req.path === "/health" || req.path.startsWith("/socket.io/")) return next();
-    if (/^\/(js|css|img|images|assets|fonts|icons|sounds|audio|media)\//.test(req.path)) return next();
+    if (req.path === "/og-image.png" || /^\/(js|css|img|images|assets|fonts|icons|sounds|audio|media)\//.test(req.path)) return next();
     let state;
     try {
       state = await auth.preload(req.headers.cookie);
@@ -95,7 +96,7 @@ export function createServerApp(options = {}) {
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       const p = req.path;
-      if (p === "/health" || p === "/migrate-import" || p === "/manifest.webmanifest" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
+      if (p === "/health" || p === "/og-image.png" || p === "/migrate-import" || p === "/manifest.webmanifest" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
       if (/\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
       const reqHost = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
       if (!OLD_HOSTS.has(reqHost)) return next();
@@ -697,6 +698,11 @@ export function createServerApp(options = {}) {
   app.get(["/admin/icon-192.png", "/admin/icon-512.png"], (req, res) => {
     res.type("png").sendFile(path.join(__dirname, "admin", path.basename(req.path)));
   });
+  app.get("/og-image.png", (_req, res) => {
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.sendFile(path.join(__dirname, "public", "og-image.png"));
+  });
   app.get("/manifest.webmanifest", (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.type("application/manifest+json").sendFile(path.join(__dirname, "public", "manifest.webmanifest"));
@@ -1031,7 +1037,7 @@ export function createServerApp(options = {}) {
       return;
     }
     const initial = JSON.stringify({ hidden: state.hidden, admin }).replace(/</g, "\\u003c");
-    const html = fs.readFileSync(path.join(publicDir, "index.html"), "utf8")
+    const html = addSocialMeta(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), req.path)
       .replace("</head>", "<script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
     res.type("html").send(html);
   }
