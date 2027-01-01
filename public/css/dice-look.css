@@ -105,3 +105,57 @@
     linear-gradient(115deg, rgba(255,79,163,.16), rgba(255,79,163,0) 28%),
     linear-gradient(295deg, rgba(76,233,255,.14), rgba(76,233,255,0) 26%);
 }
+
+/* The die and its inner markings share class names. Restore the outer die's own size. */
+.d3-die.d3-pips,
+.d3-die.d3-text {
+  display: inline-block;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  width: var(--s);
+  height: calc(var(--s) + 14px);
+  max-width: none;
+}
+
+/* Keep the die, its name, and its result in one centered column. */
+.hot-dice-grid .hot-die-card.d3-hot {
+  flex-flow: column nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 24px 6px 10px;
+}
+.hot-dice-grid .hot-die-card.d3-hot > .d3-die,
+.bald-text-die > .d3-die {
+  align-self: center;
+  margin-left: auto;
+  margin-right: auto;
+}
+.hot-dice-grid .hot-die-card.d3-hot .d3-die { --s: 68px; }
+.hot-dice-grid .hot-die-card.d3-hot > small,
+.hot-dice-grid .hot-die-card.d3-hot > b,
+.bald-text-die > small,
+.bald-text-die > b {
+  flex: 0 0 auto;
+  align-self: stretch;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.bald-text-die {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 4px;
+}
+/* Leave room for the enlarged dice so they do not overlap neighbouring result labels. */
+.bald-q-dice-row.bald-q-four { row-gap: 28px; padding-top: 12px; }
+
+.bald-q-dice-row:not(.bald-q-four) { padding-top: 12px; }
+
+/* Center each single die inside its own button. */
+.dice-3d { place-items: center; }
+.fly-center-dice .dice-3d > .d3-die { margin: auto; }
+
+/* Keep the single die inside the open space of the hot board, clear of tiles and the roll button. */
+.fly-play .is-hot-board .fly-center-dice .dice-3d .d3-die { --s: 42px; }
+.fly-play .is-hot-board .fly-center-dice .dice-3d { position: relative; top: 5px; left: -4px; }
