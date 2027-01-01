@@ -8,7 +8,7 @@ import { Server } from "socket.io";
 import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
-import { appBaseUrl, createOAuth, safeNext } from "./lib/oauth.js";
+import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
@@ -102,7 +102,8 @@ export function createServerApp(options = {}) {
 
   function finishLogin(req, res, user, nextPath) {
     res.setHeader("Set-Cookie", [auth.cookieFor(user.id, req), oauth.clearStateCookie(req)]);
-    res.redirect(safeNext(nextPath));
+    // Every successful login lands on the home page.
+    res.redirect("/");
   }
 
   app.get("/api/auth/providers", (_req, res) => {
@@ -131,7 +132,7 @@ export function createServerApp(options = {}) {
       return;
     }
     const state = crypto.randomBytes(16).toString("hex");
-    const next = safeNext(req.query.next);
+    const next = "/";
     const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/ob/callback`;
     res.setHeader("Set-Cookie", oauth.stateCookie({ state, next, kind: "ob" }, req));
     res.redirect(`${oauth.obBase()}/sso/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}&app=OB-PARTY+GAME`);
@@ -181,7 +182,7 @@ export function createServerApp(options = {}) {
     }
     const state = crypto.randomBytes(16).toString("hex");
     const nonce = crypto.randomBytes(16).toString("hex");
-    const next = safeNext(req.query.next);
+    const next = "/";
     const redirectUri = `${appBaseUrl(req, oauth.env)}/auth/line/callback`;
     res.setHeader("Set-Cookie", oauth.stateCookie({ state, nonce, next, kind: "line" }, req));
     const params = new URLSearchParams({

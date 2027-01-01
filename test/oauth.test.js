@@ -117,7 +117,7 @@ test("OB SSO start and callback exchange a code", async () => {
       headers: { cookie: `kg_oauth=${cookieValue(stateCookie, "kg_oauth")}` },
     });
     assert.equal(callback.status, 302);
-    assert.equal(callback.headers.get("location"), "/kings");
+    assert.equal(callback.headers.get("location"), "/");
     assert.match(String(callback.headers.get("set-cookie")), /kg_session=/);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://ob.example/api/auth/sso/exchange");
@@ -240,7 +240,7 @@ test("LINE login start and callback use the token and profile", async () => {
       headers: { cookie: `kg_oauth=${stateCookie}` },
     });
     assert.equal(callback.status, 302);
-    assert.equal(callback.headers.get("location"), "/truth");
+    assert.equal(callback.headers.get("location"), "/");
     const session = cookieValue(callback.headers.get("set-cookie"), "kg_session");
     const me = await (await fetch(`${url}/api/me`, { headers: { cookie: `kg_session=${session}` } })).json();
     assert.equal(me.user.nickname, "LINE玩家");

@@ -263,7 +263,7 @@
   function loginHtml() {
     const register = app.authTab === "register";
     const providers = app.providers || {};
-    const next = encodeURIComponent(app.nextPath || "/");
+    const next = encodeURIComponent("/");
     const quick = [];
     if (providers.ob?.enabled) {
       quick.push(`<a class="btn btn-ob" data-testid="ob-login" href="/auth/ob/start?next=${next}">OB 帳號快速登入</a>`);
@@ -571,12 +571,7 @@
             return;
           }
           app.user = data.user;
-          const next = app.nextPath || "/";
-          if (next.startsWith("/kings")) enterKings();
-          else if (next.startsWith("/truth")) enterTruth();
-          else if (next.startsWith("/flychess")) enterFly();
-          else if (next.startsWith("/balddice")) enterBald();
-          else showLobby();
+          showLobby();
         },
       });
       window.google.accounts.id.renderButton(host, {
@@ -1465,12 +1460,7 @@
     }
     await refreshMe().catch(() => {});
     if (window.Visibility) await Visibility.refresh();
-    const next = app.nextPath || new URLSearchParams(location.search).get("next") || "/";
-    if (next.startsWith("/kings")) enterKings();
-    else if (next.startsWith("/truth")) enterTruth();
-    else if (next.startsWith("/flychess")) enterFly();
-          else if (next.startsWith("/balddice")) enterBald();
-    else showLobby();
+    showLobby();
   }
 
   async function boot() {
