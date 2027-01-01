@@ -116,6 +116,25 @@
     }
   });
 
+  if (window.DeckEditor) {
+    DeckEditor.bind("textarea[data-hot-tier]", (el) => {
+      const g = game;
+      const i = Number(el.dataset.hotTier);
+      const current = games.find((x) => x.id === g);
+      return {
+        title: (current ? current.name + "・" : "") + "OB熱門精選 恥度 Lv" + (i + 1),
+        scope: "admin", before: true, maxCount: 200, maxLength: 200, required: true, locked: busy,
+        read() { return draft(g)[i].split(NL).map((x) => x.trim()).filter(Boolean); },
+        write(items) {
+          draft(g)[i] = items.map((x) => x.text).join(NL);
+          message = "已更新編輯內容，記得按儲存才會發布";
+          error = false;
+          draw();
+        },
+      };
+    });
+  }
+
   document.addEventListener("admin-visibility-changed", (e) => {
     vis = { hidden: e.detail.hidden || [], locked: e.detail.locked || [] };
     if (content) draw();

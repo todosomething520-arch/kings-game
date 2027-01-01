@@ -23,7 +23,57 @@
     return (cfg.modes || []).filter((m) => !m.visKey || !window.Visibility || !Visibility.blocked(m.visKey));
   }
 
-  function levelsFor(gameId, modeId) {
+  const ordering = new Map();
+  function customVersions(gameId) {
+    if (gameId !== "balddice") return [];
+    try {
+      const live = window.Bald && window.Bald.qsetup;
+      const saved = live || JSON.parse(localStorage.getItem("balddice-qingqu-v1") || "null");
+      if (!saved || !Array.isArray(saved.versions)) return [];
+      return saved.versions.filter((v) => v && typeof v.id === "string" && v.id.startsWith("bv-"));
+    } catch { return []; }
+  }
+  function orderKey(gameId, level) {
+    if (gameId === "kings" || gameId === "truth") return gameId;
+    if (gameId === "balddice") return "balddice-qingqu";
+    if (gameId === "flychess") return "flychess-" + (level.category === "special" || String(level.id).startsWith("special-") ? "special" : "multi");
+    return "";
+  }
+  function isCustomLevel(level) {
+    return Boolean(level && level.id !== "obhot" && !level.pinned && (level.custom || level.official === false));
+  }
+  function orderedLevels(gameId, list, register = false) {
+    const V = window.VersionOrder;
+    if (!V || !["kings", "truth", "flychess", "balddice"].includes(gameId)) return list;
+    const groups = new Map();
+    for (const l of list) {
+      if (l.id === "obhot" || l.pinned) continue;
+      const key = orderKey(gameId, l);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ ...l, custom: isCustomLevel(l) });
+    }
+    const sorted = new Map();
+    const pin = list.find((l) => l.id === "obhot" || l.pinned);
+    for (const [key, group] of groups) {
+      const entries = pin ? [{ ...pin, custom: false, pinned: true }, ...group] : group;
+      if (register && V.register) {
+        const visibility = entries.map((e) => ({ ...e, visibilityHidden: Boolean(e.visId && window.Visibility && Visibility.blocked(e.visId)) }));
+        V.register(key, visibility);
+      }
+      const result = V.order(key, entries).filter((e) => !(e.id === "obhot" || e.pinned));
+      sorted.set(key, result);
+    }
+    const offsets = new Map();
+    return list.map((l) => {
+      if (l.id === "obhot" || l.pinned) return l;
+      const key = orderKey(gameId, l);
+      const n = offsets.get(key) || 0;
+      offsets.set(key, n + 1);
+      return sorted.get(key)[n];
+    });
+  }
+
+  function levelsFor(gameId, modeId, register = false) {
     const cfg = cfgFor(gameId);
     if (!cfg) return [];
     const mode = (cfg.modes || []).find((m) => m.id === modeId);
@@ -32,10 +82,27 @@
     let list = h && typeof h.getLevels === "function" ? [...h.getLevels(modeId)] : [...(cfg.levels || [])];
     const pinned = (cfg.levels || []).find((l) => l.pinned);
     if (pinned) list = [pinned, ...list.filter((l) => l.id !== pinned.id)];
+    list = orderedLevels(gameId, list, register);
     return list.filter((l) => {
       if (!l.visId || !window.Visibility) return true;
       return !Visibility.blocked(l.visId);
     });
+  }
+
+  let wrapOrder = (html) => html;
+  function orderWrapper(gameId, levels) {
+    let index = 0;
+    return (html) => {
+      const l = levels[index++];
+      if (!l || !window.VersionOrder || !ordering.get(gameId) || !isCustomLevel(l)) return html;
+      const key = orderKey(gameId, l);
+      const group = levels.filter((x) => x.id === "obhot" || x.pinned || orderKey(gameId, x) === key);
+      const i = group.findIndex((x) => x.id === l.id);
+      const upDisabled = i <= 0 || group[i - 1].id === "obhot" || group[i - 1].pinned;
+      const downDisabled = i < 0 || i === group.length - 1;
+      const button = (dir, delta, text, disabled) => '<button type="button" class="version-move" data-action="version-move" data-shell-order="1" data-order-list="' + esc(key) + '" data-order-id="' + esc(l.id) + '" data-order-dir="' + delta + '" data-testid="version-' + dir + '-' + esc(key + "-" + l.id) + '" aria-label="' + (delta < 0 ? "上移 " : "下移 ") + esc(l.name) + '"' + (disabled ? " disabled" : "") + '>' + text + '</button>';
+      return '<div class="shell-order-item" data-testid="shell-order-' + esc(l.id) + '">' + html + '<div class="shell-order-moves">' + button("up", -1, "↑ 上移", upDisabled) + button("down", 1, "↓ 下移", downDisabled) + '</div></div>';
+    };
   }
 
   function isLevelLocked(level) {
@@ -153,7 +220,7 @@
     const currentMode = modes.find((m) => m.id === prefs.mode) || modes[0];
     const isOnlineMode = currentMode && (currentMode.id === "create" || currentMode.id === "join");
     const usesLevels = Boolean(cfg.hasLevels) && !isOnlineMode && (!currentMode || currentMode.usesLevels !== false);
-    const levels = usesLevels ? levelsFor(gameId, prefs.mode) : [];
+    const levels = usesLevels ? levelsFor(gameId, prefs.mode, true) : [];
     const showPlayers = !isOnlineMode && (!currentMode || (currentMode.usesPlayers !== false && currentMode.id !== "free"));
     const min = cfg.players?.min || 2;
     const max = cfg.players?.max || 10;
@@ -169,12 +236,14 @@
         + '</div>'
       : "";
 
+    wrapOrder = orderWrapper(gameId, levels);
     const levelSection = usesLevels
       ? '<div class="shell-card" data-testid="shell-levels">'
         + '<div class="shell-card-head">'
         + '<h2 class="shell-card-title">2. 選擇等級</h2>'
         + '<button type="button" class="shell-mini-btn" data-action="mydeck-open" data-game="' + esc(gameId) + '" data-level="' + esc(prefs.level) + '" data-testid="shell-edit-deck">專屬題庫</button>'
         + '</div>'
+        + (window.VersionOrder && levels.some(isCustomLevel) ? '<button type="button" class="shell-mini-btn shell-order-toggle" data-action="shell-order-toggle" data-game="' + esc(gameId) + '" aria-pressed="' + Boolean(ordering.get(gameId)) + '" data-testid="shell-order-toggle">' + (ordering.get(gameId) ? "完成排序" : "調整自訂版本順序") + '</button>' : "")
         + '<div class="shell-levels">'
         + levels.map((l) => {
             const locked = isLevelLocked(l);
@@ -190,7 +259,7 @@
               + '<span class="shell-level-name">' + esc(l.name) + '</span>'
               + (l.pinned ? '<span class="shell-pinned-hint">從恥度 Lv1 開始 · 共 4 級 · 隨時可升級 🔥</span>' : "")
               + '</button>';
-          }).join("")
+          }).map((html) => html).map(wrapOrder).join("")
         + '</div>'
         + (levels.some((l) => isLevelLocked(l)) ? '<p class="fine" data-testid="shell-lock-note">🔒 標示上鎖的等級即將開放解鎖，可先選其他等級開始。</p>' : "")
         + '</div>'
@@ -286,6 +355,11 @@
       repaint();
       return true;
     }
+    if (action === "shell-order-toggle") {
+      ordering.set(gameId, !ordering.get(gameId));
+      repaint();
+      return true;
+    }
     if (action === "shell-pick-level") {
       const levelId = el.dataset.level;
       if (el.dataset.locked === "1") {
@@ -366,6 +440,7 @@
   });
 
   window.GameShell = {
+    customVersions,
     attach, menuHtml, setupHtml, openSetup, openRules, handle, getPrefs, patchPrefs,
     activeGame: () => activeGame,
     setActiveGame: (id) => { activeGame = id; },

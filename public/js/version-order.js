@@ -172,6 +172,7 @@
     while (j >= 0 && j < ordered.length && ordered[j].visibilityHidden) j += dir;
     if (i < 0 || j < 0 || j >= ordered.length || !ordered[i].custom) return false;
     const target = ordered[j];
+    if (target.id === "obhot" || target.pinned) return false;
     const [moved] = ordered.splice(i, 1);
     // Swap with the adjacent visible item; preserve the position of hidden items.
     const targetIndex = ordered.indexOf(target);
@@ -179,8 +180,23 @@
     return save(key, ordered.map((e) => e.id)) || Boolean(fallback);
   }
 
+  function register(key, entries) {
+    lists.set(key, entries.map((e) => ({ id: String(e.id), name: e.name, custom: Boolean(e.custom), pinned: Boolean(e.pinned), visibilityHidden: Boolean(e.visibilityHidden) })));
+  }
+
   function handle(el) {
     const key = el.dataset.orderList;
+    if (el.dataset.shellOrder) {
+      const id = el.dataset.orderId;
+      const dir = Number(el.dataset.orderDir);
+      if (!move(key, id, dir)) return;
+      const y = window.scrollY;
+      window.App.repaint();
+      window.scrollTo(0, y);
+      focusControl({ key, id, dir });
+      if (fallback && window.KG?.toast) window.KG.toast("排序儲存失敗，請確認瀏覽器儲存空間");
+      return;
+    }
     if (el.dataset.action === "version-order-edit") {
       levelEdit.set(key, !levelEdit.get(key));
       refreshLevels(key);
@@ -214,5 +230,5 @@
     for (const key of ["kings", "truth"]) refreshLevels(key);
   }
 
-  window.VersionOrder = { key: KEY, rows, order, levels, move, handle, refreshAllLevels };
+  window.VersionOrder = { key: KEY, register, rows, order, levels, move, handle, refreshAllLevels };
 })();

@@ -60,8 +60,26 @@
     return list.map((v) => ({ ...v, legacy: false, custom: true }));
   }
 
+  function officialLegacy(game, id, v) {
+    if (!v || !LEGACY.includes(id) || !window.OfficialContent) return v;
+    const off = window.OfficialContent.content?.[game]?.[id];
+    if (!off) return v;
+    const factory = (game === "kings" ? DeckCore.defaultCustomDeck() : TodDeck.defaultTodDeck()).levels.find((l) => l.id === id);
+    const out = { ...v };
+    if (off.name && v.name === factory.name) out.name = off.name;
+    const fields = game === "kings" ? [["entries", "template", "cards"]] : [["truths", "text", "truths"], ["dares", "text", "dares"]];
+    for (const [field, prop, key] of fields) {
+      if (!Array.isArray(off[key]) || !off[key].length) continue;
+      const current = (v[field] || []).map((e) => e[prop]);
+      if (JSON.stringify(current) === JSON.stringify(factory[field].map((e) => e[prop]))) {
+        out[field] = off[key].map((text, i) => ({ id: "official-" + id + "-" + key + "-" + i, [prop]: text }));
+      }
+    }
+    return out;
+  }
+
   function customs(game) {
-    return [...legacyVersions(game), ...extraVersions(game)];
+    return [...legacyVersions(game).map((v) => officialLegacy(game, v.id, v)), ...extraVersions(game)];
   }
 
   function find(game, id) {

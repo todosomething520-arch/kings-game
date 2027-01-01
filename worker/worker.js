@@ -491,12 +491,14 @@ function ensureDecks(db) {
   if (!decksReady) {
     decksReady = db.batch([
       db.prepare("CREATE TABLE IF NOT EXISTS user_decks (user_id TEXT NOT NULL, game TEXT NOT NULL, level_id TEXT NOT NULL, json TEXT, origin_json TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, game, level_id))"),
+      db.prepare("CREATE TABLE IF NOT EXISTS user_deck_drafts (user_id TEXT NOT NULL, game TEXT NOT NULL, level_id TEXT NOT NULL, json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, game, level_id))"),
     ]).catch((err) => { decksReady = null; throw err; });
   }
   return decksReady;
 }
 
 // Personal question banks. Only the Render server calls this, with the shared secret.
+// Applied content remains in user_decks; unpublished drafts are stored separately.
 async function decks(request, env) {
   if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
   if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -511,27 +513,46 @@ async function decks(request, env) {
   if (body.op !== "list" && !/^[a-z0-9:_-]{1,40}$/i.test(level)) return json({ ok: false, error: "bad key" }, 400);
   const db = env.DB;
   await ensureDecks(db);
+  const now = new Date().toISOString();
+  const clearDraft = () => db.prepare("DELETE FROM user_deck_drafts WHERE user_id = ? AND game = ? AND level_id = ?").bind(userId, game, level);
   if (body.op === "list") {
-    const rows = await db.prepare("SELECT level_id, json, origin_json, updated_at FROM user_decks WHERE user_id = ? AND game = ?").bind(userId, game).all();
+    const rows = await db.prepare(
+      "SELECT u.level_id, u.json, u.origin_json, u.updated_at, d.json AS draft_json, d.updated_at AS draft_updated_at FROM user_decks u LEFT JOIN user_deck_drafts d ON d.user_id = u.user_id AND d.game = u.game AND d.level_id = u.level_id WHERE u.user_id = ? AND u.game = ? "
+      + "UNION ALL SELECT d.level_id, NULL, NULL, NULL, d.json, d.updated_at FROM user_deck_drafts d WHERE d.user_id = ? AND d.game = ? AND NOT EXISTS (SELECT 1 FROM user_decks u WHERE u.user_id = d.user_id AND u.game = d.game AND u.level_id = d.level_id)"
+    ).bind(userId, game, userId, game).all();
     return json({ ok: true, rows: rows.results || [] });
+  }
+  if (body.op === "draft") {
+    if (typeof body.json !== "string") return json({ ok: false, error: "bad json" }, 400);
+    await db.prepare("INSERT INTO user_deck_drafts (user_id, game, level_id, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at")
+      .bind(userId, game, level, body.json, now).run();
+    return json({ ok: true });
+  }
+  if (body.op === "draft-delete") {
+    await clearDraft().run();
+    return json({ ok: true });
   }
   if (body.op === "put") {
     if (typeof body.json !== "string") return json({ ok: false, error: "bad json" }, 400);
-    await db.prepare("INSERT INTO user_decks (user_id, game, level_id, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at")
-      .bind(userId, game, level, body.json, new Date().toISOString()).run();
+    await db.batch([
+      db.prepare("INSERT INTO user_decks (user_id, game, level_id, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at")
+        .bind(userId, game, level, body.json, now),
+      clearDraft(),
+    ]);
     return json({ ok: true });
   }
   if (body.op === "delete") {
     await db.batch([
-      db.prepare("UPDATE user_decks SET json = NULL, updated_at = ? WHERE user_id = ? AND game = ? AND level_id = ?").bind(new Date().toISOString(), userId, game, level),
+      db.prepare("UPDATE user_decks SET json = NULL, updated_at = ? WHERE user_id = ? AND game = ? AND level_id = ?").bind(now, userId, game, level),
       db.prepare("DELETE FROM user_decks WHERE user_id = ? AND game = ? AND level_id = ? AND origin_json IS NULL").bind(userId, game, level),
+      clearDraft(),
     ]);
     return json({ ok: true });
   }
   if (body.op === "origin") {
     if (typeof body.json !== "string") return json({ ok: false, error: "bad json" }, 400);
     const result = await db.prepare("INSERT INTO user_decks (user_id, game, level_id, json, origin_json, updated_at) VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET origin_json = excluded.origin_json WHERE user_decks.origin_json IS NULL")
-      .bind(userId, game, level, body.json, new Date().toISOString()).run();
+      .bind(userId, game, level, body.json, now).run();
     return json({ ok: true, stored: Boolean(result.meta && result.meta.changes) });
   }
   return json({ ok: false, error: "bad operation" }, 400);

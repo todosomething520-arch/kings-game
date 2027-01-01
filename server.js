@@ -596,7 +596,78 @@ export function createServerApp(options = {}) {
       return;
     }
     try {
-      const lists = validateLists(target.game, req.body?.lists);
+      const lists = checkedLists(target, req.body?.lists);
+      await userDecks.put(account.id, target.game, target.level, lists);
+      res.json({ ok: true, lists });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  async function deckEditorTarget(req, res) {
+    const account = deckAccount(req, res);
+    if (!account) return null;
+    const target = deckTarget(req, res);
+    if (!target) return null;
+    if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return null; }
+    const lockKey = levelLockKey(target.game, target.level);
+    if (lockKey && await isLockedFor(account, lockKey)) {
+      res.status(403).json({ ok: false, error: "這個等級目前上鎖，" + LOCKED_MESSAGE });
+      return null;
+    }
+    return { account, target };
+  }
+  function checkedLists(target, lists, options) {
+    const out = validateLists(target.game, lists, options);
+    if (out.tiers && target.level !== "obhot") throw new Error("只有 OB熱門精選可以分恥度等級");
+    if (out.cells && target.level === "obhot") throw new Error("OB熱門精選請分恥度等級編輯");
+    return out;
+  }
+
+  // Save a draft to the account without changing what games use.
+  app.put("/api/my-decks/:game/:level/draft", refuseCrossSite, async (req, res) => {
+    const ctx = await deckEditorTarget(req, res);
+    if (!ctx) return;
+    try {
+      const { account, target } = ctx;
+      let draft;
+      if (req.body?.useDraft) {
+        draft = await userDecks.getDraft(account.id, target.game, target.level);
+        if (!draft) throw new Error("沒有已儲存的草稿");
+      } else {
+        draft = { action: "set", lists: checkedLists(target, req.body?.lists, { allowEmpty: true, draft: true }) };
+      }
+      await userDecks.putDraft(account.id, target.game, target.level, draft);
+      res.json({ ok: true, draft });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  app.delete("/api/my-decks/:game/:level/draft", refuseCrossSite, async (req, res) => {
+    const ctx = await deckEditorTarget(req, res);
+    if (!ctx) return;
+    try {
+      await userDecks.putDraft(ctx.account.id, ctx.target.game, ctx.target.level, null);
+      res.json({ ok: true });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  // Apply the editor content immediately and clear the pending draft atomically.
+  app.post("/api/my-decks/:game/:level/publish", refuseCrossSite, async (req, res) => {
+    const ctx = await deckEditorTarget(req, res);
+    if (!ctx) return;
+    try {
+      const { account, target } = ctx;
+      let lists;
+      if (req.body?.useDraft) {
+        const draft = await userDecks.getDraft(account.id, target.game, target.level);
+        if (!draft) throw new Error("沒有已儲存的草稿");
+        if (draft.action === "remove") {
+          await userDecks.remove(account.id, target.game, target.level);
+          res.json({ ok: true, lists: null });
+          return;
+        }
+        lists = checkedLists(target, draft.lists, { allowEmpty: Boolean(draft.restore) });
+      } else {
+        lists = checkedLists(target, req.body?.lists);
+      }
       await userDecks.put(account.id, target.game, target.level, lists);
       res.json({ ok: true, lists });
     } catch (err) { deckFail(res, err); }
@@ -648,12 +719,23 @@ export function createServerApp(options = {}) {
       return;
     }
     try {
+      const asDraft = req.body?.draft === true;
+      const restoreTo = async (lists, restored) => {
+        if (asDraft) {
+          const draft = { action: lists === null ? "remove" : "set", lists, restore: restored };
+          await userDecks.putDraft(account.id, target.game, target.level, draft);
+          res.json({ ok: true, lists, restored, draft });
+          return;
+        }
+        if (lists === null) await userDecks.remove(account.id, target.game, target.level);
+        else await userDecks.put(account.id, target.game, target.level, lists);
+        res.json({ ok: true, lists, restored });
+      };
       if (target.level === "obhot"
         || /^lv[1-5]$/.test(target.level)
         || (target.game === "flychess" && !/^(multi|special)-v-/.test(target.level))
         || (target.game === "balddice" && !/^bv-/.test(target.level))) {
-        await userDecks.remove(account.id, target.game, target.level);
-        res.json({ ok: true, lists: null, restored: "official" });
+        await restoreTo(null, "official");
         return;
       }
       if (target.level === "lv6" || target.level === "lv7") {
@@ -663,19 +745,20 @@ export function createServerApp(options = {}) {
         const lists = target.game === "kings"
           ? { cards: (builtin?.entries || []).map((e) => e.template) }
           : { truths: (builtin?.truths || []).map((e) => e.text), dares: (builtin?.dares || []).map((e) => e.text) };
-        await userDecks.put(account.id, target.game, target.level, lists);
-        res.json({ ok: true, lists, restored: "builtin" });
+        const officialLegacy = (await official.load()).content?.[target.game]?.[target.level] || {};
+        for (const field of fieldsOf(target.game)) {
+          if (Array.isArray(officialLegacy[field]) && officialLegacy[field].length) lists[field] = officialLegacy[field].slice();
+        }
+        await restoreTo(lists, "builtin");
         return;
       }
       const origin = await userDecks.getOrigin(account.id, target.game, target.level);
       if (origin) {
-        await userDecks.put(account.id, target.game, target.level, origin);
-        res.json({ ok: true, lists: origin, restored: "origin" });
+        await restoreTo(origin, "origin");
         return;
       }
       const empty = Object.fromEntries(fieldsOf(target.game).map((f) => [f, []]));
-      await userDecks.put(account.id, target.game, target.level, empty);
-      res.json({ ok: true, lists: empty, restored: "cleared" });
+      await restoreTo(empty, "cleared");
     } catch (err) { deckFail(res, err); }
   });
 
@@ -1482,6 +1565,8 @@ export function createServerApp(options = {}) {
     if (accountId) {
       const all = await userDecks.overrides(accountId, game);
       const cards = all?.obhot?.cards;
+      const savedTiers = all?.obhot?.tiers?.cards;
+      if (obhotValidTiers(savedTiers)) return savedTiers.map((t) => t.slice());
       if (Array.isArray(cards) && cards.length) {
         return obhotTiers(cards).map((t, i) => t.length ? t : [cards[cards.length < 4 ? Math.min(i, cards.length - 1) : 0]]);
       }
@@ -1794,7 +1879,9 @@ export function createServerApp(options = {}) {
       try {
         const { code, playerId } = todActor();
         const current = tod.currentAccount(code);
-        const overrides = current ? await userDecks.overrides(current, "truth") : {};
+        let overrides = current ? await userDecks.overrides(current, "truth") : {};
+        const truthOfficial = (await official.load()).content?.truth || {};
+        if (truthOfficial.lv6 || truthOfficial.lv7) overrides = { ...overrides, __officialLegacy: { lv6: truthOfficial.lv6, lv7: truthOfficial.lv7 } };
         const hotRoom = tod.rooms.get(code);
         if (hotRoom?.level === "obhot") hotRoom.obhotTiers = await obhotOfficialTiers("truth");
         room = tod[method](code, playerId, payload, overrides);

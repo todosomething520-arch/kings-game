@@ -2683,8 +2683,16 @@
       const extras = DeckVersions.localCustoms(gameId)
         .filter((v) => !v.legacy && !base.some((l) => l.id === v.id))
         .map((v) => ({ id: v.id, tag: "自訂", name: v.name || "自訂版本", official: false, heat: 6 }));
-      if (!extras.length) return base;
-      return [...base, ...(window.VersionOrder ? VersionOrder.order(gameId, extras.map((v) => ({ ...v, custom: true }))) : extras)];
+      const v = window.DeckVersions;
+      const named = base.map((l) => {
+        if (l.official) {
+          const name = window.OfficialContent?.content?.[gameId]?.[l.id]?.name;
+          return name ? { ...l, name } : l;
+        }
+        const custom = v.find(gameId, l.id);
+        return custom && custom.name ? { ...l, name: custom.name } : l;
+      });
+      return [...named, ...extras];
     }
     GameShell.attach("kings", {
       createAction: "go-create",
@@ -2750,6 +2758,13 @@
       },
     });
     GameShell.attach("balddice", {
+      getLevels() {
+        const base = window.GameRegistry ? [...GameRegistry.byId("balddice").levels] : [];
+        const extras = window.GameShell.customVersions("balddice")
+          .filter((v) => !base.some((l) => l.id === v.id))
+          .map((v) => ({ id: v.id, tag: "自訂", name: v.name || "自訂版本", official: false }));
+        return [...base, ...extras];
+      },
       play({ mode, level, players }) {
         Bald.startFromShell({ mode, level, players });
         app.mode = "bald";

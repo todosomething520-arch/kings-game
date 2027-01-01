@@ -475,6 +475,16 @@
 
 
     versionCards(versionId) {
+      if (versionId === "custom") {
+        const mineCustom = window.MyDeck && MyDeck.baldCards && MyDeck.baldCards(versionId);
+        if (mineCustom && mineCustom.length) return BaldRules.drawableCards(mineCustom);
+        const officialCustom = this.officialBuiltinCards("custom");
+        if (officialCustom) {
+          const store = this.dstore();
+          const active = PartyDecks.findDeck(store, PartyDecks.activeDeckId(store, "balddice"));
+          if (!active || active.builtin || !active.cards.length) return officialCustom;
+        }
+      }
       if (versionId === "obhot" && window.OBHotUI) return OBHotUI.tiers("balddice").flat();
       const mine = window.MyDeck && MyDeck.baldCards && MyDeck.baldCards(versionId);
       if (mine && mine.length) return BaldRules.drawableCards(mine);

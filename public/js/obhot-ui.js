@@ -24,6 +24,14 @@
         const second = kind === "dare" ? own.truths : own.dares;
         list = Array.isArray(first) && first.length ? first : second;
       } else list = own.cards;
+      if (own.tiers) {
+        let key = "cards";
+        if (truth) {
+          key = kind === "dare" ? "dares" : "truths";
+          if (!(Array.isArray(own[key]) && own[key].length)) key = key === "dares" ? "truths" : "dares";
+        }
+        if (C.obhotValidTiers(own.tiers[key])) return own.tiers[key].map((t) => t.slice());
+      }
       if (Array.isArray(list) && list.length) {
         // Keep very short personal lists usable by repeating the available items across empty sub-levels.
         const split = C.obhotTiers(list).map((t) => t.length ? t : [list[Math.min(list.length - 1, 0)]]);

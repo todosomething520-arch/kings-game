@@ -4,11 +4,11 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const FLY_GROUPS = [
-    { title: "情趣", ids: [["multi-simple", "單純"], ["multi-warm", "熱情"], ["multi-hot", "火辣"], ["multi-mix", "熱門"]] },
-    { title: "特殊", ids: [["special-ktv", "KTV版"], ["special-private", "私密派對版"], ["special-sub", "女M版"], ["special-sm", "SM版"], ["special-double", "雙飛"], ["special-trio", "3P版"], ["special-mix", "熱門"]] },
+    { title: "情趣", ids: [["multi-simple", "單純"], ["multi-warm", "熱情"], ["multi-hot", "火辣"], ["multi-mix", "熱門"], ["multi-custom", "情趣自訂"]] },
+    { title: "特殊", ids: [["special-ktv", "KTV版"], ["special-private", "私密派對版"], ["special-sub", "女M版"], ["special-sm", "SM版"], ["special-double", "雙飛"], ["special-trio", "3P版"], ["special-mix", "熱門"], ["special-custom", "特殊自訂"]] },
   ];
-  const BALD = [["fly:couple-simple", "單純"], ["fly:couple-warm", "熱情"], ["fly:couple-hot", "火辣版"], ["fly:ktv", "KTV版"], ["fly:private", "私密派對版"], ["fly:sub", "女M版"], ["fly:sm", "SM版"], ["fly:double", "雙飛"], ["fly:trio", "3P版"], ["fly:couple-mix", "熱門"]];
-  const LEVELS = ["lv1", "lv2", "lv3", "lv4", "lv5"];
+  const BALD = [["fly:couple-simple", "單純"], ["fly:couple-warm", "熱情"], ["fly:couple-hot", "火辣版"], ["fly:ktv", "KTV版"], ["fly:private", "私密派對版"], ["fly:sub", "女M版"], ["fly:sm", "SM版"], ["fly:double", "雙飛"], ["fly:trio", "3P版"], ["fly:couple-mix", "熱門"], ["custom", "自訂"]];
+  const LEVELS = ["lv1", "lv2", "lv3", "lv4", "lv5", "lv6", "lv7"];
 
   let data = null; // { content, defaults }
   const drafts = {}; // section -> id -> draft
@@ -117,7 +117,9 @@
       const nums = [1, 2, 3, 4, 5, 6].map((n) => '<option value="' + n + '"' + ((cell.steps || 1) === n ? " selected" : "") + ">" + n + " 格</option>").join("");
       return '<div class="adm-cell"><div class="adm-cell-head"><label for="fly-' + id + "-cell-" + i + '">第 ' + (i + 1) + " 格</label>"
         + '<select data-fly="' + id + '" data-cell-kind="' + i + '" aria-label="第 ' + (i + 1) + ' 格類型">' + options + "</select>"
-        + '<select data-fly="' + id + '" data-cell-steps="' + i + '" aria-label="第 ' + (i + 1) + ' 格格數"' + (cell.kind === "forward" || cell.kind === "back" ? "" : " hidden") + ">" + nums + "</select></div>"
+        + '<select data-fly="' + id + '" data-cell-steps="' + i + '" aria-label="第 ' + (i + 1) + ' 格格數"' + (cell.kind === "forward" || cell.kind === "back" ? "" : " hidden") + ">" + nums + "</select>"
+        + '<span class="de-inline-moves"><button type="button" data-act="fly-up" data-id="' + id + '" data-index="' + i + '" aria-label="上移第 ' + (i + 1) + ' 格"' + (i === 0 ? " disabled" : "") + '>↑</button>'
+        + '<button type="button" data-act="fly-down" data-id="' + id + '" data-index="' + i + '" aria-label="下移第 ' + (i + 1) + ' 格"' + (i === d.cells.length - 1 ? " disabled" : "") + '>↓</button></span></div>'
         + '<textarea id="fly-' + id + "-cell-" + i + '" data-fly="' + id + '" data-cell-text="' + i + '"' + (moving ? " hidden" : "") + ">" + esc(cell.text) + "</textarea>"
         + (moving ? '<div class="adm-effect">' + esc(R.effectLabel(cell.kind, cell.steps || 1)) + "</div>" : "")
         + "</div>";
@@ -138,9 +140,10 @@
       + '<div class="adm-item-body">' + importHtml("fly", id)
       + '<label class="adm-field"><span class="adm-label">顯示名稱（內部代碼 ' + esc(id) + ' 不變）</span><input data-fly="' + id + '" data-name maxlength="12" value="' + esc(d.name) + '" data-testid="admin-fly-name-' + id + '" /></label>'
       + '<div class="adm-row"><button type="button" data-act="bulk-toggle" data-id="' + id + '" data-testid="admin-fly-bulk-' + id + '">批次貼上／批次修改 50 格</button></div>'
+      + '<div class="de-anchor" data-de-admin="fly" data-id="' + id + '"></div>'
       + (d.bulkOpen ? '<div class="adm-special"><p class="adm-note">一行一格，共 50 格。可保留 1. 這樣的編號。可寫「前進2格」「後退3格」「重搖一次」，其他內容會變成處罰。</p>' + ta("fly-" + id + "-bulk", d.bulkText, 'data-fly="' + id + '" data-bulk rows="12"') + '<button type="button" data-act="bulk-apply" data-id="' + id + '">套用到下面 50 格</button></div>' : "")
       + '<div>' + rows + "</div>"
-      + '<h3 class="adm-h">⭐ 特別處罰（' + d.specials.length + "）</h3>" + (specials || '<p class="adm-note">目前沒有特別處罰。</p>')
+      + '<h3 class="adm-h">⭐ 特別處罰（' + d.specials.length + "）</h3>" + '<div data-de-specials="' + id + '"></div>'  + (specials || '<p class="adm-note">目前沒有特別處罰。</p>')
       + (d.specials.length < 12 ? '<button type="button" data-act="sp-add" data-id="' + id + '">＋新增特別處罰</button>' : "")
       + '<label class="adm-check"><input type="checkbox" data-fly="' + id + '" data-dice' + (d.dice ? " checked" : "") + ' data-testid="admin-fly-dice-' + id + '" /> 四骰預設開啟</label>'
       + '<h3 class="adm-h">四骰各段預設內容</h3>' + tierFields("pools", "")
@@ -162,7 +165,7 @@
     const list = splitLines(text);
     const rows = list.map((line, i) => '<div class="adm-special dv-admin-item"><textarea id="adm-' + section + "-" + id + "-" + field + "-" + i + '" data-peritem="' + section + '" data-id="' + id + '" data-field="' + field + '" data-index="' + i + '" maxlength="' + max + '" rows="1">' + esc(line) + "</textarea>"
       + '<button type="button" class="danger" data-act="peritem-del" data-section="' + section + '" data-id="' + id + '" data-field="' + field + '" data-index="' + i + '">刪除</button></div>').join("");
-    return '<div class="adm-peritem" data-testid="admin-peritem-' + section + "-" + id + "-" + field + '">' + (rows || '<p class="adm-note">目前沒有內容。</p>')
+    return '<div class="adm-peritem" data-de-admin="' + section + '" data-id="' + id + '" data-field="' + field + '" data-testid="admin-peritem-' + section + "-" + id + "-" + field + '">' + (rows || '<p class="adm-note">目前沒有內容。</p>')
       + '<button type="button" data-act="peritem-add" data-section="' + section + '" data-id="' + id + '" data-field="' + field + '">＋新增一條</button></div>';
   }
   function listModeHtml(section, id, d) {
@@ -195,7 +198,7 @@
 
   function adminBulkHtml(section) {
     return '<div class="admin-bulk-list" data-testid="admin-bulk-list-' + section + '">'
-      + LEVELS.map((id) => {
+      + LEVELS.slice(0, 5).map((id) => {
         const off = (data.content[section] || {})[id] || {};
         const def = data.defaults[section][id];
         const count = section === "kings" ? (off.cards || def.cards).length
@@ -203,7 +206,7 @@
         return '<div class="admin-bulk-row"><span><b>Lv' + id.slice(2) + " " + esc(off.name || def.name) + '</b><small>' + count + ' 條・官方題庫</small></span>'
           + '<button type="button" class="bulk-level-edit" data-act="bulk-open" data-section="' + section + '" data-id="' + id + '" data-testid="admin-bulk-' + section + "-" + id + '">批量編輯</button></div>';
       }).join("")
-      + '<p class="adm-note">Lv6、Lv7 與其他自訂版本由玩家在遊戲中各自批量編輯。</p></div>';
+      + '<p class="adm-note">Lv6、Lv7 可在下方編輯預設內容；玩家自己修改過的內容仍優先。</p></div>';
   }
 
   function sectionHtml(section, title, inner, note) {
@@ -223,7 +226,7 @@
     html += importTopHtml();
     if (!data.storeReady) html += '<p class="adm-note">官方儲存空間尚未設定，暫時無法儲存。</p>';
     const flyInner = FLY_GROUPS.map((g) => '<h3 class="adm-h">' + g.title + "</h3>" + g.ids.map(([id, name]) => flyItemHtml(id, name)).join("")).join("");
-    html += sectionHtml("fly", "飛行棋原始版本", flyInner, "情趣 4 個、特殊 7 個原始版本：「自訂」屬於玩家個人版本，不在這裡設定。名稱、50 格、特別處罰、四骰預設與各段內容。");
+    html += sectionHtml("fly", "飛行棋原始版本", flyInner, "情趣與特殊版本，包含「自訂」的預設內容；玩家自己的修改仍優先。名稱、50 格、特別處罰、四骰預設與各段內容。");
     html += sectionHtml("bald", "光頭骰子情趣模式原始版本", BALD.map(([id, name]) => listItemHtml("bald", id, name)).join(""), "處罰卡片留空時，會跟隨飛行棋同版本的目前內容。填入卡片後，就改用這裡的官方內容。");
     html += sectionHtml("kings", "國王遊戲關卡", LEVELS.map((id) => listItemHtml("kings", id, data.defaults.kings[id].name)).join(""));
     html += sectionHtml("truth", "真心話大冒險關卡", LEVELS.map((id) => listItemHtml("truth", id, data.defaults.truth[id].name)).join(""));
@@ -375,6 +378,22 @@
     const act = btn.dataset.act;
     const id = btn.dataset.id;
     const section = btn.dataset.section;
+    if (act === "fly-up" || act === "fly-down") {
+      syncFly(id);
+      const from = Number(btn.dataset.index);
+      const to = from + (act === "fly-up" ? -1 : 1);
+      const cells = drafts.fly[id].cells;
+      if (to >= 0 && to < cells.length) {
+        [cells[from], cells[to]] = [cells[to], cells[from]];
+        status.fly = { text: "已調整格子順序，記得按儲存", error: false };
+        render();
+        const group = [...main.querySelectorAll('[data-testid]')].find((el) => el.dataset.testid === "admin-fly-" + id);
+        const buttons = group ? group.querySelectorAll('button[data-act="' + act + '"][data-index="' + to + '"]') : [];
+        const focus = buttons[0] && !buttons[0].disabled ? buttons[0] : group && group.querySelector('.de-inline-moves button[data-index="' + to + '"]:not(:disabled)');
+        if (focus) { focus.focus({ preventScroll: true }); focus.scrollIntoView({ block: "nearest" }); }
+      }
+      return;
+    }
     if (act === "import" || act === "import-all" || act === "import-all-yes" || act === "import-all-no") {
       for (const flyId of idsOf("fly")) syncFly(flyId);
       const read = (sec, itemId) => {
@@ -530,6 +549,119 @@
     } catch (err) { shareAdmin.status = err.message; }
     renderShareAdmin();
   });
+
+  function adminChanged(section) {
+    status[section] = { text: "已更新編輯內容，記得按「儲存」才會發布", error: false };
+    render();
+  }
+  function adminFlyItem(cell) {
+    if (cell.kind !== "task") {
+      const label = R.effectLabel(cell.kind, cell.steps || 1);
+      return { text: label, meta: { kind: cell.kind, description: "移動格", cell: clone(cell) } };
+    }
+    return { text: cell.text || "", meta: { kind: "task", description: "", cell: clone(cell) } };
+  }
+
+  if (window.DeckEditor) {
+    DeckEditor.bind("textarea[data-list][data-cards], textarea[data-list][data-truths], textarea[data-list][data-dares], .adm-peritem[data-de-admin]", (el) => {
+      const per = el.classList.contains("adm-peritem");
+      const section = per ? el.dataset.deAdmin : el.dataset.list;
+      const id = el.dataset.id;
+      const field = per ? el.dataset.field : el.hasAttribute("data-truths") ? "truths" : el.hasAttribute("data-dares") ? "dares" : "text";
+      if (!drafts[section] || !drafts[section][id]) return null;
+      const limits = section === "kings" ? [120, 80] : section === "truth" ? [120, 120] : [200, 120];
+      const label = field === "truths" ? "真心話" : field === "dares" ? "大冒險" : "懲罰內容";
+      return {
+        title: (drafts[section][id].name || id) + "・" + label,
+        scope: "admin", before: true,
+        maxCount: limits[0], maxLength: limits[1],
+        required: section !== "bald" && !(section === "truth"),
+        read() {
+          const d = drafts[section][id];
+          const list = linesOf(d[field]);
+          if (section === "bald" && !list.length) return adminBaldFallback(id);
+          return list;
+        },
+        write(items) {
+          drafts[section][id][field] = items.map((x) => x.text).join("\n");
+          if (section === "bald") drafts[section][id].officialCards = items.length > 0;
+          adminChanged(section);
+        },
+      };
+    });
+
+    DeckEditor.bind('[data-de-admin="fly"]', (el) => {
+      const id = el.dataset.id;
+      if (!drafts.fly || !drafts.fly[id]) return null;
+      return {
+        title: "飛行棋・" + (drafts.fly[id].name || id),
+        scope: "admin", fixed: 50, maxCount: 50, maxLength: 80, required: true,
+        read() {
+          syncFly(id);
+          return drafts.fly[id].cells.map(adminFlyItem);
+        },
+        write(items) {
+          syncFly(id);
+          drafts.fly[id].cells = items.map((x) => {
+            if (x.meta && x.meta.cell && (x.original === undefined || x.text === DeckEditor.parse(x.original).join(" "))) return clone(x.meta.cell);
+            const parsed = R.parseCellLine(x.text);
+            const effect = R.parseCellEffect(x.text);
+            return { kind: effect.kind, steps: effect.steps || 1, text: effect.kind === "task" ? x.text : parsed.text, label: "" };
+          });
+          if (drafts.fly[id].bulkOpen) {
+            drafts.fly[id].bulkText = drafts.fly[id].cells.map((c, i) => (i + 1) + ". " + adminFlyItem(c).text).join("\n");
+          }
+          adminChanged("fly");
+        },
+      };
+    });
+
+    DeckEditor.bind("textarea[data-fly][data-pool]", (el) => {
+      const id = el.dataset.fly, key = el.dataset.pool, tier = Number(el.dataset.tier), pkey = el.dataset.pkey;
+      const labels = { actions: "動作", parts: "部位", durations: "時數／次數" };
+      return {
+        title: "飛行棋・" + (drafts.fly[id].name || id) + "・四骰" + (key === "suggestions" ? "建議" : "") + "・" + (R.HOT_TIERS[tier]?.name || "") + "・" + (labels[pkey] || pkey),
+        scope: "admin", before: true, maxCount: 40, maxLength: 24, required: true,
+        read() { syncFly(id); return drafts.fly[id][key][tier][pkey].slice(); },
+        write(items) {
+          syncFly(id);
+          drafts.fly[id][key][tier][pkey] = items.map((x) => x.text);
+          adminChanged("fly");
+        },
+      };
+    });
+
+    DeckEditor.bind("[data-de-specials]", (el) => {
+      const id = el.dataset.deSpecials;
+      return {
+        title: "飛行棋・" + (drafts.fly[id].name || id) + "・特別處罰",
+        scope: "admin", maxCount: 12, maxLength: 80,
+        read() {
+          syncFly(id);
+          return drafts.fly[id].specials.map((sp) => ({ text: sp.text, meta: { kind: "special", description: "插在第 " + sp.after + " 格後", cell: clone(sp) } }));
+        },
+        write(items) {
+          syncFly(id);
+          drafts.fly[id].specials = items.map((x) => ({ text: x.text, after: x.meta && x.meta.cell ? x.meta.cell.after : 17 }));
+          adminChanged("fly");
+        },
+      };
+    });
+  }
+
+  function adminBaldFallback(id) {
+    const mapping = {
+      "fly:couple-simple": "multi-simple", "fly:couple-warm": "multi-warm", "fly:couple-hot": "multi-hot",
+      "fly:couple-mix": "multi-mix", "fly:ktv": "special-ktv", "fly:private": "special-private",
+      "fly:sub": "special-sub", "fly:sm": "special-sm", "fly:double": "special-double", "fly:trio": "special-trio",
+      custom: "multi-custom",
+    };
+    const fid = mapping[id];
+    const d = drafts.fly && drafts.fly[fid];
+    if (!d) return [];
+    syncFly(fid);
+    return d.cells.filter((c) => c.kind === "task").map((c) => c.text).filter(Boolean);
+  }
 
   api("/api/admin/content").then((res) => {
     data = res;
