@@ -23,6 +23,8 @@
   }
 
   function poolFor(levelId, numberMax) {
+    const mine = window.MyDeck && MyDeck.kingsPool(levelId);
+    if (mine) return mine.filter((command) => command.slots <= numberMax);
     const DV = window.DeckVersions;
     if (DV && DV.isCustomId(levelId) && (levelId !== "lv6" && levelId !== "lv7" || DV.find("kings", levelId))) {
       return DV.kingsCommands(levelId).filter((command) => command.slots <= numberMax);

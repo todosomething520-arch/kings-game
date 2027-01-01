@@ -285,6 +285,7 @@
       openOfficial(game, id);
       return;
     }
+    if (root.MyDeck) { root.MyDeck.open(game, id); return; }
     if (root.DeckVersions && root.DeckVersions.openBulk) root.DeckVersions.openBulk(game, id);
   });
 

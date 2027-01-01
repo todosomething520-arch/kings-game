@@ -18,6 +18,17 @@
   }
 
   function drawLocal(state, kind) {
+    const mine = window.MyDeck && MyDeck.truthPool(state.level, kind);
+    if (mine) {
+      const key0 = state.level + ":" + kind;
+      const used0 = state.used[key0] || [];
+      let fresh0 = mine.filter((item) => !used0.includes(item.id));
+      if (!fresh0.length) { state.used[key0] = []; fresh0 = mine; state.reshuffled = true; } else state.reshuffled = false;
+      if (!fresh0.length) return null;
+      const card0 = fresh0[Math.floor(Math.random() * fresh0.length)];
+      state.used[key0] = [...(state.used[key0] || []), card0.id];
+      return { kind: card0.kind, text: card0.text, level: state.level };
+    }
     const DV = window.DeckVersions;
     const pool = DV && DV.isCustomId(state.level) && (DV.find("truth", state.level) || !(state.level === "lv6" || state.level === "lv7"))
       ? DV.truthPrompts(state.level, kind)
@@ -179,6 +190,7 @@
           ${window.Visibility ? Visibility.item('truth:join', `<button type="button" class="btn btn-ghost" data-action="tod-join">我有房間代碼</button>`) : `<button type="button" class="btn btn-ghost" data-action="tod-join">我有房間代碼</button>`}
           <button type="button" class="btn btn-ghost" data-action="tod-solo" data-testid="tod-solo">單機傳手機</button>
         </div>
+        <button type="button" class="btn btn-ghost mydeck-entry" data-action="mydeck-open" data-game="truth" data-testid="mydeck-entry-truth">專屬題庫</button>
         <button type="button" class="btn btn-ghost" data-action="tod-editor" data-testid="tod-open-editor">編輯自訂題庫</button>
         <button type="button" class="text-btn" data-action="go-lobby">回派對大廳</button>
       </section>`;

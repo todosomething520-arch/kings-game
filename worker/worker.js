@@ -477,6 +477,58 @@ function buildStats(day, rows, extra) {
   };
 }
 
+
+let decksReady = null;
+function ensureDecks(db) {
+  if (!decksReady) {
+    decksReady = db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS user_decks (user_id TEXT NOT NULL, game TEXT NOT NULL, level_id TEXT NOT NULL, json TEXT, origin_json TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, game, level_id))"),
+    ]).catch((err) => { decksReady = null; throw err; });
+  }
+  return decksReady;
+}
+
+// Personal question banks. Only the Render server calls this, with the shared secret.
+async function decks(request, env) {
+  if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
+  if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const text = await request.text();
+  if (text.length > 400000) return json({ ok: false, error: "too large" }, 413);
+  let body;
+  try { body = JSON.parse(text); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  const userId = String(body?.userId || "");
+  const game = String(body?.game || "");
+  const level = String(body?.level || "");
+  if (!userId || userId.length > 80 || !["kings", "truth"].includes(game)) return json({ ok: false, error: "bad key" }, 400);
+  if (body.op !== "list" && !/^(lv[1-7]|[kt]v-[a-z0-9]{1,20})$/.test(level)) return json({ ok: false, error: "bad key" }, 400);
+  const db = env.DB;
+  await ensureDecks(db);
+  if (body.op === "list") {
+    const rows = await db.prepare("SELECT level_id, json, origin_json, updated_at FROM user_decks WHERE user_id = ? AND game = ?").bind(userId, game).all();
+    return json({ ok: true, rows: rows.results || [] });
+  }
+  if (body.op === "put") {
+    if (typeof body.json !== "string") return json({ ok: false, error: "bad json" }, 400);
+    await db.prepare("INSERT INTO user_decks (user_id, game, level_id, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at")
+      .bind(userId, game, level, body.json, new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  if (body.op === "delete") {
+    await db.batch([
+      db.prepare("UPDATE user_decks SET json = NULL, updated_at = ? WHERE user_id = ? AND game = ? AND level_id = ?").bind(new Date().toISOString(), userId, game, level),
+      db.prepare("DELETE FROM user_decks WHERE user_id = ? AND game = ? AND level_id = ? AND origin_json IS NULL").bind(userId, game, level),
+    ]);
+    return json({ ok: true });
+  }
+  if (body.op === "origin") {
+    if (typeof body.json !== "string") return json({ ok: false, error: "bad json" }, 400);
+    const result = await db.prepare("INSERT INTO user_decks (user_id, game, level_id, json, origin_json, updated_at) VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT(user_id, game, level_id) DO UPDATE SET origin_json = excluded.origin_json WHERE user_decks.origin_json IS NULL")
+      .bind(userId, game, level, body.json, new Date().toISOString()).run();
+    return json({ ok: true, stored: Boolean(result.meta && result.meta.changes) });
+  }
+  return json({ ok: false, error: "bad operation" }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -485,6 +537,9 @@ export default {
     }
     if (url.pathname === "/support") {
       try { return await support(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
+    }
+    if (url.pathname === "/decks") {
+      try { return await decks(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
     }
     if (url.pathname === "/users") {
       try { return await users(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }

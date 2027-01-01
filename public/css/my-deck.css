@@ -1,0 +1,61 @@
+/* 專屬題庫 editor. Lightweight, nightclub palette. */
+.mydeck-entry { border-color: #ff4fa3 !important; }
+.mydeck h1 { margin-bottom: 6px; }
+.mydeck .lede { font-size: .9rem; }
+.mydeck-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 0 8px;
+  margin: 8px 0 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.mydeck-tab {
+  flex: none;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid rgba(185, 130, 255, .45);
+  border-radius: 999px;
+  background: #100b19;
+  color: #f4eef8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mydeck-tab.is-on { border-color: #ff4fa3; background: #4a1740; color: #fff; }
+.mydeck-dot { font-style: normal; color: #86f0c5; font-size: 9px; margin-left: 4px; vertical-align: middle; }
+.mydeck-source { margin: 2px 0 10px; font-size: 13px; color: #cfc4dc; }
+.mydeck-field .bulk-toolbar { flex-wrap: wrap; }
+.mydeck-field .bulk-toolbar label { flex: 1 1 100%; }
+.mydeck .mydeck-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 180px;
+  padding: 12px;
+  border: 1px solid #78558f;
+  border-radius: 12px;
+  background: #07050b;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+  overflow-y: auto;
+}
+.mydeck .bulk-status { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 13px; color: #86f0c5; font-weight: 700; }
+.mydeck .bulk-limit { color: #c9bdd8; font-size: 12px; font-weight: 400; }
+.mydeck .bulk-warning { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #a77b32; border-radius: 10px; background: #302414; color: #ffe4a3; font-size: 13px; }
+.mydeck .bulk-error, .mydeck .bulk-message.is-error { color: #ff9bbd; }
+.mydeck .bulk-message { margin: 8px 0 0; font-size: 13px; color: #86f0c5; }
+.mydeck .bulk-message:empty { display: none; }
+.mydeck .bulk-confirm, .mydeck-offer { margin-top: 12px; padding: 12px; border: 1px solid #ff4fa3; border-radius: 12px; background: #251027; }
+.mydeck-offer { border-color: #b468f5; background: #1b1028; }
+.mydeck .bulk-confirm p, .mydeck-offer p { margin: 0; font-size: 14px; }
+.mydeck .bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mydeck .bulk-actions button { flex: 1 1 auto; min-height: 42px; padding: 6px 12px; border: 1px solid rgba(185, 130, 255, .6); border-radius: 10px; background: #21152f; color: #fff; font: inherit; font-size: 13px; font-weight: 700; }
+.mydeck .bulk-primary { border-color: #ff4fa3 !important; background: #b51d70 !important; }
+.mydeck-buttons { display: grid; gap: 8px; margin-top: 14px; }
+.mydeck-restore { border-color: #ffb347 !important; }

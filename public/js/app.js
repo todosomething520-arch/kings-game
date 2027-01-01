@@ -171,6 +171,7 @@
 
   function currentGame() {
     const m = String(app.mode || "");
+    if (m === "mydeck") return app.myDeckFrom === "truth" ? "truth" : "kings";
     if (["editor", "online", "solo", "create", "join", "kings"].includes(m)) return "kings";
     if (m.startsWith("tod-")) return "truth";
     if (m.startsWith("fly")) return "flychess";
@@ -213,6 +214,7 @@
       if (window.Visibility && Visibility.blocked(app.visibilityBlocked)) return Visibility.preparing();
       return '<section class="screen"><h1>現在可以遊玩了</h1><button type="button" class="btn btn-primary" data-action="go-lobby">回派對大廳</button></section>';
     }
+    if (app.mode === "mydeck" && window.MyDeck) return MyDeck.html();
     if (app.mode === "editor") return editorHtml();
     if (app.mode === "online") return Online.html();
     if (app.mode === "solo") return Solo.html();
@@ -320,6 +322,7 @@
         ${window.Visibility ? Visibility.item('kings:create', `<button type="button" class="btn btn-primary" data-action="go-create">開一間房</button>`) : `<button type="button" class="btn btn-primary" data-action="go-create">開一間房</button>`}
         ${window.Visibility ? Visibility.item('kings:join', `<button type="button" class="btn btn-ghost" data-action="go-join">我有房間代碼</button>`) : `<button type="button" class="btn btn-ghost" data-action="go-join">我有房間代碼</button>`}
         <button type="button" class="btn btn-ghost" data-action="go-solo">單機傳手機</button>
+        <button type="button" class="btn btn-ghost mydeck-entry" data-action="mydeck-open" data-game="kings" data-testid="mydeck-entry-kings">專屬題庫</button>
       </div>
       <ol class="steps">
         <li><b>1</b><span>開一間房，把代碼或 QR 傳給朋友。</span></li>
@@ -663,6 +666,7 @@
   }
 
   async function route(action, el) {
+    if (String(action).startsWith("mydeck-") && window.MyDeck) { MyDeck.handle(action, el); return; }
     if (String(action).startsWith("dv-") && window.DeckVersions) { DeckVersions.handle(action, el); return; }
     if (action === "version-move" || action === "version-order-edit") {
       if (action === "version-move") {
@@ -1435,6 +1439,7 @@
       } catch { app.isAdmin = false; }
     }
     if (window.Visibility) Visibility.setAdmin(app.isAdmin);
+    if (window.MyDeck && app.user) { MyDeck.load("kings", true).then(() => repaint()); MyDeck.load("truth", true).then(() => repaint()); }
   }
 
   async function submitAuth(form, kind) {
@@ -1468,6 +1473,7 @@
   async function boot() {
     if (window.DeckVersions) DeckVersions.checkHashImport();
     await refreshMe();
+    if (window.MyDeck && app.user) { MyDeck.load("kings").then(() => repaint()); MyDeck.load("truth").then(() => repaint()); }
     const path = location.pathname;
     if (path.startsWith("/login")) {
       app.mode = "login";
@@ -2629,6 +2635,16 @@
 
   window.App = {
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
+    user: () => app.user,
+    showMyDeck(game) {
+      app.myDeckFrom = game;
+      app.mode = "mydeck";
+      paint({ resetScroll: true });
+    },
+    leaveMyDeck(game) {
+      app.mode = game === "truth" ? "tod-menu" : "kings";
+      paint({ resetScroll: true });
+    },
     todPick: () => app.todPick || "random",
     todLevel: () => {
       const level = app.todLevel || "lv1";

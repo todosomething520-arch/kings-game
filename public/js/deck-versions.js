@@ -351,6 +351,7 @@
       if (action === "dv-add") {
         const n = customs(game).length + 1;
         const added = addVersion(game, "自訂" + n);
+        if (window.MyDeck) MyDeck.recordOrigin(game, added.id);
         u.editId = added.id; u.bulk = false; u.bulkDraft = {};
         repaint(); window.scrollTo(0, 0); return true;
       }
@@ -400,6 +401,7 @@
       if (action === "dv-import") {
         const ta = document.querySelector('.dv-import-text[data-game="' + game + '"]');
         const added = importShare(game, ta ? ta.value : u.importText);
+        if (window.MyDeck) MyDeck.recordOrigin(game, added.id);
         u.importOpen = false; u.importText = "";
         toast("已匯入「" + added.name + "」");
         repaint(); window.scrollTo(0, y); return true;
@@ -465,6 +467,7 @@
     history.replaceState(null, "", location.pathname + location.search);
     try {
       const added = importShare(game, code);
+      if (window.MyDeck) MyDeck.recordOrigin(game, added.id);
       toast("已匯入「" + added.name + "」，可在自訂版本中修改");
     } catch (err) {
       toast(err.message || "匯入失敗");

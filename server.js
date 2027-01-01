@@ -10,10 +10,13 @@ import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
 import { createUserStore, USER_STORE_MESSAGE } from "./lib/user-store.js";
+import { createUserDeckStore, validateLists, validTarget, fieldsOf } from "./lib/user-decks.js";
 import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
+import { defaultCustomDeck } from "./lib/deck.js";
+import { defaultTodDeck } from "./lib/tod-deck.js";
 import { applySection, factoryDefaults, DECK_OFFICIAL_IDS, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
 import { createSupportStore } from "./lib/support-store.js";
 import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
@@ -459,6 +462,143 @@ export function createServerApp(options = {}) {
     } catch (err) {
       res.status(err.status || 400).json({ ok: false, error: err.message || "沒能儲存" });
     }
+  });
+
+  // ===== Personal question banks (專屬題庫), stored per account =====
+  const userDecks = options.userDeckStore || createUserDeckStore({
+    baseUrl: officialEnv.OFFICIAL_STORE_URL && officialEnv.OFFICIAL_STORE_MEMORY !== "1"
+      ? String(officialEnv.OFFICIAL_STORE_URL).replace(/\/content\/?$/, "")
+      : "",
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    fetchImpl: options.storeFetchImpl || fetch,
+    dataDir: options.dataDir || officialEnv.DATA_DIR || path.join(__dirname, "data"),
+  });
+  const deckWriteTimes = new Map();
+  function deckWriteAllowed(userId) {
+    const now = Date.now();
+    const recent = (deckWriteTimes.get(userId) || []).filter((t) => now - t < 60000);
+    if (recent.length >= 40) { deckWriteTimes.set(userId, recent); return false; }
+    recent.push(now);
+    deckWriteTimes.set(userId, recent);
+    if (deckWriteTimes.size > 5000) deckWriteTimes.clear();
+    return true;
+  }
+  function deckAccount(req, res) {
+    const account = auth.accountFromCookie(req.headers.cookie);
+    if (!account) res.status(401).json({ ok: false, error: "請先登入" });
+    return account;
+  }
+  function deckTarget(req, res) {
+    const game = String(req.params.game || "");
+    const level = String(req.params.level || "");
+    if (!validTarget(game, level)) {
+      res.status(400).json({ ok: false, error: "沒有這個等級" });
+      return null;
+    }
+    return { game, level };
+  }
+  function deckFail(res, err) {
+    res.status(err.status || 400).json({ ok: false, error: err.message || "沒能儲存" });
+  }
+
+  app.get("/api/my-decks/:game", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const game = String(req.params.game || "");
+    if (!["kings", "truth"].includes(game)) { res.status(400).json({ ok: false, error: "沒有這個遊戲" }); return; }
+    try {
+      res.json({ ok: true, levels: await userDecks.list(account.id, game) });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  app.get("/api/my-decks/:game/:level", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const target = deckTarget(req, res);
+    if (!target) return;
+    try {
+      const levels = await userDecks.list(account.id, target.game);
+      res.json({ ok: true, ...(levels[target.level] || { lists: null, hasOrigin: false }) });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  app.put("/api/my-decks/:game/:level", refuseCrossSite, async (req, res) => {
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const target = deckTarget(req, res);
+    if (!target) return;
+    if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    try {
+      const lists = validateLists(target.game, req.body?.lists);
+      await userDecks.put(account.id, target.game, target.level, lists);
+      res.json({ ok: true, lists });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  // Restore default: remove this account's override for the level.
+  app.delete("/api/my-decks/:game/:level", refuseCrossSite, async (req, res) => {
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const target = deckTarget(req, res);
+    if (!target) return;
+    if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    try {
+      await userDecks.remove(account.id, target.game, target.level);
+      res.json({ ok: true });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  // Remember the content a custom version had when it was created (first write wins).
+  app.post("/api/my-decks/:game/:level/origin", refuseCrossSite, async (req, res) => {
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const target = deckTarget(req, res);
+    if (!target) return;
+    if (!/^[kt]v-/.test(target.level)) { res.status(400).json({ ok: false, error: "只有自訂版本需要記錄建立時內容" }); return; }
+    if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    try {
+      const origin = validateLists(target.game, req.body?.lists, { allowEmpty: true });
+      const stored = await userDecks.origin(account.id, target.game, target.level, origin);
+      res.json({ ok: true, stored });
+    } catch (err) { deckFail(res, err); }
+  });
+
+  // Restore a custom version to the content it had when created. Without a record, clear it.
+  app.post("/api/my-decks/:game/:level/restore", refuseCrossSite, async (req, res) => {
+    const account = deckAccount(req, res);
+    if (!account) return;
+    const target = deckTarget(req, res);
+    if (!target) return;
+    if (!deckWriteAllowed(account.id)) { res.status(429).json({ ok: false, error: "操作太頻繁，請稍後再試" }); return; }
+    try {
+      if (/^lv[1-5]$/.test(target.level)) {
+        await userDecks.remove(account.id, target.game, target.level);
+        res.json({ ok: true, lists: null, restored: "official" });
+        return;
+      }
+      if (target.level === "lv6" || target.level === "lv7") {
+        const builtin = target.game === "kings"
+          ? defaultCustomDeck().levels.find((l) => l.id === target.level)
+          : defaultTodDeck().levels.find((l) => l.id === target.level);
+        const lists = target.game === "kings"
+          ? { cards: (builtin?.entries || []).map((e) => e.template) }
+          : { truths: (builtin?.truths || []).map((e) => e.text), dares: (builtin?.dares || []).map((e) => e.text) };
+        await userDecks.put(account.id, target.game, target.level, lists);
+        res.json({ ok: true, lists, restored: "builtin" });
+        return;
+      }
+      const origin = await userDecks.getOrigin(account.id, target.game, target.level);
+      if (origin) {
+        await userDecks.put(account.id, target.game, target.level, origin);
+        res.json({ ok: true, lists: origin, restored: "origin" });
+        return;
+      }
+      const empty = Object.fromEntries(fieldsOf(target.game).map((f) => [f, []]));
+      await userDecks.put(account.id, target.game, target.level, empty);
+      res.json({ ok: true, lists: empty, restored: "cleared" });
+    } catch (err) { deckFail(res, err); }
   });
 
   app.get("/api/visibility", async (req, res) => {
@@ -1355,6 +1495,8 @@ export function createServerApp(options = {}) {
           other.disconnect(true);
         }
       }
+      const boundPlayer = bound.room.players.get(session.playerId);
+      if (boundPlayer && socket.data.user?.id) boundPlayer.accountId = socket.data.user.id;
       socket.emit("tod:session", session);
       todBroadcast(bound.room);
       return bound.room;
@@ -1418,8 +1560,22 @@ export function createServerApp(options = {}) {
     socket.on("tod:deck", (payload = {}, ack) => todAction("setCustomDeck", payload, ack));
     socket.on("tod:versions", (payload = {}, ack) => todAction("setDeckVersions", payload, ack));
     socket.on("tod:start", (_payload = {}, ack) => todAction("start", undefined, ack));
-    socket.on("tod:choose", (payload = {}, ack) => todAction("choose", payload.kind, ack));
-    socket.on("tod:redraw", (_payload = {}, ack) => todAction("redraw", undefined, ack));
+    async function todPersonalDraw(method, payload, ack) {
+      let room;
+      try {
+        const { code, playerId } = todActor();
+        const current = tod.currentAccount(code);
+        const overrides = current ? await userDecks.overrides(current, "truth") : {};
+        room = tod[method](code, playerId, payload, overrides);
+      } catch (err) {
+        if (typeof ack === "function") ack({ ok: false, error: err.message || "操作失敗" });
+        return;
+      }
+      todBroadcast(room);
+      if (typeof ack === "function") ack({ ok: true });
+    }
+    socket.on("tod:choose", (payload = {}, ack) => todPersonalDraw("choose", payload.kind, ack));
+    socket.on("tod:redraw", (_payload = {}, ack) => todPersonalDraw("redraw", undefined, ack));
     socket.on("tod:done", (_payload = {}, ack) => todAction("next", undefined, ack));
     socket.on("tod:skip", (_payload = {}, ack) => todAction("next", undefined, ack));
 
