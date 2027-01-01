@@ -15,7 +15,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/css/styles.css" />
-  </head>
+    <link rel="stylesheet" href="/css/support.css" />
+</head>
   <body>
     <div class="ambient" aria-hidden="true">
       <span class="orb orb-pink"></span>
@@ -33,6 +34,7 @@
         <div class="top-actions">
           <span id="round-pill" class="pill" hidden></span>
           <a id="admin-link" class="text-btn" href="/admin" data-testid="admin-link" hidden>管理後台</a>
+          <button type="button" id="cs-btn" class="text-btn cs-btn" data-cs-open data-testid="cs-btn" aria-label="客服">客服</button>
           <button type="button" id="user-btn" class="text-btn" data-action="member" hidden></button>
           <button type="button" id="logout-btn" class="text-btn" data-action="logout" hidden>登出</button>
           <button type="button" id="login-btn" class="text-btn" data-action="go-login">登入</button>
@@ -75,5 +77,6 @@
     <script src="/js/balddice.js"></script>
     <script src="/js/share.js"></script>
     <script src="/js/app.js"></script>
+    <script src="/js/support.js"></script>
   </body>
 </html>

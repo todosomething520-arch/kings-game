@@ -13,7 +13,9 @@ import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
 import { adminConfig, isAdminAccount } from "./lib/admin.js";
-import { applySection, factoryDefaults, sanitizeOfficial } from "./lib/official-content.js";
+import { applySection, factoryDefaults, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
+import { createSupportStore } from "./lib/support-store.js";
+import { sendWebPush } from "./lib/webpush.js";
 import { createOfficialStore } from "./lib/official-store.js";
 import { VISIBILITY_GROUPS, VISIBILITY_IDS, cleanHidden, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
 import { authorHash, authorKeyOf, cleanShareText, createShareStore, LIMITS, newId, validatePostInput } from "./lib/share.js";
@@ -421,6 +423,229 @@ export function createServerApp(options = {}) {
       return;
     }
     next();
+  });
+
+
+  // ===== 客服聊天室 =====
+  const support = options.supportStore || createSupportStore({
+    baseUrl: String(officialEnv.OFFICIAL_STORE_URL || "").replace(/\/content\/?$/, ""),
+    secret: officialEnv.OFFICIAL_STORE_SECRET,
+    fetchImpl: options.storeFetchImpl || fetch,
+    memory: officialEnv.OFFICIAL_STORE_MEMORY === "1" || !officialEnv.OFFICIAL_STORE_URL,
+  });
+  const vapid = {
+    publicKey: String(officialEnv.VAPID_PUBLIC_KEY || "").trim(),
+    privateKey: String(officialEnv.VAPID_PRIVATE_KEY || "").trim(),
+    subject: String(officialEnv.VAPID_SUBJECT || "mailto:support@ob-taiwan.com").trim(),
+  };
+  const SUPPORT_MAX = 500;
+  const supportHits = new Map();
+  function supportRate(key, max, windowMs) {
+    const now = Date.now();
+    const hits = (supportHits.get(key) || []).filter((t) => now - t < windowMs);
+    if (hits.length >= max) { supportHits.set(key, hits); return false; }
+    hits.push(now);
+    supportHits.set(key, hits);
+    if (supportHits.size > 5000) for (const [k, v] of supportHits) if (!v.some((t) => now - t < windowMs)) supportHits.delete(k);
+    return true;
+  }
+  function cleanSupportMessage(value) {
+    return String(value ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
+  }
+  function supportFail(res, err) {
+    const status = err && err.status === 404 ? 404 : 503;
+    res.status(status).json({ ok: false, error: status === 404 ? "找不到這個對話" : "客服暫時無法使用，請稍後再試，或寄信到 support@ob-taiwan.com" });
+  }
+  async function supportSettings() {
+    try {
+      const { content } = await official.load();
+      return supportLinks(content && content.support);
+    } catch {
+      return supportLinks(null);
+    }
+  }
+  const memberKeyOf = (req) => {
+    const user = auth.userFromCookie(req.headers.cookie);
+    return user ? { key: "user:" + user.id, nickname: String(user.nickname || "會員").slice(0, 20), user } : null;
+  };
+  const publicThread = (t) => (t ? { id: t.id, status: t.status, unread: t.unread_member || 0 } : null);
+  const publicMessages = (list) => (list || []).map((m) => ({ id: m.id, sender: m.sender, body: m.body, createdAt: m.created_at }));
+
+  app.get("/api/support/config", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const links = await supportSettings();
+    res.json({ ok: true, loggedIn: Boolean(memberKeyOf(req)), lineUrl: links.lineUrl, telegramUrl: links.telegramUrl, email: "support@ob-taiwan.com" });
+  });
+
+  app.get("/api/support/thread", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const me = memberKeyOf(req);
+    if (!me) { res.status(401).json({ ok: false, login: true, error: "請先登入，才能使用站內客服" }); return; }
+    try {
+      const since = typeof req.query.since === "string" ? req.query.since.slice(0, 40) : "";
+      const data = await support.call({ op: "member_get", member_key: me.key, since, mark_read: req.query.peek !== "1" });
+      res.json({ ok: true, thread: publicThread(data.thread), messages: publicMessages(data.messages) });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.get("/api/support/unread", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const me = memberKeyOf(req);
+    if (!me) { res.json({ ok: true, unread: 0 }); return; }
+    try {
+      const data = await support.call({ op: "member_unread", member_key: me.key });
+      res.json({ ok: true, unread: data.unread || 0 });
+    } catch { res.json({ ok: true, unread: 0 }); }
+  });
+
+  app.post("/api/support/messages", refuseCrossSite, async (req, res) => {
+    const me = memberKeyOf(req);
+    if (!me) { res.status(401).json({ ok: false, login: true, error: "請先登入，才能使用站內客服" }); return; }
+    const body = cleanSupportMessage(req.body && req.body.body);
+    if (!body) { res.status(400).json({ ok: false, error: "請輸入訊息" }); return; }
+    if ([...body].length > SUPPORT_MAX) { res.status(400).json({ ok: false, error: "訊息最多 " + SUPPORT_MAX + " 字" }); return; }
+    if (!supportRate("m:" + me.key, 8, 60000) || !supportRate("ip:" + req.ip, 30, 60000)) {
+      res.status(429).json({ ok: false, error: "訊息送太快了，請稍等一下再送" });
+      return;
+    }
+    try {
+      const now = new Date().toISOString();
+      const sent = await support.call({ op: "member_send", member_key: me.key, nickname: me.nickname, thread_id: crypto.randomBytes(8).toString("hex"), id: crypto.randomBytes(8).toString("hex"), body, created_at: now });
+      res.json({ ok: true, message: { id: "", sender: "member", body, createdAt: now } });
+      notifyAdmins(me.nickname, body, sent.thread_id).catch(() => {});
+    } catch (err) { supportFail(res, err); }
+  });
+
+  async function notifyAdmins(nickname, body, threadId) {
+    if (!vapid.publicKey || !vapid.privateKey) return;
+    const { subscriptions } = await support.call({ op: "push_list" });
+    const payload = JSON.stringify({ title: "客服新訊息：" + nickname, body: body.slice(0, 120), url: "/admin#cs" + (threadId ? "=" + threadId : "") });
+    await Promise.all((subscriptions || []).map(async (sub) => {
+      try {
+        const result = await sendWebPush(sub, payload, vapid);
+        if (result.gone) await support.call({ op: "push_delete", endpoint: sub.endpoint });
+      } catch {}
+    }));
+  }
+
+  app.get("/api/admin/support/threads", requireAdmin, async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const data = await support.call({ op: "admin_list" });
+      res.json({ ok: true, threads: (data.threads || []).map((t) => ({ id: t.id, nickname: t.nickname, status: t.status, lastMessageAt: t.last_message_at, preview: t.last_preview, lastSender: t.last_sender, unread: t.unread_admin || 0 })), unread: data.unread || 0, unreadThreads: data.unread_threads || 0 });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.get("/api/admin/support/threads/:id", requireAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const since = typeof req.query.since === "string" ? req.query.since.slice(0, 40) : "";
+      const data = await support.call({ op: "admin_get", thread_id: String(req.params.id).slice(0, 40), since, mark_read: req.query.peek !== "1" });
+      const t = data.thread;
+      res.json({ ok: true, thread: { id: t.id, nickname: t.nickname, status: t.status, unread: t.unread_admin || 0 }, messages: publicMessages(data.messages) });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.post("/api/admin/support/threads/:id/messages", refuseCrossSite, requireAdmin, async (req, res) => {
+    const body = cleanSupportMessage(req.body && req.body.body);
+    if (!body) { res.status(400).json({ ok: false, error: "請輸入回覆" }); return; }
+    if ([...body].length > SUPPORT_MAX * 2) { res.status(400).json({ ok: false, error: "回覆最多 " + SUPPORT_MAX * 2 + " 字" }); return; }
+    try {
+      const now = new Date().toISOString();
+      await support.call({ op: "admin_send", thread_id: String(req.params.id).slice(0, 40), id: crypto.randomBytes(8).toString("hex"), body, created_at: now });
+      res.json({ ok: true, message: { sender: "admin", body, createdAt: now } });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.post("/api/admin/support/threads/:id/status", refuseCrossSite, requireAdmin, async (req, res) => {
+    try {
+      const status = req.body && req.body.status === "open" ? "open" : "resolved";
+      await support.call({ op: "admin_status", thread_id: String(req.params.id).slice(0, 40), status });
+      res.json({ ok: true, status });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.get("/api/admin/support/settings", requireAdmin, async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, ...(await supportSettings()) });
+  });
+
+  app.put("/api/admin/support/settings", refuseCrossSite, requireAdmin, async (req, res) => {
+    const rawLine = String((req.body && req.body.line) ?? "").trim();
+    const rawTg = String((req.body && req.body.telegram) ?? "").trim();
+    const clean = cleanSupportSettings({ line: rawLine, telegram: rawTg });
+    if (rawLine && !clean.line) { res.status(400).json({ ok: false, error: "LINE 官方帳號 ID 格式不對，例如 @abc1234" }); return; }
+    if (rawTg && !clean.telegram) { res.status(400).json({ ok: false, error: "Telegram 使用者名稱格式不對，例如 ob_support" }); return; }
+    try {
+      await serializeOfficial(async () => {
+        const loaded = await official.load({ fresh: true });
+        if (loaded.source === "stale" || (official.configured && loaded.source === "default")) throw new Error("目前讀不到官方儲存空間，請稍後再試");
+        const next = sanitizeOfficial(loaded.content);
+        if (clean.line || clean.telegram) next.support = clean; else delete next.support;
+        next.updatedAt = new Date().toISOString();
+        return official.save(next);
+      });
+      res.json({ ok: true, ...supportLinks(clean) });
+    } catch (err) {
+      res.status(503).json({ ok: false, error: err.message || "沒能儲存" });
+    }
+  });
+
+  app.get("/api/admin/support/push", requireAdmin, async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    let count = 0;
+    try { count = ((await support.call({ op: "push_list" })).subscriptions || []).length; } catch {}
+    res.json({ ok: true, enabled: Boolean(vapid.publicKey && vapid.privateKey), publicKey: vapid.publicKey, subscriptions: count });
+  });
+
+  app.post("/api/admin/support/push", refuseCrossSite, requireAdmin, async (req, res) => {
+    const sub = (req.body && req.body.subscription) || {};
+    const keys = sub.keys || {};
+    let endpoint = "";
+    try { const u = new URL(String(sub.endpoint || "")); if (u.protocol === "https:") endpoint = u.href; } catch {}
+    if (!endpoint || endpoint.length > 1000 || !/^[A-Za-z0-9_-]{20,200}$/.test(String(keys.p256dh || "")) || !/^[A-Za-z0-9_-]{10,100}$/.test(String(keys.auth || ""))) {
+      res.status(400).json({ ok: false, error: "通知訂閱資料不正確" });
+      return;
+    }
+    try {
+      await support.call({ op: "push_save", subscription: { endpoint, p256dh: keys.p256dh, auth: keys.auth } });
+      res.json({ ok: true });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.post("/api/admin/support/push/test", refuseCrossSite, requireAdmin, async (_req, res) => {
+    if (!vapid.publicKey || !vapid.privateKey) { res.status(503).json({ ok: false, error: "推播金鑰尚未設定" }); return; }
+    try {
+      const { subscriptions } = await support.call({ op: "push_list" });
+      let sent = 0;
+      for (const sub of subscriptions || []) {
+        try {
+          const r = await sendWebPush(sub, JSON.stringify({ title: "OB-PARTY 客服通知", body: "測試通知：之後有會員傳訊息給客服，就會像這樣通知你。", url: "/admin#cs" }), vapid);
+          if (r.gone) await support.call({ op: "push_delete", endpoint: sub.endpoint });
+          else if (r.status >= 200 && r.status < 300) sent++;
+        } catch {}
+      }
+      res.json({ ok: true, sent });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.post("/api/admin/support/push/delete", refuseCrossSite, requireAdmin, async (req, res) => {
+    try {
+      await support.call({ op: "push_delete", endpoint: String((req.body && req.body.endpoint) || "") });
+      res.json({ ok: true });
+    } catch (err) { supportFail(res, err); }
+  });
+
+  app.get("/admin/sw.js", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Service-Worker-Allowed", "/admin");
+    res.type("application/javascript").sendFile(path.join(__dirname, "admin", "sw.js"));
+  });
+  app.get(["/admin/icon-192.png", "/admin/icon-512.png"], (req, res) => {
+    res.type("png").sendFile(path.join(__dirname, "admin", path.basename(req.path)));
+  });
+  app.get("/admin/manifest.webmanifest", (_req, res) => {
+    res.type("application/manifest+json").sendFile(path.join(__dirname, "admin", "manifest.webmanifest"));
   });
 
   app.get("/admin", (req, res) => {

@@ -206,9 +206,125 @@ async function users(request, env) {
   return json({ ok: false, error: "bad operation" }, 400);
 }
 
+
+let supportReady = null;
+function ensureSupport(db) {
+  if (!supportReady) {
+    supportReady = db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS support_threads (id TEXT PRIMARY KEY, member_key TEXT NOT NULL UNIQUE, nickname TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', last_message_at TEXT NOT NULL, last_preview TEXT NOT NULL DEFAULT '', last_sender TEXT NOT NULL DEFAULT '', unread_admin INTEGER NOT NULL DEFAULT 0, unread_member INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS support_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, sender TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS support_messages_thread ON support_messages(thread_id, created_at)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS support_push (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL)"),
+    ]).catch((err) => { supportReady = null; throw err; });
+  }
+  return supportReady;
+}
+
+async function support(request, env) {
+  if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
+  if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const text = await request.text();
+  if (text.length > 20000) return json({ ok: false, error: "too large" }, 413);
+  let b;
+  try { b = JSON.parse(text); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  if (!b || typeof b !== "object") return json({ ok: false, error: "bad json" }, 400);
+  const db = env.DB;
+  await ensureSupport(db);
+  const op = b.op;
+  const threadByKey = (key) => db.prepare("SELECT * FROM support_threads WHERE member_key = ?").bind(String(key || "")).first();
+  const threadById = (id) => db.prepare("SELECT * FROM support_threads WHERE id = ?").bind(String(id || "")).first();
+  const messages = async (threadId, since) => {
+    const rows = since
+      ? await db.prepare("SELECT id, sender, body, created_at FROM support_messages WHERE thread_id = ? AND created_at > ? ORDER BY created_at ASC LIMIT 300").bind(threadId, String(since)).all()
+      : await db.prepare("SELECT id, sender, body, created_at FROM (SELECT id, sender, body, created_at FROM support_messages WHERE thread_id = ? ORDER BY created_at DESC LIMIT 200) ORDER BY created_at ASC").bind(threadId).all();
+    return rows.results || [];
+  };
+
+  if (op === "member_get") {
+    const t = await threadByKey(b.member_key);
+    if (!t) return json({ ok: true, thread: null, messages: [] });
+    const list = await messages(t.id, b.since);
+    if (b.mark_read && t.unread_member) await db.prepare("UPDATE support_threads SET unread_member = 0 WHERE id = ?").bind(t.id).run();
+    return json({ ok: true, thread: t, messages: list });
+  }
+  if (op === "member_unread") {
+    const t = await threadByKey(b.member_key);
+    return json({ ok: true, unread: t ? t.unread_member : 0 });
+  }
+  if (op === "member_send") {
+    const now = String(b.created_at || new Date().toISOString());
+    let t = await threadByKey(b.member_key);
+    if (!t) {
+      await db.prepare("INSERT OR IGNORE INTO support_threads (id, member_key, nickname, status, last_message_at, created_at) VALUES (?, ?, ?, 'open', ?, ?)")
+        .bind(String(b.thread_id), String(b.member_key), String(b.nickname || "會員"), now, now).run();
+      t = await threadByKey(b.member_key);
+    }
+    await db.batch([
+      db.prepare("INSERT INTO support_messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'member', ?, ?)").bind(String(b.id), t.id, String(b.body), now),
+      db.prepare("UPDATE support_threads SET status = 'open', nickname = ?, last_message_at = ?, last_preview = ?, last_sender = 'member', unread_admin = unread_admin + 1, unread_member = 0 WHERE id = ?")
+        .bind(String(b.nickname || t.nickname), now, String(b.body).slice(0, 80), t.id),
+    ]);
+    return json({ ok: true, thread_id: t.id });
+  }
+  if (op === "admin_list") {
+    const rows = await db.prepare("SELECT * FROM support_threads ORDER BY last_message_at DESC LIMIT 200").all();
+    const unread = await db.prepare("SELECT COALESCE(SUM(unread_admin), 0) AS n, COALESCE(SUM(CASE WHEN unread_admin > 0 THEN 1 ELSE 0 END), 0) AS threads FROM support_threads").first();
+    return json({ ok: true, threads: rows.results || [], unread: (unread && unread.n) || 0, unread_threads: (unread && unread.threads) || 0 });
+  }
+  if (op === "admin_get") {
+    const t = await threadById(b.thread_id);
+    if (!t) return json({ ok: false, error: "找不到這個對話" }, 404);
+    const list = await messages(t.id, b.since);
+    if (b.mark_read && t.unread_admin) await db.prepare("UPDATE support_threads SET unread_admin = 0 WHERE id = ?").bind(t.id).run();
+    return json({ ok: true, thread: t, messages: list });
+  }
+  if (op === "admin_send") {
+    const t = await threadById(b.thread_id);
+    if (!t) return json({ ok: false, error: "找不到這個對話" }, 404);
+    const now = String(b.created_at || new Date().toISOString());
+    await db.batch([
+      db.prepare("INSERT INTO support_messages (id, thread_id, sender, body, created_at) VALUES (?, ?, 'admin', ?, ?)").bind(String(b.id), t.id, String(b.body), now),
+      db.prepare("UPDATE support_threads SET last_message_at = ?, last_preview = ?, last_sender = 'admin', unread_member = unread_member + 1, unread_admin = 0 WHERE id = ?").bind(now, String(b.body).slice(0, 80), t.id),
+    ]);
+    return json({ ok: true });
+  }
+  if (op === "admin_status") {
+    const status = b.status === "resolved" ? "resolved" : "open";
+    await db.prepare("UPDATE support_threads SET status = ?, unread_admin = CASE WHEN ? = 'resolved' THEN 0 ELSE unread_admin END WHERE id = ?").bind(status, status, String(b.thread_id || "")).run();
+    return json({ ok: true, status });
+  }
+  if (op === "admin_delete") {
+    const id = String(b.thread_id || "");
+    await db.batch([
+      db.prepare("DELETE FROM support_messages WHERE thread_id = ?").bind(id),
+      db.prepare("DELETE FROM support_threads WHERE id = ?").bind(id),
+    ]);
+    return json({ ok: true });
+  }
+  if (op === "push_save") {
+    const s = b.subscription || {};
+    if (!s.endpoint || !s.p256dh || !s.auth) return json({ ok: false, error: "bad subscription" }, 400);
+    await db.prepare("INSERT INTO support_push (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth")
+      .bind(String(s.endpoint), String(s.p256dh), String(s.auth), new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  if (op === "push_delete") {
+    await db.prepare("DELETE FROM support_push WHERE endpoint = ?").bind(String(b.endpoint || "")).run();
+    return json({ ok: true });
+  }
+  if (op === "push_list") {
+    const rows = await db.prepare("SELECT endpoint, p256dh, auth FROM support_push LIMIT 50").all();
+    return json({ ok: true, subscriptions: rows.results || [] });
+  }
+  return json({ ok: false, error: "bad operation" }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/support") {
+      try { return await support(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
+    }
     if (url.pathname === "/users") {
       try { return await users(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
     }
