@@ -51,6 +51,7 @@
       if (!m.obhot) return null;
       const selected = m.draft?.intensity === "obhot" || (m.command?.intensity === "obhot");
       if (!selected) return null;
+      if (m.court && m.draft?.intensity !== "obhot") return null;
       return {
         state: m.obhot, canAct: true, unit: "題",
         ready: m.phase === "reveal" || Boolean(m.draft?.obhotWaiting),
@@ -92,7 +93,7 @@
   adapters.set("flychess", () => {
     if ((mode !== "fly-solo" && mode !== "fly-online") || !window.Fly) return null;
     const g = Fly.game();
-    if (!g || g.mode !== "obhot" || !g.obhot) return null;
+    if (!g || (g.contentLevel || g.mode) !== "obhot" || !g.obhot) return null;
     if (g.status === "won" || g.status === "celebrate") return null;
     const online = Fly.mode !== "solo";
     const current = online ? g.players[g.turn]?.id : null;
@@ -133,10 +134,37 @@
     if (nextMode !== undefined) mode = nextMode;
     const view = document.getElementById("view") || document.querySelector("main");
     const ctx = current();
-    if (!ctx) { removeDialog(); return; }
+    if (!ctx) {
+      removeDialog();
+      // Reserve the same top row in local games so changing to OB熱門精選 never moves the stage.
+      if (view) {
+        const screen = view.querySelector(":scope > [data-stable-game], :scope > .fly-play");
+        const fly = Boolean(screen?.classList.contains("fly-play"));
+        const game = fly ? "flychess" : screen?.dataset.stableGame;
+        const flyGame = fly && window.Fly ? Fly.game() : null;
+        const local = game === "kings" || game === "truth" || game === "balddice-qingqu"
+          || (fly && mode === "fly-solo" && flyGame?.kind === "spiral" && flyGame.status !== "won" && flyGame.status !== "celebrate");
+        if (screen && local) {
+          const old = view.querySelector(".obhot-bar");
+          if (old) old.remove();
+          const id = window.TaskActions ? TaskActions.level(game === "balddice-qingqu" ? "balddice" : game) : "";
+          const label = window.GameShell ? GameShell.levelLabel(game === "balddice-qingqu" ? "balddice" : game, id) : "";
+          const barHtml = '<div class="obhot-bar stable-level-bar" data-testid="stable-level-bar">'
+            + '<div class="obhot-bar-info"><span class="obhot-kicker">題庫</span><strong>' + esc(label) + '</strong></div>'
+            + '<button type="button" class="obhot-upgrade" data-action="pm-level-picker" data-testid="stable-bar-level">更換等級 ⇅</button></div>';
+          screen.insertAdjacentHTML("afterbegin", barHtml);
+        } else {
+          const old = view.querySelector(".stable-level-bar");
+          if (old) old.remove();
+        }
+      }
+      return;
+    }
     const s = ctx.state;
     const top = s.tier >= 4;
     const disabled = ctx.canAct ? "" : " disabled";
+    const oldReserved = view && view.querySelector(".stable-level-bar");
+    if (oldReserved) oldReserved.remove();
     const bar = '<div class="obhot-bar" data-testid="obhot-bar">'
       + '<div class="obhot-bar-info"><span class="obhot-kicker">OB熱門精選</span>'
       + '<strong data-testid="obhot-tier">恥度 Lv' + s.tier + '</strong>'
@@ -223,6 +251,25 @@
     core: C, tiers, officialTiers, sync, act,
     register(gameId, provider) { adapters.set(gameId, provider); },
     create: () => C.obhotCreate(),
+    redraw(gameId, state, kind, currentText, renderText) {
+      if (!state) return null;
+      const all = tiers(gameId, kind);
+      const pool = all[state.tier - 1] || [];
+      const renderFn = typeof renderText === "function" ? renderText : (t) => t;
+      let candidates = pool.map((t, i) => i).filter((i) => {
+        if (renderFn(pool[i]) === currentText) return false;
+        if (gameId === "flychess" && C.obhotMove(pool[i]).kind !== "task") return false;
+        return true;
+      });
+      if (!candidates.length) return null;
+      const used = state.used || [];
+      const fresh = candidates.filter((i) => !used.includes(i));
+      if (fresh.length) candidates = fresh;
+      const index = candidates[Math.floor(Math.random() * candidates.length)];
+      state.used = [...used, index];
+      state.last = pool[index];
+      return { text: pool[index], index, tier: state.tier, move: C.obhotMove(pool[index]) };
+    },
     draw(gameId, state, kind) {
       const d = C.obhotDraw(state, tiers(gameId, kind));
       if (!d && state?.pending) toast("請先選擇是否升級恥度");

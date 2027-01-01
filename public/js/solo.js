@@ -198,13 +198,46 @@
       return true;
     },
 
-    courtRedraw() {
+    courtRedraw(recordType) {
       const m = this.model;
-      if (m.phase !== "decree" || !m.courtPair) return;
-      const text = this.courtDrawText();
-      if (!text) return;
+      if (!m || m.phase !== "decree" || !m.courtPair) return false;
       const players = this.courtPlayers();
-      m.courtTask = this.courtPersonalize(text, players[m.courtPair.doer].name, players[m.courtPair.receiver].name);
+      const a = players[m.courtPair.doer];
+      const b = players[m.courtPair.receiver];
+      if (!a || !b) return false;
+      const renderText = (t) => this.courtPersonalize(t, a.name, b.name);
+      const level = m.draft?.intensity || "lv1";
+      let text = "";
+      if (level === "obhot" && window.OBHotUI) {
+        if (!m.obhot) m.obhot = OBHotCore.obhotCreate();
+        const drawn = OBHotUI.redraw("kings", m.obhot, undefined, m.courtTask || "", renderText);
+        text = drawn ? drawn.text : "";
+      } else {
+        const numberMax = Math.max(1, players.length - 1);
+        const pool = Deck.courtPool(level, numberMax).filter((c) => c.template && renderText(c.template) !== m.courtTask);
+        if (pool.length) {
+          const command = pool[Math.floor(Math.random() * pool.length)];
+          m.draft.command = command;
+          m.draft.initialized = true;
+          m.draft.numbers = Deck.roll(command.slots, numberMax);
+          text = command.template;
+        }
+      }
+      if (!text) {
+        if (recordType !== "level") KG.toast("這個等級沒有其他可更換的題目");
+        return false;
+      }
+      const next = renderText(text);
+      if (!Array.isArray(m.courtHistory)) m.courtHistory = [];
+      m.courtHistory.push({
+        round: m.round, a: a.name, b: b.name, ga: a.gender, gb: b.gender,
+        task: m.courtTask || "", replacement: next, duration: m.courtDuration || "",
+        target: m.courtPair.label || b.name, swapped: true,
+        swapLabel: recordType === "level" ? "換等級・換題" : "換題", level,
+      });
+      m.courtTask = next;
+      m.courtRaw = text;
+      return true;
     },
 
     courtRecord(skipped) {
@@ -283,7 +316,7 @@
         + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people">' + people + "</div></div>"
         + '<div class="stable-summary-slot">' + summary + "</div>"
         + diceRow
-        + '<div class="stable-task pm-decree" data-keep="task" data-testid="stable-task">'
+        + '<div class="stable-task pm-decree" data-keep="task" data-testid="stable-task">' + TaskActions.controls("kings", revealed && Boolean(m.courtTask) && !rolling)
         + '<div class="stable-task-scroll" tabindex="0" aria-label="聖旨">'
         + (revealed
           ? '<p class="pm-decree-text" data-testid="kings-task">「' + e(m.courtTask || "") + "」</p>"

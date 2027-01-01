@@ -1006,10 +1006,11 @@
         const list = Solo.model.courtHistory || [];
         KG.openModal('<div class="modal-back"><div class="modal-card pm-history" role="dialog" aria-modal="true" data-testid="kings-history-dialog">'
           + '<h2>典籍回顧</h2>'
-          + (list.length ? '<ol class="pm-history-list">' + list.map((h) => '<li><span class="pm-history-round">第 ' + h.round + ' 回合</span>'
+          + (list.length ? '<ol class="pm-history-list">' + list.map((h) => '<li' + (h.swapped ? ' data-testid="history-swap"' : '') + '><span class="pm-history-round">第 ' + h.round + ' 回合' + (h.swapped ? ' · ' + KG.esc(h.swapLabel || "換題") : '') + '</span>'
             + '<span class="pm-history-pair">' + KG.esc(h.a) + ' → ' + KG.esc(h.target || h.b) + '</span>'
             + '<span class="pm-history-task">「' + KG.esc(h.task) + '」</span>'
             + (h.duration ? '<span class="pm-history-skip">時數：' + KG.esc(h.duration) + '</span>' : '')
+            + (h.swapped ? '<span class="pm-history-skip">' + KG.esc(h.swapLabel || "換題") + '：' + KG.esc(h.replacement || "") + '</span>' : '')
             + (h.skipped ? '<span class="pm-history-skip">略過／罰喝一杯</span>' : '') + '</li>').join('') + '</ol>' : '<p class="fine">還沒有完成的回合。</p>')
           + '<button type="button" class="btn btn-primary" data-modal-close="1">關閉</button>'
           + '</div></div>');
@@ -2586,7 +2587,7 @@
 
   async function todAct(kind) {
     if (app.mode === "tod-solo") {
-      if (kind === "redraw") Tod.chooseSolo(Tod.solo.card.kind);
+      if (kind === "redraw") { if (Tod.solo?.card) TaskActions.swap("truth"); else Tod.chooseSolo("random"); }
       else Tod.nextSolo();
       paint();
       return;

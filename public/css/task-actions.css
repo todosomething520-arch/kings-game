@@ -1,0 +1,275 @@
+/* Task replacement and in-play level selection. */
+html body .stable-task > .task-actions {
+  box-sizing: border-box;
+  flex: 0 0 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+html body .stable-task .task-action {
+  box-sizing: border-box;
+  appearance: none;
+  flex: 0 0 104px;
+  width: 104px;
+  min-width: 0;
+  height: 34px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 210, 122, .55);
+  border-radius: 999px;
+  background: #30203f;
+  color: #ffe6a3;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+html body .stable-task .task-level {
+  border-color: rgba(255, 122, 184, .7);
+  background: #401d43;
+  color: #fff;
+}
+html body .screen.stable-play[data-stable-game="kings"],
+html body .screen.stable-play[data-stable-game="truth"],
+html body .screen.stable-play[data-stable-game="balddice-qingqu"] {
+  --stable-task: clamp(148px, 25vh, 210px);
+}
+html body .fly-banner.stable-fly {
+  --stable-task: clamp(140px, 23vh, 184px);
+}
+
+html body .pm-chip.is-tappable { cursor: pointer; touch-action: manipulation; }
+html body .pm-chip:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
+
+#pm-level-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+html body #pm-level-picker .inplay-level-sheet {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100svh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(214, 170, 255, .5);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: #1d1229;
+  color: #fff;
+  text-align: left;
+  outline: none;
+}
+html body .inplay-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html body .inplay-picker-head h2 { margin: 0; font-size: 18px; line-height: 1.3; color: #fff; }
+html body .inplay-picker-head button {
+  width: 40px; height: 40px; padding: 0;
+  border: 1px solid rgba(214,170,255,.35);
+  border-radius: 50%;
+  background: #2a1a38;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+}
+html body .inplay-picker-note {
+  margin: 4px 0 10px;
+  color: #d7c6e6;
+  font-size: 12px;
+  line-height: 1.4;
+}
+html body #pm-level-picker .inplay-level-grid,
+html body #pm-gear-menu .inplay-level-grid,
+html body .inplay-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+  grid-auto-rows: minmax(52px, auto);
+  gap: 6px;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  box-sizing: border-box;
+}
+html body #pm-level-picker .pm-gear-level,
+html body #pm-gear-menu .inplay-level-grid > .pm-gear-level {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  height: auto;
+  margin: 0;
+  padding: 5px 3px;
+  border: 1px solid rgba(180,140,230,.35);
+  border-radius: 10px;
+  background: #150c1f;
+  color: #efe6f8;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  cursor: pointer;
+}
+html body #pm-level-picker .pm-gear-level.is-on,
+html body #pm-gear-menu .inplay-level-grid > .pm-gear-level.is-on {
+  border-color: #ffd27a;
+  background: #4b2348;
+  color: #fff5d6;
+  font-weight: 700;
+}
+html body #pm-level-picker .pm-gear-level.is-locked,
+html body #pm-gear-menu .inplay-level-grid > .pm-gear-level.is-locked { opacity: .55; }
+html body .inplay-hot-tiers {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(214,170,255,.25);
+}
+html body .inplay-tier-grid { grid-auto-rows: 44px; }
+html body #pm-level-picker .inplay-tier-grid .pm-gear-level,
+html body #pm-gear-menu .inplay-tier-grid .pm-gear-level { min-height: 44px; }
+html body .inplay-level-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: #d7c6e6;
+  font-size: 13px;
+}
+html body .inplay-level-pages button {
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid rgba(180,140,230,.4);
+  border-radius: 10px;
+  background: #2a1a38;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+html body .inplay-level-pages button:disabled { opacity: .4; cursor: default; }
+
+html body #pm-gear-menu:has(.inplay-level-grid) {
+  display: flex;
+  align-items: flex-end;
+}
+html body #pm-gear-menu .pm-gear-sheet:has(.inplay-level-grid) {
+  position: relative;
+  top: auto;
+  right: auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100svh - 24px);
+  overflow-y: auto;
+  margin: 0 auto;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+}
+html body:has(#pm-level-picker) [data-testid="locked-modal"],
+html body:has(#pm-gear-menu) [data-testid="locked-modal"] {
+  /* The wrapper below raises the lock dialog above the picker. */
+  position: relative;
+}
+html body:has(#pm-level-picker) .modal-back:has([data-testid="locked-modal"]),
+html body:has(#pm-gear-menu) .modal-back:has([data-testid="locked-modal"]) {
+  position: fixed;
+  z-index: 1300;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html body .toast { z-index: 1400; }
+
+html body .stable-play > .stable-level-bar .obhot-bar-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+@media (max-height: 720px) {
+  html body .stable-task > .task-actions { flex-basis: 30px; height: 30px; }
+  html body .stable-task .task-action { height: 30px; font-size: 12px; }
+  html body .screen.stable-play[data-stable-game="kings"],
+  html body .screen.stable-play[data-stable-game="truth"],
+  html body .screen.stable-play[data-stable-game="balddice-qingqu"] {
+    --stable-task: 136px;
+  }
+  html body .screen.stable-play:has(> .obhot-bar) {
+    --stable-players: 62px;
+    --stable-task: 136px;
+  }
+  html body .screen.stable-play[data-stable-game="kings"] .stable-task .pm-decree-text,
+  html body .screen.stable-play[data-stable-game="truth"] .stable-task .pm-decree-text {
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  html body .fly-banner.stable-fly { --stable-task: 128px; }
+}
+
+/* Local 飛行棋 keeps the same board position when switching decks. */
+html body #view > .fly-play:has(> .obhot-bar) {
+  box-sizing: border-box;
+  height: calc(100dvh - 64px);
+  max-height: calc(100dvh - 64px);
+  flex: 0 0 auto;
+  min-height: 0;
+}
+html body #view > .fly-play > .obhot-bar {
+  position: relative;
+  top: auto;
+  box-sizing: border-box;
+  flex: 0 0 36px;
+  height: 36px;
+  margin: 0;
+  padding: 2px 8px;
+  flex-wrap: nowrap;
+  z-index: 10;
+}
+html body #view > .fly-play > .obhot-bar .obhot-bar-info {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+html body #view > .fly-play > .obhot-bar .obhot-kicker { width: auto; font-size: .7rem; white-space: nowrap; }
+html body #view > .fly-play > .obhot-bar .obhot-bar-info strong { font-size: .85rem; }
+html body #view > .fly-play > .obhot-bar .obhot-upgrade {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: .78rem;
+}
+html body #view > .fly-play:has(> .obhot-bar) > .spiral-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+}
+html body #view > .fly-play:has(> .obhot-bar) .spiral-board { min-height: 0; }
+
+@media (max-height: 720px) {
+  html body .screen.stable-play:has(> .obhot-bar) {
+    --stable-players: 76px;
+    --stable-task: 128px;
+  }
+  html body .screen.stable-play .stable-bald-players { --stable-players: 60px; }
+}

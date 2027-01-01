@@ -170,6 +170,42 @@
     },
 
 
+    redrawSolo(silent) {
+      const solo = this.solo;
+      if (!solo || solo.status !== "card" || !solo.card) return false;
+      const old = solo.card;
+      const kind = old.kind || "truth";
+      let next = null;
+      if (solo.level === "obhot" && window.OBHotUI) {
+        if (!solo.obhot) solo.obhot = OBHotCore.obhotCreate();
+        const drawn = OBHotUI.redraw("truth", solo.obhot, kind, old.text);
+        if (drawn) next = { kind, text: drawn.text, level: solo.level, tier: drawn.tier };
+      } else {
+        const mine = window.MyDeck && MyDeck.truthPool(solo.level, kind);
+        const DV = window.DeckVersions;
+        const pool = mine || (DV && DV.isCustomId(solo.level) && (DV.find("truth", solo.level) || !(solo.level === "lv6" || solo.level === "lv7"))
+          ? DV.truthPrompts(solo.level, kind)
+          : TodDeck.todPrompts(solo.level, kind, solo.customDeck));
+        const available = (pool || []).filter((item) => item.text && item.text !== old.text);
+        const key = solo.level + ":" + kind;
+        const used = solo.used[key] || [];
+        let fresh = available.filter((item) => !used.includes(item.id));
+        solo.reshuffled = false;
+        if (!fresh.length && available.length) { fresh = available; solo.used[key] = []; solo.reshuffled = true; }
+        if (fresh.length) {
+          const item = fresh[Math.floor(Math.random() * fresh.length)];
+          solo.used[key] = [...(solo.used[key] || []), item.id];
+          next = { kind: item.kind || kind, text: item.text, level: solo.level };
+        }
+      }
+      if (!next) {
+        if (!silent) KG.toast("這個等級沒有其他可更換的題目");
+        return false;
+      }
+      solo.card = next;
+      return true;
+    },
+
     soloPlayHtml() {
       const solo = this.solo;
       const esc = KG.esc;
@@ -196,7 +232,7 @@
         + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people"><div class="pm-court-grid"><span class="pm-person">' + avatar + '<span class="pm-person-name" data-testid="tod-current">' + esc(solo.current) + '</span></span></div></div></div>'
         + '<div class="stable-summary-slot"><p class="stable-summary">' + (card ? (solo.reshuffled ? '這一層抽完了，已經重新洗牌。' : (solo.card.kind === 'dare' ? '大冒險' : '真心話') + ' · ' + esc(levelName)) : '選一個：真心話或大冒險。') + '</p></div>'
         + '<div class="stable-dice stable-tod-area" data-keep="choices" data-testid="stable-choices">' + choices + '</div>'
-        + '<div class="stable-task pm-decree" data-keep="task" data-testid="' + (card ? 'tod-card' : 'stable-task') + '"><div class="stable-task-scroll">'
+        + '<div class="stable-task pm-decree" data-keep="task" data-testid="' + (card ? 'tod-card' : 'stable-task') + '">' + TaskActions.controls("truth", Boolean(card) && !this.spinning) + '<div class="stable-task-scroll">'
         + (card ? '<p class="pm-decree-text">「' + esc(solo.card.text) + '」</p>' : '<p class="pm-decree-text stable-placeholder">選擇真心話或大冒險抽題</p>')
         + '</div><p class="partner-alt-note"' + (card ? ' data-testid="partner-alt-note"' : ' aria-hidden="true" style="visibility:hidden"') + '>⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
         + '</div>'

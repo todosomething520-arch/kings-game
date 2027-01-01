@@ -263,6 +263,7 @@
     ensure,
     setIntensity,
     pick,
+    courtPool(levelId, numberMax) { return poolFor(levelId, numberMax); },
     roll,
     cycle,
     toggleTarget,

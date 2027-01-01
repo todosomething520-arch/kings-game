@@ -646,7 +646,7 @@
           + '<div class="stable-fly-person" data-testid="fly-task-who">莊家：' + KG.esc(moverName) + '</div>'
           + '<div class="stable-summary-slot"><p class="stable-summary" title="' + KG.esc(summary) + '"><span class="stable-summary-text">' + KG.esc(summary) + '</span></p></div>'
           + area
-          + '<div class="stable-task" data-testid="stable-task"><div class="stable-task-scroll" tabindex="0">' + task + '</div>'
+          + '<div class="stable-task" data-testid="stable-task">' + (this.mode === "solo" ? TaskActions.controls("flychess", TaskActions.ready("flychess")) : "") + '<div class="stable-task-scroll" tabindex="0">' + task + '</div>'
           + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
           + primary
           + '<div class="stable-secondary stable-two">' + secondary
@@ -659,7 +659,7 @@
         + '<div class="stable-fly-person" data-testid="fly-task-who">' + KG.esc(mover) + '</div>'
         + '<div class="stable-summary-slot"><p class="stable-summary">對方說停就停</p></div>'
         + '<div class="stable-fly-middle">' + (FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, true) : '<span class="stable-fly-symbol" aria-hidden="true">✈️</span>') + '</div>'
-        + '<div class="stable-task"><div class="stable-task-scroll" tabindex="0"><p class="pm-decree-text command-text">' + KG.esc(game.task.text) + '</p></div>'
+        + '<div class="stable-task" data-testid="stable-task">' + (this.mode === "solo" ? TaskActions.controls("flychess", TaskActions.ready("flychess")) : "") + '<div class="stable-task-scroll" tabindex="0"><p class="pm-decree-text command-text">' + KG.esc(game.task.text) + '</p></div>'
         + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
         + '<button type="button" class="pm-btn pm-btn-primary stable-primary" data-stable-primary data-action="fly-done" data-testid="fly-done">完成任務</button>'
         + '<div class="stable-secondary stable-two"><button type="button" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝</button></div>'

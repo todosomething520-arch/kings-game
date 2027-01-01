@@ -50,6 +50,7 @@
   }
 
   const Bald = {
+    poolsForVersion(id) { return flyPoolsFor(id); },
     screen: "lobby",
     mode: "pool",
     setup: null,
@@ -247,7 +248,7 @@ stablePrimary(action, testid, label, disabled) {
         + '<div class="stable-players stable-bald-players" data-keep="players" data-testid="stable-players">' + players + '</div>'
         + '<div class="stable-summary-slot"><p class="stable-summary" ' + (summary.id ? 'data-testid="' + summary.id + '" ' : '') + 'title="' + e(String(summary.text)) + '"><span class="stable-summary-text">' + e(summary.text) + '</span>' + (summary.duration ? '<span class="stable-summary-duration"> · ' + e(summary.duration) + '</span>' : '') + '</p></div>'
         + '<div class="stable-dice stable-bald-area ' + (area.cls || "") + '" data-keep="dice" data-testid="' + (area.id || "stable-dice") + '">' + area.html + '</div>'
-        + '<div class="stable-task" data-keep="task" data-testid="stable-task"><div class="stable-task-scroll" tabindex="0">' + task + '</div>'
+        + '<div class="stable-task" data-keep="task" data-testid="stable-task">' + (mode === "qingqu" ? TaskActions.controls("balddice", TaskActions.ready("balddice")) : "") + '<div class="stable-task-scroll" tabindex="0">' + task + '</div>'
         + '<p class="partner-alt-note"' + (note ? ' data-testid="partner-alt-note"' : ' aria-hidden="true" style="visibility:hidden"') + '>⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
         + '</div>' + primary
         + '<div class="stable-secondary stable-bald-secondary" data-keep="secondary">' + secondary + '</div>'
