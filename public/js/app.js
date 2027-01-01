@@ -496,10 +496,13 @@
     const selStart = active?.selectionStart;
     const selEnd = active?.selectionEnd;
     const scrollY = window.scrollY;
-    view.innerHTML = render();
+    const nextHtml = render();
+    if (window.StablePlay) StablePlay.render(view, nextHtml);
+    else view.innerHTML = nextHtml;
     if (window.OBHotUI) OBHotUI.sync(app.mode);
     updateChrome();
     if (window.PlayFlow) PlayFlow.sync();
+    if (window.StablePlay) StablePlay.fit();
     if (focusId) {
       const next = document.getElementById(focusId);
       if (next) {

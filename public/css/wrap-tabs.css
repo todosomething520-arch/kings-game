@@ -1,0 +1,155 @@
+/* All level, version and filter tabs are visible without sideways scrolling. */
+html body .mydeck-tabs,
+html body .obhot-admin-tabs,
+html body .hot-tabs,
+html body .share-chips,
+html body .share-sort,
+html body .cs-tabs,
+html body .cs-filter,
+html body .stats-range,
+html body .pm-gear-levels,
+html body .fly-play .fly-players,
+html body .bald-history,
+html body .vis-seg,
+html body .auth-tabs {
+  box-sizing: border-box;
+  display: flex;
+  flex-flow: row wrap;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+  touch-action: manipulation pan-y;
+}
+html body .mydeck-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--tab-cols, 4), minmax(0, 1fr));
+  width: 100%;
+  gap: 5px;
+  padding: 4px 0;
+  margin: 8px 0 4px;
+  -webkit-overflow-scrolling: auto;
+}
+html body .mydeck-tabs.mydeck-tier-tabs,
+html body .hot-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+}
+html body .mydeck-tabs > .mydeck-tab,
+html body .obhot-admin-host .obhot-admin-tabs > button,
+html body .hot-tabs > .hot-tab,
+html body .share-chips > .share-chip,
+html body .share-sort > button,
+html body .cs-tabs > .cs-tab,
+html body .cs-filter > button,
+html body .stats-range > button,
+html body .pm-gear-levels > .pm-gear-level,
+html body .vis-seg > .vis-seg-btn,
+html body .auth-tabs > button {
+  box-sizing: border-box;
+  flex: 0 0 calc((100% - 18px) / 4);
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 4px 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+html body .mydeck-tabs > .mydeck-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  padding: 3px 4px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+html body .mydeck-tab-tag,
+html body .mydeck-tab-name {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html body .mydeck-tab-tag { font-size: 10px; line-height: 14px; color: #e8cfe8; }
+html body .mydeck-tab[data-level="obhot"] .mydeck-tab-name { font-size: clamp(10px, 3.1vw, 12px); letter-spacing: -.3px; }
+html body .mydeck-tabs .mydeck-dot { position: absolute; top: 3px; right: 5px; margin: 0; line-height: 1; }
+html body .mydeck-tier-tabs > .mydeck-tab { height: 40px; min-height: 40px; }
+
+html body .pm-gear-levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+html body .pm-gear-levels > .pm-gear-level { width: 100%; font-size: 12px; }
+html body .cs-tabs,
+html body .cs-filter,
+html body .vis-seg {
+  display: flex;
+  flex-wrap: wrap;
+}
+html body .cs-tabs > [hidden] { display: none; }
+html body .cs-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html body .vis-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html body .cs-tabs > .cs-tab { flex: 1 1 72px; display: flex; align-items: center; justify-content: center; padding-inline: 4px; font-size: 12px; }
+html body .cs-tabs > .cs-tab[hidden] { display: none; }
+html body .cs-filter > button,
+html body .vis-seg > .vis-seg-btn { width: 100%; padding-inline: 4px; font-size: 12px; }
+html body .cs-head { flex-wrap: wrap; }
+html body .stats-range { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
+html body .stats-rowhead { flex-wrap: wrap; gap: 6px; }
+html body .stats-range > button { flex: 1 1 40px; padding-inline: 6px; }
+html body .share-chips > .share-chip,
+html body .share-sort > button { flex: 1 0 calc((100% - 18px) / 4); font-size: 12px; padding-inline: 4px; }
+
+html body .fly-play .fly-players,
+html body .bald-scores:not(.stable-bald-players .bald-scores) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: visible;
+}
+html body .fly-play .fly-chip {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: calc((100% - 12px) / 4);
+  max-width: 100%;
+  min-height: 40px;
+  justify-content: center;
+  padding: 3px 4px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body .fly-play .fly-chip > * { flex-shrink: 0; }
+html body .bald-history { display: flex; flex-wrap: wrap; overflow: visible; }
+html body .bald-tabs > .bald-tab { min-width: 0; min-height: 40px; }
+html body .stable-bald:not([data-stable-game="balddice-qingqu"]) .stable-bald-top { flex-basis: 40px; height: 40px; }
+html body .stable-bald-top .bald-tab { min-height: 40px; height: 40px; }
+html body .stable-bald-top .bald-tabs { padding: 0; height: 40px; box-sizing: border-box; border: 0; }
+
+
+.mydeck-field .bulk-toolbar > button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid rgba(185, 130, 255, .45);
+  border-radius: 999px;
+  background: #21152f;
+  color: #f4eef8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}

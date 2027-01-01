@@ -178,30 +178,35 @@
       const idx = Math.max(0, names.indexOf(solo.current));
       const gender = genders[idx] === 'F' ? 'F' : 'M';
       const levelName = window.GameShell ? GameShell.levelLabel('truth', solo.level) : '';
-      const avatar = '<span class="pm-avatar pm-avatar-xl is-' + (gender === 'F' ? 'f' : 'm') + '" data-testid="tod-avatar">' + esc([...String(solo.current || '').trim()][0] || '?') + '</span>';
-      let body = '';
-      if (solo.status === 'choose') {
-        body = '<div class="pm-frame pm-tod-pick pm-reveal">' + avatar
-          + '<p class="pm-tod-kicker">這一輪輪到</p>'
-          + '<h1 class="pm-tod-name" data-testid="tod-current">' + esc(solo.current) + '</h1>'
-          + '<p class="pm-note">選一個：真心話或大冒險。</p></div>'
-          + '<div class="pm-choice-grid">'
+      const choosing = solo.status === 'choose';
+      const card = !choosing && solo.card;
+      const avatar = '<span class="pm-avatar pm-avatar-lg is-' + (gender === 'F' ? 'f' : 'm') + '" data-testid="tod-avatar">' + esc([...String(solo.current || '').trim()][0] || '?') + '</span>';
+      const choices = choosing
+        ? '<div class="pm-choice-grid stable-tod-choices">'
           + '<button type="button" class="pm-choice is-truth" data-action="tod-truth" data-testid="tod-truth"><b>真心話</b><span>誠實回答一個問題</span></button>'
           + '<button type="button" class="pm-choice is-dare" data-action="tod-dare" data-testid="tod-dare"><b>大冒險</b><span>完成一個挑戰</span></button>'
           + '</div>'
-          + '<button type="button" class="pm-quiet-link" data-action="tod-random">讓系統隨機幫我選</button>';
-      } else if (solo.card) {
-        body = '<div class="pm-frame pm-tod-card pm-reveal" data-testid="tod-card">'
-          + '<div class="pm-tod-card-top">' + avatar.replace('pm-avatar-xl', 'pm-avatar-lg') + '<div><p class="pm-tod-kicker" data-testid="tod-current">' + esc(solo.current) + '</p><span class="pm-pill">' + (solo.card.kind === 'dare' ? '大冒險' : '真心話') + ' · ' + esc(levelName) + '</span></div></div>'
-          + '<p class="pm-decree-text">「' + esc(solo.card.text) + '」</p>'
-          + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>'
-          + '</div>'
-          + (solo.reshuffled ? '<p class="pm-note">這一層抽完了，已經重新洗牌。</p>' : '')
-          + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="tod-done" data-testid="tod-done">下一輪</button>'
-          + '<button type="button" class="pm-btn" data-action="tod-redraw" data-testid="tod-redraw">換一題</button>'
-          + '<button type="button" class="pm-quiet-link" data-action="tod-skip" data-testid="tod-skip">略過／罰喝一杯</button>';
-      }
-      return '<section class="screen pm-screen pm-play" data-testid="tod-play">' + body + '</section>';
+        : '<div class="pm-choice-grid stable-tod-choices">'
+          + '<div class="pm-choice is-truth' + (card && solo.card.kind !== 'dare' ? ' is-selected' : ' is-unselected') + '"><b>真心話</b><span>誠實回答一個問題</span></div>'
+          + '<div class="pm-choice is-dare' + (card && solo.card.kind === 'dare' ? ' is-selected' : ' is-unselected') + '"><b>大冒險</b><span>完成一個挑戰</span></div>'
+          + '</div>';
+      return '<section class="screen pm-screen pm-play stable-play" data-stable-game="truth" data-keep="screen" data-state="' + (choosing ? 'choose' : 'card') + '" data-testid="tod-play">'
+        + '<div class="pm-frame stable-frame" data-keep="frame" data-testid="stable-stage">'
+        + '<div class="stable-heading"><h1 class="pm-court-title">這一輪輪到</h1><p class="pm-level-label">' + esc(levelName) + '</p></div>'
+        + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people"><div class="pm-court-grid"><span class="pm-person">' + avatar + '<span class="pm-person-name" data-testid="tod-current">' + esc(solo.current) + '</span></span></div></div></div>'
+        + '<div class="stable-summary-slot"><p class="stable-summary">' + (card ? (solo.reshuffled ? '這一層抽完了，已經重新洗牌。' : (solo.card.kind === 'dare' ? '大冒險' : '真心話') + ' · ' + esc(levelName)) : '選一個：真心話或大冒險。') + '</p></div>'
+        + '<div class="stable-dice stable-tod-area" data-keep="choices" data-testid="stable-choices">' + choices + '</div>'
+        + '<div class="stable-task pm-decree" data-keep="task" data-testid="' + (card ? 'tod-card' : 'stable-task') + '"><div class="stable-task-scroll">'
+        + (card ? '<p class="pm-decree-text">「' + esc(solo.card.text) + '」</p>' : '<p class="pm-decree-text stable-placeholder">選擇真心話或大冒險抽題</p>')
+        + '</div><p class="partner-alt-note"' + (card ? ' data-testid="partner-alt-note"' : ' aria-hidden="true" style="visibility:hidden"') + '>⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
+        + '</div>'
+        + '<button type="button" class="pm-btn pm-btn-primary pm-start stable-primary" data-keep="primary" data-stable-primary '
+        + (card ? 'data-action="tod-done" data-testid="tod-done">下一輪' : 'data-action="tod-random" data-testid="tod-random"' + (choosing ? '' : ' disabled') + '>讓系統隨機幫我選') + '</button>'
+        + '<div class="stable-secondary" data-keep="secondary">'
+        + '<button type="button" data-action="pm-back">← 返回</button>'
+        + '<button type="button" data-action="tod-redraw" data-testid="tod-redraw"' + (card ? '' : ' disabled') + '>換一題</button>'
+        + '<button type="button" data-action="tod-skip" data-testid="tod-skip"' + (card ? '' : ' disabled') + '>略過／罰喝</button>'
+        + '</div></section>';
     },
 
     html() {

@@ -428,8 +428,12 @@
       + '<h1>專屬題庫</h1>'
       + '<p class="lede">編輯你自己的題庫，只套用在你的帳號，不會改到官方題庫，也不會影響其他玩家。儲存在帳號裡，換手機登入也看得到。</p>'
       + offer
-      + '<div class="mydeck-tabs" role="tablist" aria-label="選擇等級" data-testid="mydeck-tabs">'
-      + tabs.map((t) => '<button type="button" role="tab" class="mydeck-tab' + (t.id === id ? " is-on" : "") + (tabLocked(t) ? " is-locked" : "") + '" aria-selected="' + (t.id === id) + '" data-action="mydeck-tab" data-level="' + esc(t.id) + '" data-testid="mydeck-tab-' + esc(t.id) + '">' + (tabLocked(t) ? "🔒 " : "") + esc(tabLabel(t)) + (pending(game, t.id) ? '<i class="mydeck-dot is-draft" aria-label="有未送出的草稿" title="有未送出的草稿">●</i>' : override(game, t.id) ? '<i class="mydeck-dot" aria-label="已自訂">●</i>' : "") + "</button>").join("")
+      + '<div class="mydeck-tabs" style="--tab-cols:' + (tabs.length <= 4 ? Math.max(1, tabs.length) : tabs.length <= 8 ? Math.ceil(tabs.length / 2) : 4) + '" role="tablist" aria-label="選擇等級" data-testid="mydeck-tabs">'
+      + tabs.map((t) => {
+        const tag = t.tag || (!t.custom ? "Lv" + t.heat : t.legacy ? "Lv" + t.id.slice(2) : "自訂");
+        const dot = pending(game, t.id) ? '<i class="mydeck-dot is-draft" aria-label="有未送出的草稿" title="有未送出的草稿">●</i>' : override(game, t.id) ? '<i class="mydeck-dot" aria-label="已自訂">●</i>' : "";
+        return '<button type="button" role="tab" class="mydeck-tab' + (t.id === id ? " is-on" : "") + (tabLocked(t) ? " is-locked" : "") + '" aria-selected="' + (t.id === id) + '" title="' + esc(tabLabel(t)) + '" data-action="mydeck-tab" data-level="' + esc(t.id) + '" data-testid="mydeck-tab-' + esc(t.id) + '"><span class="mydeck-tab-tag">' + (tabLocked(t) ? "🔒 " : "") + esc(tag) + '</span> <span class="mydeck-tab-name">' + esc(t.name) + '</span>' + dot + "</button>";
+      }).join("")
       + "</div>"
       + (locked ? '<p class="mydeck-lock-banner" data-testid="mydeck-locked">🔒 這個等級目前上鎖，即將開放解鎖，暫時無法儲存專屬題庫。</p>' : "")
       + '<p class="mydeck-source" data-testid="mydeck-source">' + esc(tabLabel(tab)) + "・" + source + (dirty(game, id) ? "・尚未儲存" : "") + "</p>"

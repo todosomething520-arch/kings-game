@@ -241,63 +241,62 @@
     courtHtml() {
       const m = this.model;
       const players = this.courtPlayers();
+      const e = KG.esc;
       const level = GameShell.levelLabel("kings", m.draft?.intensity || "lv1");
       const dice = m.courtDiceOn || this.courtDice();
-      const dieCard = (label, value, options, testid) => '<div class="hot-die-card d3-hot pm-die ' + (rolling ? "is-tumbling" : "") + '" data-testid="' + testid + '">'
-        + Dice3D.dieHtml({ kind: "text", text: value || "？", options, rolling, label: label + "：" + (value || "") })
-        + "<small>" + label + "</small><b>" + KG.esc(rolling ? "…" : (value || "")) + "</b></div>";
-      var rolling = m.phase === "fate";
+      const rolling = m.phase === "fate";
+      const revealed = m.phase === "decree";
+      const active = rolling || revealed;
       const pair = m.courtPair || { doer: 0, receiver: 1 };
       const a = players[pair.doer] || players[0];
-      const bLabel = pair.label || (players[pair.receiver] || players[1]).name;
-      const bNames = (pair.receivers || [pair.receiver]).map((k) => players[k]).filter(Boolean);
-      const diceRow = (dice.target || dice.duration) && window.Dice3D
-        ? '<div class="pm-dice-row" data-testid="kings-dice">'
-          + (dice.target ? dieCard("對象骰", bLabel, players.map((p) => p.name), "kings-die-target") : "")
-          + (dice.duration ? dieCard("時數骰", m.courtDuration, this.durationPool(), "kings-die-duration") : "")
-          + "</div>"
-        : "";
-      if (m.phase === "fate") {
-        return '<section class="screen pm-screen pm-play pm-fate" data-testid="kings-dice-roll">'
-          + '<div class="pm-frame pm-fate-card">'
-          + '<p class="pm-level-label">' + KG.esc(level) + "</p>"
-          + '<h1 class="pm-court-title pm-fate-text">擲骰中...</h1>'
-          + diceRow
-          + "</div></section>";
-      }
-      if (m.phase === "court") {
-        return '<section class="screen pm-screen pm-play" data-testid="kings-court">'
-          + '<div class="pm-frame pm-court">'
-          + '<p class="pm-level-label" data-testid="kings-court-level">' + KG.esc(level) + "</p>"
-          + '<h1 class="pm-court-title">群臣就位</h1>'
-          + '<div class="pm-court-grid">' + players.map((p, i) => this.courtAvatar(p, i)).join("") + "</div>"
-          + '<p class="pm-court-count" data-testid="kings-court-count">共 ' + players.length + " 位群臣</p>"
-          + "</div>"
-          + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="court-order" data-testid="kings-order">國王下令</button>'
-          + '<div class="pm-court-links">'
-          + '<button type="button" class="pm-back-link pm-back-setup" data-action="court-setup" data-testid="kings-back-setup">← 返回設定</button>'
-          + ((m.courtHistory || []).length ? '<button type="button" class="pm-back-link pm-history-link" data-action="court-history" data-testid="kings-history">典籍回顧</button>' : "")
-          + "</div>"
-          + "</section>";
-      }
       const b = players[pair.receiver] || players[1];
-      return '<section class="screen pm-screen pm-play" data-testid="kings-decree">'
-        + '<div class="pm-frame pm-decree-pair pm-reveal">'
-        + '<p class="pm-level-label">' + KG.esc(level) + "</p>"
-        + '<h1 class="pm-court-title">皇命已下</h1>'
-        + '<div class="pm-pair">' + this.courtAvatar(a, pair.doer, "is-doer") + '<span class="pm-arrow" aria-hidden="true">→</span>' + (bNames.length > 1 ? '<span class="pm-multi-receivers">' + bNames.map((p, k) => this.courtAvatar(p, k, "is-receiver")).join("") + "</span>" : this.courtAvatar(b, pair.receiver, "is-receiver")) + "</div>"
-        + '<p class="pm-pair-note" data-testid="kings-pair">' + KG.esc(a.name) + " 對 " + KG.esc(bLabel) + "</p>"
-        + (diceRow ? diceRow.replace('pm-reveal', '') : "")
-        + (dice.duration && m.courtDuration ? '<p class="pm-duration" data-testid="kings-duration">' + (/\d+\s*(秒|分鐘|分|下|次)/.test(m.courtTask || "") ? "建議時數" : "時數") + "：" + KG.esc(m.courtDuration) + "</p>" : "")
+      const bLabel = pair.label || b.name;
+      const bNames = (pair.receivers || [pair.receiver]).map((k) => players[k]).filter(Boolean);
+      const dieCard = (label, value, options, testid) => '<div class="hot-die-card d3-hot pm-die' + (rolling ? " is-tumbling" : "") + (active ? "" : " is-idle") + '" data-testid="' + testid + '" data-keep="' + testid + '" title="' + e(label) + '">'
+        + Dice3D.dieHtml({ kind: "text", text: active ? (value || "？") : "？", options: active ? options : ["？"], rolling, label: label + "：" + (active ? (value || "") : "尚未擲骰") })
+        + "</div>";
+      const hasDice = (dice.target || dice.duration) && window.Dice3D;
+      const diceRow = '<div class="pm-dice-row stable-dice" data-keep="dice" data-testid="kings-dice">'
+        + (hasDice
+          ? (dice.target ? dieCard("對象骰", bLabel, players.map((p) => p.name), "kings-die-target") : "")
+            + (dice.duration ? dieCard("時數骰", m.courtDuration, this.durationPool(), "kings-die-duration") : "")
+          : '<p class="stable-placeholder">本次未使用骰子</p>')
+        + "</div>";
+      const title = rolling ? "擲骰中…" : revealed ? "皇命已下" : "群臣就位";
+      const people = revealed
+        ? '<div class="pm-pair">' + this.courtAvatar(a, pair.doer, "is-doer") + '<span class="pm-arrow" aria-hidden="true">→</span>'
+          + (bNames.length > 1 ? '<span class="pm-multi-receivers">' + bNames.map((p, k) => this.courtAvatar(p, k, "is-receiver")).join("") + "</span>" : this.courtAvatar(b, pair.receiver, "is-receiver")) + "</div>"
+        : '<div class="pm-court-grid">' + players.map((p, i) => this.courtAvatar(p, i)).join("") + "</div>";
+      const targetLine = a.name + " 對 " + bLabel;
+      const duration = dice.duration && m.courtDuration ? m.courtDuration : "";
+      const summary = revealed
+        ? '<p class="stable-summary pm-pair-note" data-testid="kings-pair" title="' + e(targetLine + (duration ? " · " + duration : "")) + '"><span class="stable-summary-text">' + e(targetLine) + "</span>"
+          + (duration ? '<span class="stable-summary-duration" data-testid="kings-duration"> · ' + e(duration) + "</span>" : "") + "</p>"
+        : '<p class="stable-summary" data-testid="kings-court-count">' + (rolling ? "骰子決定中…" : "共 " + players.length + " 位群臣") + "</p>";
+      const testid = rolling ? "kings-dice-roll" : revealed ? "kings-decree" : "kings-court";
+      const action = revealed ? "court-done" : "court-order";
+      const buttonId = rolling ? "kings-rolling" : revealed ? "kings-done" : "kings-order";
+      const buttonText = rolling ? "擲骰中…" : revealed ? "完成任務" : "國王下令";
+      return '<section class="screen pm-screen pm-play stable-play" data-stable-game="kings" data-keep="screen" data-state="' + m.phase + '" data-testid="' + testid + '">'
+        + '<div class="pm-frame stable-frame" data-keep="frame" data-testid="stable-stage">'
+        + '<div class="stable-heading"><h1 class="pm-court-title">' + title + '</h1><p class="pm-level-label" data-testid="kings-court-level">' + e(level) + "</p></div>"
+        + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people">' + people + "</div></div>"
+        + '<div class="stable-summary-slot">' + summary + "</div>"
+        + diceRow
+        + '<div class="stable-task pm-decree" data-keep="task" data-testid="stable-task">'
+        + '<div class="stable-task-scroll" tabindex="0" aria-label="聖旨">'
+        + (revealed
+          ? '<p class="pm-decree-text" data-testid="kings-task">「' + e(m.courtTask || "") + "」</p>"
+          : '<p class="pm-decree-text stable-placeholder">' + (rolling ? "正在抽取聖旨…" : "按國王下令抽聖旨") + "</p>")
         + "</div>"
-        + '<div class="pm-frame pm-decree pm-reveal">'
-        + '<p class="pm-decree-kicker">聖旨</p>'
-        + '<p class="pm-decree-text" data-testid="kings-task">「' + KG.esc(m.courtTask || "") + '」</p>'
-        + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>'
-        + "</div>"
-        + '<button type="button" class="pm-btn pm-btn-primary pm-start" data-action="court-done" data-testid="kings-done">完成任務</button>'
-        + '<button type="button" class="pm-quiet-link" data-action="court-skip" data-testid="kings-skip">略過／罰喝一杯</button>'
-        + "</section>";
+        + '<p class="partner-alt-note"' + (revealed ? ' data-testid="partner-alt-note"' : ' aria-hidden="true" style="visibility:hidden"') + '>⚠️ 若無法配合內容，可改與伴侶執行</p>'
+        + "</div></div>"
+        + '<button type="button" class="pm-btn pm-btn-primary pm-start stable-primary" data-keep="primary" data-stable-primary data-action="' + action + '" data-testid="' + buttonId + '"' + (rolling ? " disabled" : "") + ">" + buttonText + "</button>"
+        + '<div class="pm-court-links stable-secondary" data-keep="secondary">'
+        + '<button type="button" class="pm-back-link pm-back-setup" data-action="court-setup" data-testid="kings-back-setup">← 返回設定</button>'
+        + '<button type="button" class="pm-back-link pm-history-link" data-action="court-history" data-testid="kings-history"' + ((m.courtHistory || []).length ? "" : " disabled") + ">典籍回顧</button>"
+        + '<button type="button" class="pm-back-link pm-skip-link" data-action="court-skip" data-testid="kings-skip"' + (revealed ? "" : " disabled") + ">略過／罰喝</button>"
+        + "</div></section>";
     },
 
     html() {

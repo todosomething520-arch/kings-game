@@ -591,25 +591,14 @@
         const res = game.task.hotResult || null;
         const special = FlyRules.pathSpecialIndex(game, game.task.cell);
         const picked = game.task.punishMode === "chance" || game.task.punishMode === "destiny";
+        const choosing = special < 0 && !picked;
         const modeKey = game.task.punishMode === "chance" ? "chance" : "destiny";
-        if (special < 0 && !picked) {
-          const orig = FlyRules.pathRegularNumber(game, game.task.cell) - 1;
-          return `<section class="fly-banner fly-hot-banner fly-choose-banner" data-testid="fly-banner" data-choose="1">
-            <div class="hot-badges">
-              <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
-              <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">第 ${orig + 1} 格 · ${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–17 格", "18–33 格", "34–50 格"][tier]}）</span>
-            </div>
-            <p class="choose-prompt" data-testid="choose-prompt">請選擇處罰方式</p>
-            <div class="punish-choice" data-testid="punish-switch">
-              <button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="destiny" data-testid="punish-destiny"><b>✨ 天意</b><small>揭曉此格原始處罰＋對象＆時數骰</small></button>
-              <button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="chance" data-testid="punish-chance"><b>🎲 機率</b><small>啟動四顆命運骰子隨機組合</small></button>
-            </div>
-          </section>`;
-        }
+        const orig = FlyRules.pathRegularNumber(game, game.task.cell) - 1;
         const spinA = this.hotSpin === "all" || this.hotSpin === "action";
         const spinT = this.hotSpin === "all" || this.hotSpin === "target";
         const spinP = this.hotSpin === "all" || this.hotSpin === "part";
         const spinD = this.hotSpin === "all" || this.hotSpin === "duration";
+        const rolling = Boolean(this.hotSpin);
         const hotDie = (which, label, value, face, spinning, testid) => {
           const tierPool = (game.hotPools && game.hotPools[tier]) || {};
           let options = [];
@@ -618,55 +607,63 @@
           else if (which === "duration") options = tierPool.durations || [];
           else options = game.players.map((player) => player.nickname || "").filter(Boolean);
           const shown = value || "？";
-          return '<button type="button" class="hot-die-card d3-hot ' + (spinning ? "is-tumbling" : "") + '" data-action="fly-hot-roll" data-which="' + which + '" data-testid="' + testid + '">'
+          return '<button type="button" class="hot-die-card d3-hot ' + (spinning ? "is-tumbling" : (res ? "" : "is-idle")) + '" data-action="fly-hot-roll" data-which="' + which + '" data-testid="' + testid + '" aria-label="' + KG.esc(label + "：" + (value || "點我抽")) + '" title="' + KG.esc(label) + '">'
             + Dice3D.dieHtml({ kind: "text", text: shown, options, rolling: spinning, label: label + "：" + shown })
-            + '<small>' + label + '</small>'
-            + '<b>' + KG.esc(value || "點我抽") + '</b>'
             + '</button>';
         };
         const targetDie = hotDie("target", "對象骰", res?.targetName, res?.targetFace, spinT, "hot-die-target");
         const durationDie = hotDie("duration", "時數骰", res?.duration, res?.durationFace, spinD, "hot-die-duration");
-        const chanceDice = '<div class="hot-dice-grid" data-testid="hot-dice-grid">'
-            + hotDie("action", "動作骰", res?.action, res?.actionFace, spinA, "hot-die-action")
-            + targetDie
-            + hotDie("part", "部位骰", res?.part, res?.partFace, spinP, "hot-die-part")
-            + durationDie
-          + '</div>';
-        const pairDice = '<div class="hot-dice-grid hot-dice-pair" data-testid="hot-dice-pair">' + targetDie + durationDie + '</div>';
-        const switcher = special >= 0 ? "" : `<p class="punish-locked" data-testid="punish-locked">${modeKey === "chance" ? "🎲 機率" : "✨ 天意"}</p>`;
         const showChance = special < 0 && modeKey === "chance";
-        const taskLine = showChance ? "" : `<p class="destiny-task" data-testid="destiny-task">${KG.esc(game.task.text)}</p>`;
-        return `<section class="fly-banner fly-hot-banner ${special >= 0 ? "is-special-banner" : ""}" data-testid="fly-banner">
-          ${switcher}
-          <p class="eyebrow">${special >= 0 ? "⭐ 特別處罰" : KG.esc(modeKey === "chance" ? "機率・四骰" : "天意・原始處罰")}</p>
-          <div class="hot-badges">
-            <span class="hot-badge hot-mover" data-testid="fly-task-who">莊家：${KG.esc(moverName)}</span>
-            <span class="hot-badge hot-tier-badge tier-${tier}" data-testid="hot-tier-badge">${tierInfo.name}（${FlyRules.isHotDiceMode(game.mode) ? tierInfo.range : ["1–17 格", "18–33 格", "34–50 格"][tier]}）${tierInfo.subtitle}</span>
-          </div>
-          ${taskLine}
-          ${showChance ? chanceDice : pairDice}
-          <div class="hot-result-box ${res ? "is-ready" : ""}" data-testid="hot-result">
-            ${res ? KG.esc(res.sentence) : (showChance ? "點擊下方按鈕同時擲四顆骰子，或單點任一骰子重抽" : "點擊下方按鈕擲對象骰與時數骰，或單點任一骰子重抽")}
-          </div>
-          <button type="button" class="btn btn-primary hot-roll-btn" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">${showChance ? "🎲 同時擲四顆骰子" : "🎲 擲對象＆時數骰"}</button>
-          <p class="fine">對方說停就停。點擊單顆骰子可單獨重抽。</p>
-          <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
-          <div class="hot-actions-row">
-            <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
-            <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
-          </div>
-        </section>`;
+        const area = choosing
+          ? '<div class="stable-dice stable-choice-area" data-testid="punish-switch">'
+            + '<button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="destiny" data-testid="punish-destiny"><b>✨ 天意</b><small>揭曉此格原始處罰＋對象＆時數骰</small></button>'
+            + '<button type="button" class="punish-card" data-action="fly-punish-mode" data-mode="chance" data-testid="punish-chance"><b>🎲 機率</b><small>啟動四顆命運骰子隨機組合</small></button></div>'
+          : showChance
+            ? '<div class="hot-dice-grid stable-dice stable-four" data-testid="hot-dice-grid">'
+              + hotDie("action", "動作骰", res?.action, res?.actionFace, spinA, "hot-die-action")
+              + targetDie
+              + hotDie("part", "部位骰", res?.part, res?.partFace, spinP, "hot-die-part")
+              + durationDie + '</div>'
+            : '<div class="hot-dice-grid stable-dice hot-dice-pair" data-testid="hot-dice-pair">' + targetDie + durationDie + '</div>';
+        let primary;
+        if (choosing) primary = '<button type="button" class="pm-btn pm-btn-primary stable-primary" data-stable-primary disabled>請選擇處罰方式</button>';
+        else if (rolling) primary = '<button type="button" class="pm-btn pm-btn-primary stable-primary" data-stable-primary data-testid="hot-roll-all" disabled>擲骰中…</button>';
+        else if (!res) primary = '<button type="button" class="pm-btn pm-btn-primary stable-primary hot-roll-btn" data-stable-primary data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">' + (showChance ? "🎲 同時擲四顆骰子" : "🎲 擲對象＆時數骰") + '</button>';
+        else primary = '<button type="button" class="pm-btn pm-btn-primary stable-primary" data-stable-primary data-action="fly-done" data-testid="fly-done">完成任務</button>';
+        const secondary = res && !rolling
+          ? '<button type="button" data-action="fly-hot-roll" data-which="all" data-testid="hot-roll-all">重新擲骰</button>'
+          : '<button type="button" data-action="fly-done" data-testid="fly-done"' + (rolling ? " disabled" : "") + '>完成任務</button>';
+        const summary = res && !rolling
+          ? [res.targetName, res.duration].filter(Boolean).join(" · ")
+          : (rolling ? "擲骰中…" : choosing ? "請選擇處罰方式" : "點擊下方按鈕擲骰，或單點任一骰子");
+        const task = showChance
+          ? '<p class="pm-decree-text ' + (res && !rolling ? "" : "stable-placeholder") + '" data-testid="hot-result">' + KG.esc(res && !rolling ? res.sentence : "擲骰後顯示處罰內容") + '</p>'
+          : '<p class="pm-decree-text destiny-task" data-testid="destiny-task">' + KG.esc(choosing ? "選擇天意或機率，抽取處罰" : game.task.text) + '</p>'
+            + (res && !rolling && res.sentence && res.sentence !== game.task.text ? '<p class="stable-extra" data-testid="hot-result">' + KG.esc(res.sentence) + '</p>' : "");
+        return '<section class="fly-banner fly-hot-banner stable-fly ' + (special >= 0 ? "is-special-banner" : "") + (choosing ? " fly-choose-banner" : "") + '" data-testid="fly-banner"' + (choosing ? ' data-choose="1"' : "") + '>'
+          + '<div class="stable-heading"><h1 class="pm-court-title">' + (special >= 0 ? "⭐ 特別處罰" : choosing ? "飛行棋處罰" : showChance ? "🎲 機率・四骰" : "✨ 天意") + '</h1>'
+          + '<span class="hot-badge hot-tier-badge tier-' + tier + '" data-testid="hot-tier-badge">第 ' + (orig + 1) + ' 格 · ' + KG.esc(tierInfo.name) + '</span></div>'
+          + '<div class="stable-fly-person" data-testid="fly-task-who">莊家：' + KG.esc(moverName) + '</div>'
+          + '<div class="stable-summary-slot"><p class="stable-summary" title="' + KG.esc(summary) + '"><span class="stable-summary-text">' + KG.esc(summary) + '</span></p></div>'
+          + area
+          + '<div class="stable-task" data-testid="stable-task"><div class="stable-task-scroll" tabindex="0">' + task + '</div>'
+          + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
+          + primary
+          + '<div class="stable-secondary stable-two">' + secondary
+          + '<button type="button" data-action="fly-skip-task" data-testid="fly-skip-task"' + (rolling ? " disabled" : "") + '>略過／罰喝</button></div>'
+          + '</section>';
       }
-      return `<section class="fly-banner" data-testid="fly-banner">
-        <p class="eyebrow">${KG.esc(mode.banner || "任務")}</p>
-        <p class="task-who" data-testid="fly-task-who">${KG.esc(game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName)}</p>
-        <p class="command-text">${KG.esc(game.task.text)}</p>
-        ${FlyRules.hasPartnerDice(game.mode) && !FlyRules.diceActive(game) ? this.partnerHtml(game, true) : ""}
-        <p class="fine">對方說停就停。完成任務後點擊［擲骰］繼續。</p>
-        <p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p>
-        <button type="button" class="btn btn-primary" data-action="fly-done" data-testid="fly-done">完成任務</button>
-        <button type="button" class="btn btn-ghost" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝一杯</button>
-      </section>`;
+      const mover = game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName;
+      return '<section class="fly-banner stable-fly" data-testid="fly-banner">'
+        + '<div class="stable-heading"><h1 class="pm-court-title">' + KG.esc(mode.banner || "任務") + '</h1></div>'
+        + '<div class="stable-fly-person" data-testid="fly-task-who">' + KG.esc(mover) + '</div>'
+        + '<div class="stable-summary-slot"><p class="stable-summary">對方說停就停</p></div>'
+        + '<div class="stable-fly-middle">' + (FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, true) : '<span class="stable-fly-symbol" aria-hidden="true">✈️</span>') + '</div>'
+        + '<div class="stable-task"><div class="stable-task-scroll" tabindex="0"><p class="pm-decree-text command-text">' + KG.esc(game.task.text) + '</p></div>'
+        + '<p class="partner-alt-note" data-testid="partner-alt-note">⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
+        + '<button type="button" class="pm-btn pm-btn-primary stable-primary" data-stable-primary data-action="fly-done" data-testid="fly-done">完成任務</button>'
+        + '<div class="stable-secondary stable-two"><button type="button" data-action="fly-skip-task" data-testid="fly-skip-task">略過／罰喝</button></div>'
+        + '</section>';
     },
     bulkHtml() {
       if (!this.bulkOpen) return "";

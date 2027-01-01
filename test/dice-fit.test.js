@@ -287,7 +287,7 @@ test("dice remain fully visible throughout rolling and at rest in every game", a
             Bald.targetRolling = mode === "destiny" && rolling;
             App.repaint();
           }, { mode, rolling });
-          await sample("bald " + mode + " " + (rolling ? "rolling" : "rest"), '[data-testid="bald-q-punish"]', rolling);
+          await sample("bald " + mode + " " + (rolling ? "rolling" : "rest"), (mode === "chance" ? '[data-testid="bald-q-four"]' : '[data-testid="bald-q-dice-row"]'), rolling);
         }
       }
 
