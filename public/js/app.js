@@ -1423,6 +1423,7 @@
   async function refreshMe() {
     const res = await fetch("/api/me", { credentials: "same-origin" });
     const data = await res.json();
+    if (res.status === 503 && data.error) KG.toast(data.error);
     app.user = data.user || null;
     app.isAdmin = false;
     if (app.user) {

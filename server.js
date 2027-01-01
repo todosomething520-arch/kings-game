@@ -8,6 +8,7 @@ import { Server } from "socket.io";
 import QRCode from "qrcode";
 import { createStore, GameError, normalizeCode } from "./lib/game.js";
 import { createAuth } from "./lib/auth.js";
+import { createUserStore, USER_STORE_MESSAGE } from "./lib/user-store.js";
 import { appBaseUrl, createOAuth } from "./lib/oauth.js";
 import { createTodStore, TodError } from "./lib/tod.js";
 import { createFlyStore, FlyError } from "./lib/flychess.js";
@@ -27,7 +28,21 @@ export function createServerApp(options = {}) {
   const store = createStore();
   const tod = createTodStore();
   const fly = createFlyStore();
-  const auth = createAuth({ dataDir: options.dataDir, secret: options.sessionSecret });
+  const authEnv = options.env || process.env;
+  const userStore = options.userStore || (authEnv.OFFICIAL_STORE_URL && authEnv.OFFICIAL_STORE_MEMORY !== "1"
+    ? createUserStore({
+      baseUrl: String(authEnv.OFFICIAL_STORE_URL).replace(/\/content\/?$/, ""),
+      secret: authEnv.OFFICIAL_STORE_SECRET,
+      fetchImpl: options.storeFetchImpl || fetch,
+    })
+    : null);
+  const auth = createAuth({
+    dataDir: options.dataDir,
+    secret: options.sessionSecret,
+    userStore,
+    cacheMs: options.userCacheMs ?? 20000,
+    secureCookies: authEnv.NODE_ENV === "production",
+  });
   const oauth = createOAuth({
     secret: options.sessionSecret || process.env.SESSION_SECRET,
     env: options.env || process.env,
@@ -37,6 +52,24 @@ export function createServerApp(options = {}) {
   const graceTimers = new Map();
 
   app.disable("x-powered-by");
+  app.use(async (req, res, next) => {
+    if (!auth.remote || !req.headers.cookie || req.path === "/api/logout" || req.path === "/health" || req.path.startsWith("/socket.io/")) return next();
+    if (/^\/(js|css|img|images|assets|fonts|icons|sounds|audio|media)\//.test(req.path)) return next();
+    let state;
+    try {
+      state = await auth.preload(req.headers.cookie);
+    } catch {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Retry-After", "10");
+      if (req.path.startsWith("/api/")) {
+        res.status(503).json({ ok: false, error: USER_STORE_MESSAGE });
+      } else {
+        res.status(503).type("html").send('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>請稍後再試</title><body style="font-family:sans-serif;padding:24px"><h1>請稍後再試</h1><p>' + USER_STORE_MESSAGE + '</p><p><a href="">重新載入</a></p></body></html>');
+      }
+      return;
+    }
+    auth.runWithUser(state, next);
+  });
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "1mb" }));
 
@@ -55,25 +88,26 @@ export function createServerApp(options = {}) {
   }
 
   app.get("/api/me", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
     const user = auth.userFromCookie(req.headers.cookie);
     res.json({ ok: true, user });
   });
 
-  app.post("/api/register", refuseCrossSite, (req, res) => {
+  app.post("/api/register", refuseCrossSite, async (req, res) => {
     try {
-      const user = auth.register(req.body || {});
+      const user = await auth.register(req.body || {});
       sendUser(res, user, req);
     } catch (err) {
-      res.status(400).json({ ok: false, error: err.message || "註冊失敗" });
+      res.status(err.code === "USER_STORE_UNAVAILABLE" ? 503 : 400).json({ ok: false, error: err.message || "註冊失敗" });
     }
   });
 
-  app.post("/api/login", refuseCrossSite, (req, res) => {
+  app.post("/api/login", refuseCrossSite, async (req, res) => {
     try {
-      const user = auth.login(req.body || {});
+      const user = await auth.login(req.body || {});
       sendUser(res, user, req);
     } catch (err) {
-      res.status(400).json({ ok: false, error: err.message || "登入失敗" });
+      res.status(err.code === "USER_STORE_UNAVAILABLE" ? 503 : 400).json({ ok: false, error: err.message || "登入失敗" });
     }
   });
 
@@ -82,17 +116,17 @@ export function createServerApp(options = {}) {
     res.json({ ok: true });
   });
 
-  app.patch("/api/me", refuseCrossSite, (req, res) => {
+  app.patch("/api/me", refuseCrossSite, async (req, res) => {
     const user = auth.userFromCookie(req.headers.cookie);
     if (!user) {
       res.status(401).json({ ok: false, error: "請先登入" });
       return;
     }
     try {
-      const next = auth.updateNickname(user.id, req.body?.nickname);
+      const next = await auth.updateNickname(user.id, req.body?.nickname);
       res.json({ ok: true, user: next });
     } catch (err) {
-      res.status(400).json({ ok: false, error: err.message || "沒能改暱稱" });
+      res.status(err.code === "USER_STORE_UNAVAILABLE" ? 503 : 400).json({ ok: false, error: err.message || "沒能改暱稱" });
     }
   });
 
@@ -114,7 +148,7 @@ export function createServerApp(options = {}) {
     try {
       const payload = await oauth.verifyGoogleCredential(req.body?.credential);
       console.log(`[login] provider=google subject=${payload.sub} nickname=${payload.name || ""}`);
-      const user = auth.findOrCreateExternalUser({
+      const user = await auth.findOrCreateExternalUser({
         provider: "google",
         subject: payload.sub,
         nickname: payload.name || payload.email?.split("@")[0] || "Google玩家",
@@ -122,7 +156,7 @@ export function createServerApp(options = {}) {
       });
       sendUser(res, user, req);
     } catch (err) {
-      res.status(400).json({ ok: false, error: err.message || "Google 登入沒完成" });
+      res.status(err.code === "USER_STORE_UNAVAILABLE" ? 503 : 400).json({ ok: false, error: err.message || "Google 登入沒完成" });
     }
   });
 
@@ -162,7 +196,7 @@ export function createServerApp(options = {}) {
       const body = await exchanged.json();
       if (!exchanged.ok || !body?.ok || !body.user?.id) throw new Error("OB 登入沒完成");
       console.log(`[login] provider=ob subject=${body.user.id} nickname=${body.user.display_name || body.user.username || ""}`);
-      const user = auth.findOrCreateExternalUser({
+      const user = await auth.findOrCreateExternalUser({
         provider: "ob",
         subject: String(body.user.id),
         nickname: body.user.display_name || body.user.username,
@@ -171,7 +205,7 @@ export function createServerApp(options = {}) {
       finishLogin(req, res, user, saved.next);
     } catch (err) {
       console.error(err);
-      loginFail(res, "OB 登入沒完成，請再試一次");
+      loginFail(res, err.code === "USER_STORE_UNAVAILABLE" ? USER_STORE_MESSAGE : "OB 登入沒完成，請再試一次");
     }
   });
 
@@ -250,11 +284,11 @@ export function createServerApp(options = {}) {
         nickname = profile.displayName || "";
       }
       console.log(`[login] provider=line subject=${subject} nickname=${nickname}`);
-      const user = auth.findOrCreateExternalUser({ provider: "line", subject, nickname });
+      const user = await auth.findOrCreateExternalUser({ provider: "line", subject, nickname });
       finishLogin(req, res, user, saved.next);
     } catch (err) {
       console.error(err);
-      loginFail(res, "LINE 登入沒完成，請再試一次");
+      loginFail(res, err.code === "USER_STORE_UNAVAILABLE" ? USER_STORE_MESSAGE : "LINE 登入沒完成，請再試一次");
     }
   });
 
@@ -639,14 +673,19 @@ export function createServerApp(options = {}) {
 
   app.get(["/login", "/kings", "/truth", "/flychess", "/balddice", "/share", "/share/:id"], sendAppPage);
 
-  io.use((socket, next) => {
-    const user = auth.userFromCookie(socket.handshake.headers.cookie);
-    if (!user) {
-      next(new Error("請先登入"));
-      return;
+  io.use(async (socket, next) => {
+    try {
+      const state = auth.remote ? await auth.preload(socket.handshake.headers.cookie) : null;
+      const user = state ? (state.user ? auth.publicUser(state.user) : null) : auth.userFromCookie(socket.handshake.headers.cookie);
+      if (!user) {
+        next(new Error("請先登入"));
+        return;
+      }
+      socket.data.user = user;
+      next();
+    } catch {
+      next(new Error(USER_STORE_MESSAGE));
     }
-    socket.data.user = user;
-    next();
   });
 
   function broadcast(room) {
@@ -700,7 +739,17 @@ export function createServerApp(options = {}) {
         if (typeof event !== "string") return next();
         const state = await visibilityState();
         if (!state.hidden.length) return next();
-        const account = auth.accountFromCookie(socket.handshake.headers.cookie);
+        let account;
+        try {
+          if (auth.remote) {
+            const loaded = await auth.preload(socket.handshake.headers.cookie);
+            account = auth.runWithUser(loaded, () => auth.accountFromCookie(socket.handshake.headers.cookie));
+          } else account = auth.accountFromCookie(socket.handshake.headers.cookie);
+        } catch {
+          const ack = packet[packet.length - 1];
+          if (typeof ack === "function") ack({ ok: false, error: USER_STORE_MESSAGE });
+          return;
+        }
         if (account && isAdminAccount(account, admins)) return next();
         const hidden = new Set(state.hidden);
         const [prefix, act] = event.split(":");

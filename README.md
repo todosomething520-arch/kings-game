@@ -15,7 +15,7 @@ npm start
 
 瀏覽器打開 [http://localhost:4721](http://localhost:4721)。服務會聽 `0.0.0.0` 和 `PORT`（沒設定時是 4721）。
 
-帳號存在 `data/users.json`。若設定了 `DATA_DIR`，就改存在那個資料夾。沒設 `SESSION_SECRET` 時，這次啟動會用暫時密鑰，重開後要重新登入，帳號本身還在。
+正式環境設定 OFFICIAL_STORE_URL 與 OFFICIAL_STORE_SECRET 後，帳號會透過 Worker（worker/worker.js）存在 Cloudflare D1 的 ob-party-official。未設定時，帳號存在 `data/users.json`。若設定了 `DATA_DIR`，就改存在那個資料夾。沒設 `SESSION_SECRET` 時，這次啟動會用暫時密鑰，重開後要重新登入，帳號本身還在。
 
 登入頁本來就能用帳號密碼。快速登入要另外設定，沒設定的按鈕不會出現：
 
