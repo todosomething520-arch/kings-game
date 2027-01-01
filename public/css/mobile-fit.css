@@ -1,0 +1,115 @@
+
+/* Site-wide mobile fit. Clip keeps sticky headers working. */
+:where(html, body, .stage, #view) {
+  overflow-x: hidden;
+}
+@supports (overflow: clip) {
+  :where(html, body, .stage, #view) {
+    overflow-x: clip;
+  }
+}
+html {
+  max-width: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body, .stage, #view {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.topbar { max-width: 100%; min-width: 0; }
+#view .screen, #view .screen > * { min-width: 0; max-width: 100%; }
+#view .screen, .modal-card { overflow-wrap: anywhere; }
+.pm-screen, .pm-frame, .pm-block, .pm-player, .pm-roster { min-width: 0; max-width: 100%; }
+.pm-player { grid-template-columns: 36px minmax(0, 1fr) auto; }
+.pm-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pm-level, .pm-gear-level { min-width: 0; }
+.pm-gear-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pm-gear { flex: 0 0 auto; }
+.pm-play-chrome .pm-back-pill { flex: 0 0 auto; }
+
+.pm-pair { flex-wrap: wrap; width: 100%; min-width: 0; gap: 10px; }
+.pm-person { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.pm-person-name { max-width: 100%; }
+.pm-arrow { flex: 0 0 auto; }
+.pm-multi-receivers { flex: 1 1 120px; min-width: 0; max-width: 100%; }
+.pm-multi-receivers .pm-person, .pm-multi-receivers .pm-person .pm-person-name { width: 60px; max-width: 100%; }
+.pm-court-links { flex-wrap: wrap; gap: 8px; }
+
+.pm-dice-row, .hot-dice-grid, .bald-q-dice-row, .bald-q-four {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.pm-dice-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-top: 8px; }
+.pm-dice-row > .pm-die:only-child { grid-column: 1 / -1; justify-self: center; width: calc(50% - 5px); }
+.hot-die-card, .bald-text-die, .dice-3d, .pm-dice-row {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+@supports (overflow: clip) {
+  .hot-die-card, .bald-text-die, .dice-3d, .pm-dice-row {
+    overflow-x: clip;
+  }
+}
+.hot-die-card b, .bald-text-die b, .pm-pair-note, .pm-duration, .pm-decree-text, .pm-history-list li {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.d3-text.len-xl { font-size: 11px; letter-spacing: 0; line-height: 1.05; }
+.pm-die.d3-hot { padding-top: 24px; justify-content: flex-start; box-sizing: border-box; }
+.pm-die .d3-text { max-height: 100%; overflow: hidden; }
+.obhot-bar { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.obhot-bar-info { min-width: 0; }
+
+/* Prevent iOS from zooming when a form control receives focus. */
+html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html body select,
+html body textarea {
+  font-size: 16px !important;
+  max-width: 100%;
+}
+html body .code-input { font-size: 2rem !important; }
+
+/* New version notice */
+#site-update-banner {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 1050;
+  width: auto;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 170, 255, .65);
+  border-radius: 14px;
+  background: #241433;
+  color: #fff7fb;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#site-update-banner strong { display: block; font-size: 15px; }
+#site-update-banner p { margin: 3px 0; overflow-wrap: anywhere; }
+#site-update-banner .site-update-how { white-space: nowrap; font-size: clamp(10px, 3.05vw, 13px); }
+#site-update-banner .site-update-actions { display: flex; gap: 8px; margin-top: 8px; }
+#site-update-banner button { flex: 1; min-height: 38px; border-radius: 10px; border: 1px solid rgba(214,170,255,.45); background: #2d1b40; color: #fff; font-size: 14px; }
+#site-update-banner .site-update-now { background: #c8327a; border-color: #ff7ab8; }
+#site-update-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #ffd166;
+  border: 1px solid #fff7fb;
+  align-self: center;
+}
+#site-update-banner[hidden] { display: none; }
+@media (max-width: 430px) {
+  .cs-panel { width: 100%; }
+}

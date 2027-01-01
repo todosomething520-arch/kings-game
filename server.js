@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 import express from "express";
 import { addSocialMeta } from "./lib/social-meta.js";
 import fs from "node:fs";
@@ -30,6 +31,21 @@ import { authorHash, authorKeyOf, cleanShareText, createShareStore, LIMITS, newI
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/;
+
+
+const BUILD_STARTED = String(Date.now());
+let cachedBuildId = "";
+function appBuildId() {
+  if (cachedBuildId) return cachedBuildId;
+  let id = process.env.RENDER_GIT_COMMIT || "";
+  if (!id) {
+    try {
+      id = execFileSync("git", ["rev-parse", "HEAD"], { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch { id = ""; }
+  }
+  cachedBuildId = id || BUILD_STARTED;
+  return cachedBuildId;
+}
 
 export function createServerApp(options = {}) {
   const app = express();
@@ -1478,10 +1494,18 @@ export function createServerApp(options = {}) {
     const pageAccount = auth.accountFromCookie(req.headers.cookie);
     const pageUnlocks = pageAccount ? await userUnlocks.keysFor(pageAccount.id) : [];
     const initial = JSON.stringify({ hidden: state.hidden, locked: state.locked, unlocks: pageUnlocks, admin }).replace(/</g, "\\u003c");
+    const build = options.buildId ? options.buildId() : appBuildId();
+    const safeBuild = build.replace(/[&<>"']/g, "");
     const html = addSocialMeta(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), req.path)
-      .replace("</head>", "<script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
+      .replace(/(<(?:script|link)\b[^>]*?\s(?:src|href)="\/(?:js|css)\/[^"?#]+)(?:\?([^"#]*))?(")/g, (_m, start, query, end) => start + "?build=" + encodeURIComponent(safeBuild) + end)
+      .replace("</head>", "<meta name=\"app-build\" content=\"" + safeBuild + "\"><script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
     res.type("html").send(html);
   }
+  app.get("/version.json", (_req, res) => {
+    res.set({ "Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache", "Expires": "0" });
+    res.json({ build: options.buildId ? options.buildId() : appBuildId() });
+  });
+
   app.get("/", sendAppPage);
   app.get("/index.html", sendAppPage);
 
