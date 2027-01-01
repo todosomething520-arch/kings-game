@@ -2,17 +2,35 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
+import net from "node:net";
+import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import { chromium } from "/usr/local/lib/pnpm/5/.pnpm/playwright-core@1.59.1/node_modules/playwright-core/index.mjs";
 import { createServerApp } from "../server.js";
 import { encodeShare } from "../lib/flychess-share.js";
 
-async function start(env) {
+async function start(makeEnv) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kg-migrate-"));
+  const port = await new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); });
+  });
+  const env = makeEnv ? makeEnv(port) : {};
   const runtime = createServerApp({ dataDir, sessionSecret: "migrate-secret", env });
-  await new Promise((r) => runtime.httpServer.listen(0, "127.0.0.1", r));
-  return { runtime, url: "http://127.0.0.1:" + runtime.httpServer.address().port };
+  await new Promise((r) => runtime.httpServer.listen(port, "127.0.0.1", r));
+  return { runtime, port, url: "http://127.0.0.1:" + port, oldUrl: "http://kings-game.onrender.com:" + port, newUrl: "http://partygame.ob-taiwan.com:" + port };
+}
+
+function getHost(app, p, host) {
+  return new Promise((resolve, reject) => {
+    http.get(app.url + p, { headers: { host } }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (c) => body += c);
+      res.on("end", () => resolve({ status: res.statusCode, body }));
+    }).on("error", reject);
+  });
 }
 
 async function seed(page, origin) {
@@ -21,15 +39,16 @@ async function seed(page, origin) {
 }
 
 test("old origin migrates localStorage to the new origin and keeps share links", async () => {
-  const newer = await start({});
-  const older = await start({ REDIRECT_TO: newer.url });
-  const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });
+  const app = await start((port) => ({ REDIRECT_OLD_HOST_TO: "http://partygame.ob-taiwan.com:" + port }));
+  const older = { url: app.oldUrl };
+  const newer = { url: app.newUrl };
+  const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--host-resolver-rules=MAP kings-game.onrender.com 127.0.0.1, MAP partygame.ob-taiwan.com 127.0.0.1"] });
   try {
-    assert.equal((await fetch(older.url + "/health")).status, 200);
-    assert.match(await (await fetch(older.url + "/kings")).text(), /已搬到新網址/);
-    assert.match(await (await fetch(older.url + "/admin")).text(), /已搬到新網址/);
-    assert.equal((await fetch(older.url + "/js/app.js")).status, 200);
-    assert.doesNotMatch(await (await fetch(newer.url + "/")).text(), /已搬到新網址/);
+    assert.equal((await fetch(app.url + "/health")).status, 200);
+    assert.match((await getHost(app, "/kings", "kings-game.onrender.com")).body, /已搬到新網址/);
+    assert.match((await getHost(app, "/admin", "kings-game.onrender.com")).body, /已搬到新網址/);
+    assert.equal((await getHost(app, "/js/app.js", "kings-game.onrender.com")).status, 200);
+    assert.doesNotMatch((await getHost(app, "/", "partygame.ob-taiwan.com")).body, /已搬到新網址/);
 
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -75,8 +94,10 @@ test("old origin migrates localStorage to the new origin and keeps share links",
     const code = await encodeShare({ v: 1, cat: "multi", name: "搬移分享", board: Array.from({ length: 50 }, () => ({ text: "任務", label: "" })), dice: true });
     const shareCtx = await browser.newContext();
     const sharePage = await shareCtx.newPage();
-    const reg = await shareCtx.request.post(newer.url + "/api/register", { data: { username: "migrateuser", password: "password123", nickname: "搬移" } });
+    const reg = await shareCtx.request.post(app.url + "/api/register", { data: { username: "migrateuser", password: "password123", nickname: "搬移" } });
     assert.equal(reg.status(), 200);
+    const cookies = (await shareCtx.cookies()).filter((c) => c.domain === "127.0.0.1");
+    await shareCtx.addCookies(cookies.map((c) => ({ ...c, domain: "partygame.ob-taiwan.com" })));
     await sharePage.goto(newer.url + "/");
     await sharePage.evaluate(() => localStorage.setItem("kings-game-adult-ok", "yes"));
     await seed(sharePage, older.url);
@@ -108,8 +129,7 @@ test("old origin migrates localStorage to the new origin and keeps share links",
     assert.equal(await big.evaluate(() => localStorage.getItem("kings-game-adult-ok")), "yes");
   } finally {
     await browser.close();
-    await older.runtime.close();
-    await newer.runtime.close();
+    await app.runtime.close();
   }
 });
 
@@ -117,4 +137,32 @@ test("migrate payload round-trips through deflate-raw", () => {
   const payload = JSON.stringify({ v: 1, items: { a: "測試" } });
   const packed = zlib.deflateRawSync(Buffer.from(payload));
   assert.equal(zlib.inflateRawSync(packed).toString(), payload);
+});
+
+test("redirect depends on host and env, and keeps excluded endpoints", async () => {
+  const enabled = await start(() => ({ REDIRECT_OLD_HOST_TO: "https://partygame.ob-taiwan.com" }));
+  const disabled = await start();
+  try {
+    for (const p of ["/", "/kings", "/admin"]) {
+      assert.match((await getHost(enabled, p, "kings-game.onrender.com")).body, /已搬到新網址/);
+      assert.doesNotMatch((await getHost(enabled, p, "partygame.ob-taiwan.com")).body, /已搬到新網址/);
+      assert.doesNotMatch((await getHost(disabled, p, "kings-game.onrender.com")).body, /已搬到新網址/);
+    }
+    for (const p of ["/health", "/api/me", "/auth/line", "/socket.io/?EIO=4&transport=polling", "/js/app.js", "/css/support.css", "/rooms/ABCD/qr", "/admin/sw.js"]) {
+      assert.doesNotMatch((await getHost(enabled, p, "kings-game.onrender.com")).body, /已搬到新網址/, p);
+    }
+  } finally {
+    await enabled.runtime.close();
+    await disabled.runtime.close();
+  }
+});
+
+test("OAuth callbacks stay on the custom domain before APP_URL changes", async () => {
+  const { appBaseUrl } = await import("../lib/oauth.js");
+  const req = (host) => ({ protocol: "https", get: () => host });
+  const env = { APP_URL: "https://kings-game.onrender.com" };
+  assert.equal(appBaseUrl(req("partygame.ob-taiwan.com"), env), "https://partygame.ob-taiwan.com");
+  assert.equal(appBaseUrl(req("kings-game.onrender.com"), env), "https://kings-game.onrender.com");
+  assert.equal(appBaseUrl(req("unknown.example"), env), "https://kings-game.onrender.com");
+  assert.equal(appBaseUrl(req("kings-game.onrender.com"), { APP_URL: "https://partygame.ob-taiwan.com" }), "https://partygame.ob-taiwan.com");
 });

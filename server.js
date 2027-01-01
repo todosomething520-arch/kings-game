@@ -74,9 +74,11 @@ export function createServerApp(options = {}) {
     auth.runWithUser(state, next);
   });
   // ===== Origin migration / redirect to the new site URL =====
-  // Set REDIRECT_TO (for example https://new-domain.example) on the OLD service only.
+  // Same service, two hosts: when REDIRECT_OLD_HOST_TO is set (for example https://partygame.ob-taiwan.com),
+  // page requests whose Host is the old onrender host get the migration/redirect page. Unset = no redirect.
+  const OLD_HOSTS = new Set(["kings-game.onrender.com"]);
   const redirectTo = (() => {
-    const raw = String((options.env || process.env).REDIRECT_TO || "").trim();
+    const raw = String((options.env || process.env).REDIRECT_OLD_HOST_TO || "").trim();
     if (!raw) return "";
     try {
       const u = new URL(raw);
@@ -95,9 +97,11 @@ export function createServerApp(options = {}) {
       const p = req.path;
       if (p === "/health" || p === "/migrate-import" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
       if (/\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
-      let host = "";
-      try { host = new URL(redirectTo).host; } catch {}
-      if (host && String(req.get("host") || "").toLowerCase() === host.toLowerCase()) return next();
+      const reqHost = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
+      if (!OLD_HOSTS.has(reqHost)) return next();
+      let targetHost = "";
+      try { targetHost = new URL(redirectTo).host.toLowerCase(); } catch {}
+      if (targetHost && targetHost === reqHost) return next();
       res.setHeader("Cache-Control", "no-store");
       res.status(200).type("html").send(redirectPageHtml);
     });
