@@ -287,8 +287,8 @@ html body .stable-task .task-action {
   padding-left: 2px;
   padding-right: 2px;
 }
-html body .stable-task .task-actions > .task-swap { grid-column: 1; justify-self: start; }
-html body .stable-task .task-actions > .task-level { grid-column: 3; justify-self: end; }
+html body .stable-task .task-actions > .task-action-placeholder { grid-column: 1; justify-self: start; display: block; visibility: hidden; pointer-events: none; }
+html body .stable-task .task-actions > .task-swap { grid-column: 3; justify-self: end; }
 html body .stable-task .task-actions > .task-title {
   grid-column: 2;
   box-sizing: border-box;
@@ -345,4 +345,76 @@ html body .stable-task > .partner-alt-note {
     letter-spacing: .2em;
     padding-left: .2em;
   }
+}
+
+/* Center every local game's stage title; the deck is shown in the top bar. */
+html body .stable-heading {
+  justify-content: center;
+  text-align: center;
+}
+html body .stable-heading .pm-court-title,
+html body .stable-heading h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+}
+html body .screen.stable-bald[data-stable-game="balddice-qingqu"] .stable-bald-top > .fly-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+html body .screen.stable-bald[data-stable-game="balddice-qingqu"] .stable-bald-top > .fly-top > b {
+  grid-column: 2;
+  max-width: 100%;
+  text-align: center;
+}
+html body .screen.stable-bald[data-stable-game="balddice-qingqu"] .stable-bald-top > .fly-top > span {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* The 飛行棋 popup covers the board's top bar, so repeat its level control here. */
+html body .stable-fly-person.fly-person-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+html body .fly-person-controls > .fly-person-name,
+html body .fly-person-controls > .fly-cell-info {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+html body .fly-person-controls > .fly-cell-info {
+  font-size: 11px;
+  font-weight: 500;
+  color: #d7c6e6;
+  text-align: left;
+}
+html body .fly-popup-level {
+  justify-self: end;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 3px;
+  border: 1px solid rgba(214,170,255,.4);
+  border-radius: 999px;
+  background: #30203f;
+  color: #ffe6a3;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+html body .stable-task .task-swap-icon {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-weight: 400;
 }

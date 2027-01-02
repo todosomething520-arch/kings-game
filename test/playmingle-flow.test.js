@@ -63,7 +63,8 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     await L("shell-level-lv2").click();
     await L("shell-play-kings").click();
     await L("kings-court").waitFor();
-    assert.equal(await L("kings-court-level").innerText(), "Lv2 曖昧");
+    assert.equal(await L("kings-court-level").count(), 0);
+    assert.match(await L("stable-level-bar").innerText(), /Lv2 曖昧/);
     assert.match(await L("pm-chip").innerText(), /第 1 回合 · Lv2 曖昧/);
     const header = await page.locator(".topbar").innerText();
     for (const bad of ["客服", "登出", "管理後台", "結束"]) assert.equal(header.includes(bad), false, "header has " + bad);
@@ -95,7 +96,8 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     await L("pm-adjust-level").click();
     await L("pm-level-obhot").click();
     await L("kings-court").waitFor();
-    assert.equal(await L("kings-court-level").innerText(), "OB熱門精選");
+    assert.equal(await L("kings-court-level").count(), 0);
+    assert.match(await L("obhot-bar").innerText(), /OB熱門精選/);
     assert.match(await L("pm-chip").innerText(), /OB熱門精選/);
     await L("kings-order").click();
     await L("kings-decree").waitFor({ timeout: 5000 });

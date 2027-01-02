@@ -61,9 +61,9 @@
       : game === "truth" ? (window.Tod?.solo?.card?.kind === "dare" ? "大冒險" : "真心話")
       : "處罰";
     return '<div class="task-actions" data-keep="task-actions">'
-      + '<button type="button" class="task-action task-swap" data-action="task-swap" data-game="' + game + '" data-testid="task-swap"' + disabled + '>換一題 🔄</button>'
+      + '<span class="task-action task-action-placeholder" data-testid="task-action-placeholder" aria-hidden="true"></span>'
       + '<p class="pm-decree-kicker task-title" data-testid="task-title">' + title + '</p>'
-      + '<button type="button" class="task-action task-level" data-action="task-level" data-game="' + game + '" data-testid="task-level" aria-haspopup="dialog"' + disabled + '>換等級 ⇅</button>'
+      + '<button type="button" class="task-action task-swap" data-action="task-swap" data-game="' + game + '" data-testid="task-swap"' + disabled + '>更換處罰 <span class="task-swap-icon" aria-hidden="true">🔄</span></button>'
       + '</div>';
   }
 

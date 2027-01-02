@@ -151,7 +151,7 @@
           const label = window.GameShell ? GameShell.levelLabel(game === "balddice-qingqu" ? "balddice" : game, id) : "";
           const barHtml = '<div class="obhot-bar stable-level-bar" data-testid="stable-level-bar">'
             + '<div class="obhot-bar-info"><span class="obhot-kicker">題庫</span><strong>' + esc(label) + '</strong></div>'
-            + '<button type="button" class="obhot-upgrade" data-action="pm-level-picker" data-testid="stable-bar-level">更換等級 ⇅</button></div>';
+            + '<button type="button" class="obhot-upgrade" data-action="pm-bar-level" data-testid="stable-bar-level" aria-haspopup="dialog">更換等級 ⇅</button></div>';
           screen.insertAdjacentHTML("afterbegin", barHtml);
         } else {
           const old = view.querySelector(".stable-level-bar");
@@ -169,7 +169,9 @@
       + '<div class="obhot-bar-info"><span class="obhot-kicker">OB熱門精選</span>'
       + '<strong data-testid="obhot-tier">恥度 Lv' + s.tier + '</strong>'
       + '<span class="obhot-count">' + (top ? "最高等級" : s.count + " / " + C.OBHOT_EVERY + " " + esc(ctx.unit || "題")) + '</span></div>'
-      + (top ? "" : '<button type="button" class="obhot-upgrade" data-obhot="manual"' + disabled + ' data-testid="obhot-manual">升級恥度 🔥</button>')
+      + (!ctx.remote
+        ? '<button type="button" class="obhot-upgrade" data-action="pm-bar-level" data-testid="stable-bar-level" aria-haspopup="dialog">更換等級 ⇅</button>'
+        : (top ? "" : '<button type="button" class="obhot-upgrade" data-obhot="manual"' + disabled + ' data-testid="obhot-manual">升級恥度 🔥</button>'))
       + '</div>';
     if (view) {
       const old = view.querySelector(".obhot-bar");

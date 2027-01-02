@@ -642,8 +642,13 @@
             + (res && !rolling && res.sentence && res.sentence !== game.task.text ? '<p class="stable-extra" data-testid="hot-result">' + KG.esc(res.sentence) + '</p>' : "");
         return '<section class="fly-banner fly-hot-banner stable-fly ' + (special >= 0 ? "is-special-banner" : "") + (choosing ? " fly-choose-banner" : "") + '" data-testid="fly-banner"' + (choosing ? ' data-choose="1"' : "") + '>'
           + '<div class="stable-heading"><h1 class="pm-court-title">' + (special >= 0 ? "⭐ 特別處罰" : choosing ? "飛行棋處罰" : showChance ? "🎲 機率・四骰" : "✨ 天意") + '</h1>'
-          + '<span class="hot-badge hot-tier-badge tier-' + tier + '" data-testid="hot-tier-badge">第 ' + (orig + 1) + ' 格 · ' + KG.esc(tierInfo.name) + '</span></div>'
-          + '<div class="stable-fly-person" data-testid="fly-task-who">莊家：' + KG.esc(moverName) + '</div>'
+          + '</div>'
+          + (this.mode === "solo"
+            ? '<div class="stable-fly-person fly-person-controls" data-testid="fly-task-who">'
+              + '<span class="fly-cell-info" data-testid="hot-tier-badge">第 ' + (orig + 1) + ' 格 · ' + KG.esc(tierInfo.name) + '</span>'
+              + '<span class="fly-person-name">莊家：' + KG.esc(moverName) + '</span>'
+              + '<button type="button" class="fly-popup-level" data-action="pm-bar-level" data-testid="fly-popup-level" aria-haspopup="dialog">更換等級 ⇅</button></div>'
+            : '<div class="stable-fly-person" data-testid="fly-task-who">莊家：' + KG.esc(moverName) + '</div>')
           + '<div class="stable-summary-slot"><p class="stable-summary" title="' + KG.esc(summary) + '"><span class="stable-summary-text">' + KG.esc(summary) + '</span></p></div>'
           + area
           + '<div class="stable-task" data-testid="stable-task">' + (this.mode === "solo" ? TaskActions.controls("flychess", TaskActions.ready("flychess")) : "") + '<div class="stable-task-scroll" tabindex="0">' + task + '</div>'
@@ -656,7 +661,9 @@
       const mover = game.players.find((player) => player.id === game.task.playerId)?.nickname || game.task.playerName;
       return '<section class="fly-banner stable-fly" data-testid="fly-banner">'
         + '<div class="stable-heading"><h1 class="pm-court-title">' + KG.esc(mode.banner || "任務") + '</h1></div>'
-        + '<div class="stable-fly-person" data-testid="fly-task-who">' + KG.esc(mover) + '</div>'
+        + (this.mode === "solo"
+          ? '<div class="stable-fly-person fly-person-controls" data-testid="fly-task-who"><span aria-hidden="true"></span><span class="fly-person-name">' + KG.esc(mover) + '</span><button type="button" class="fly-popup-level" data-action="pm-bar-level" data-testid="fly-popup-level" aria-haspopup="dialog">更換等級 ⇅</button></div>'
+          : '<div class="stable-fly-person" data-testid="fly-task-who">' + KG.esc(mover) + '</div>')
         + '<div class="stable-summary-slot"><p class="stable-summary">對方說停就停</p></div>'
         + '<div class="stable-fly-middle">' + (FlyRules.hasPartnerDice(game.mode) ? this.partnerHtml(game, true) : '<span class="stable-fly-symbol" aria-hidden="true">✈️</span>') + '</div>'
         + '<div class="stable-task" data-testid="stable-task">' + (this.mode === "solo" ? TaskActions.controls("flychess", TaskActions.ready("flychess")) : "") + '<div class="stable-task-scroll" tabindex="0"><p class="pm-decree-text command-text">' + KG.esc(game.task.text) + '</p></div>'

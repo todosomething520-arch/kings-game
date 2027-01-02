@@ -100,7 +100,7 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
         const selectors = [
           game === "flychess" ? '[data-testid="fly-banner"]' : '[data-testid="stable-stage"]',
           ".stable-task", "[data-stable-primary]", ".stable-secondary",
-          '[data-testid="task-swap"]', '[data-testid="task-level"]',
+          '[data-testid="task-swap"]', '[data-testid="task-action-placeholder"]',
         ];
         if (game !== "flychess") selectors.push("#pm-play-chrome", ".stable-dice");
         return {
@@ -128,8 +128,10 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
         logs.push(name);
       };
 
+      const levelButton = async () => (await L("fly-popup-level").count()) ? L("fly-popup-level") : L("stable-bar-level");
       const pick = async (id, { immediate = true, tier } = {}) => {
-        await L(immediate ? "task-level" : "pm-chip").click();
+        await (immediate ? await levelButton() : L("pm-chip")).click();
+        if (immediate) assert.equal((await (await levelButton()).innerText()).trim(), "更換等級 ⇅");
         await L("inplay-level-picker").waitFor();
         if (tier) {
           await L("pm-hot-tier-" + tier).click();
@@ -187,25 +189,25 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
       // 國王
       await start("kings", "lv1");
       assert.equal(await L("task-swap").isDisabled(), true);
-      assert.equal(await L("task-level").isDisabled(), true);
       const kings = await boxes("kings");
       await L("kings-order").click();
       await L("kings-dice-roll").waitFor();
       assert.equal(await L("task-swap").isDisabled(), true);
-      assert.equal(await L("task-level").isDisabled(), true);
       await check("kings", kings, "rolling");
       await L("kings-decree").waitFor();
       assert.equal(await L("task-swap").isEnabled(), true);
       const position = await page.evaluate(() => {
         const box = document.querySelector(".stable-task").getBoundingClientRect();
-        const a = document.querySelector('[data-testid="task-swap"]').getBoundingClientRect();
-        const b = document.querySelector('[data-testid="task-level"]').getBoundingClientRect();
+        const a = document.querySelector('[data-testid="task-action-placeholder"]').getBoundingClientRect();
+        const b = document.querySelector('[data-testid="task-swap"]').getBoundingClientRect();
         const text = document.querySelector(".stable-task-scroll").getBoundingClientRect();
         return { right: box.right - b.right, top: a.top - box.top, adjacent: b.left >= a.right && Math.abs(a.top - b.top) < 1, separate: text.top >= a.bottom };
       });
       assert.ok(position.right <= 16 && position.top <= 16 && position.adjacent && position.separate, JSON.stringify(position));
-      assert.equal((await L("task-swap").innerText()).trim(), "換一題 🔄");
-      assert.equal((await L("task-level").innerText()).trim(), "換等級 ⇅");
+      assert.equal((await L("task-swap").innerText()).trim(), "更換處罰 🔄");
+      assert.equal(await L("task-action-placeholder").isVisible(), false);
+      assert.equal(await L("task-level").count(), 0);
+      assert.equal((await page.locator(".stable-task").innerText()).includes("換一題"), false);
 
       const swapped = await swap("kings", kings);
       assert.ok(await page.evaluate(() => {
@@ -229,12 +231,35 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
       await change("kings", "lv2", kings);
       await change("kings", "obhot", kings, 3);
       await swap("kings", kings);
-      assert.equal(await L("obhot-manual").count(), 1);
+      assert.equal(await L("obhot-manual").count(), 0);
+      assert.equal((await L("obhot-bar").locator("button").innerText()).trim(), "更換等級 ⇅");
+      assert.match(await L("obhot-bar").locator(".obhot-count").innerText(), /\d+ \/ 15/);
+      if (!production) {
+        await page.evaluate(() => {
+          const m = Solo.model;
+          window.__savedHot = { hot: JSON.parse(JSON.stringify(m.obhot)), phase: m.phase };
+          m.obhot.count = OBHotCore.OBHOT_EVERY - 1;
+          OBHotUI.draw("kings", m.obhot);
+          m.phase = "reveal";
+          OBHotUI.sync();
+        });
+        assert.equal(await page.evaluate(() => Solo.model.obhot.pending), true);
+        await L("obhot-dialog").waitFor();
+        assert.match(await L("obhot-dialog").innerText(), /要升級恥度嗎/);
+        await page.evaluate(() => {
+          Solo.model.obhot = window.__savedHot.hot;
+          Solo.model.phase = window.__savedHot.phase;
+          delete window.__savedHot;
+          OBHotUI.sync();
+        });
+        await L("obhot-dialog").waitFor({state:"hidden"});
+      }
       await change("kings", "obhot", kings, 1);
       await change("kings", "obhot", kings, 4);
+      assert.equal((await L("obhot-bar").locator("button").innerText()).trim(), "更換等級 ⇅");
       await change("kings", "obhot", kings, 2);
 
-      await L("task-level").click();
+      await (await levelButton()).click();
       await L("inplay-level-picker").waitFor();
       const picker = await page.evaluate(() => {
         const buttons = [...document.querySelectorAll('[data-testid="inplay-level-grid"] button')];
@@ -262,7 +287,7 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
           window.__lockBlocked = Visibility.lockBlocked;
           Visibility.lockBlocked = (...keys) => keys.includes("kings:level:lv5") || window.__lockBlocked(...keys);
         });
-        await L("task-level").click();
+        await (await levelButton()).click();
         assert.match(await L("pm-level-lv5").innerText(), /🔒/);
         await L("pm-level-lv5").click();
         await L("locked-modal").waitFor();
@@ -289,7 +314,7 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
       if (!production && width === 390) {
         await page.waitForTimeout(180);
         await page.screenshot({ path: "/workspace/swap-button-kings.png" });
-        await L("task-level").click();
+        await (await levelButton()).click();
         await page.waitForTimeout(180);
         await page.screenshot({ path: "/workspace/inplay-level-picker.png" });
         await L("inplay-level-close").click();

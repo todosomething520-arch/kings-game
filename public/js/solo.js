@@ -312,7 +312,7 @@
       const buttonText = rolling ? "擲骰中…" : revealed ? "完成任務" : "國王下令";
       return '<section class="screen pm-screen pm-play stable-play" data-stable-game="kings" data-keep="screen" data-state="' + m.phase + '" data-testid="' + testid + '">'
         + '<div class="pm-frame stable-frame" data-keep="frame" data-testid="stable-stage">'
-        + '<div class="stable-heading"><h1 class="pm-court-title">' + title + '</h1><p class="pm-level-label" data-testid="kings-court-level">' + e(level) + "</p></div>"
+        + '<div class="stable-heading"><h1 class="pm-court-title">' + title + '</h1></div>'
         + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people">' + people + "</div></div>"
         + '<div class="stable-summary-slot">' + summary + "</div>"
         + diceRow

@@ -1098,7 +1098,7 @@ stablePrimary(action, testid, label, disabled) {
       const sound = localStorage.getItem("kg-sound") !== "off";
       return '<div class="fly-top" data-testid="bald-q-topbar">'
         + '<button type="button" class="text-btn" data-action="bq-leave">返回</button>'
-        + '<b>' + KG.esc(v ? v.name : "情趣模式") + '</b>'
+        + '<b>' + (this.screen === "play" && this.qgame ? "光頭骰子" : KG.esc(v ? v.name : "情趣模式")) + '</b>'
         + '<span>'
         + '<span class="fly-menu-wrap"><button type="button" class="text-btn" data-action="bq-menu" data-testid="bald-q-settings">設定</button>'
         + (this.qMenuOpen ? '<div class="fly-drop" data-testid="bald-q-settings-menu">'

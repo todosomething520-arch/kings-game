@@ -105,8 +105,8 @@ test("task boxes center titles and fit text to the fixed area", async () => {
         const box = document.querySelector(".stable-task");
         const area = box.querySelector(".stable-task-scroll");
         const main = area.querySelector(".pm-decree-text, .bald-q-card-text, .destiny-task, .command-text");
-        const left = box.querySelector('[data-testid="task-swap"]');
-        const right = box.querySelector('[data-testid="task-level"]');
+        const left = box.querySelector('[data-testid="task-action-placeholder"]');
+        const right = box.querySelector('[data-testid="task-swap"]');
         const title = box.querySelector('[data-testid="task-title"]');
         const warning = box.querySelector(".partner-alt-note");
         const rect = el => { const r = el.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, right:r.right, bottom:r.bottom, cx:r.x+r.width/2, cy:r.y+r.height/2 }; };
@@ -114,6 +114,16 @@ test("task boxes center titles and fit text to the fixed area", async () => {
           game, box:rect(box), area:rect(area), main:rect(main), left:rect(left), right:rect(right), title:rect(title), warning:rect(warning),
           first:rect(area.firstElementChild), last:rect(area.lastElementChild),
           titleText:title.textContent, gold:getComputedStyle(title).color,
+          swapText:right.textContent.trim(),
+          placeholderHidden:getComputedStyle(left).visibility === "hidden" && left.getAttribute("aria-hidden") === "true",
+          visibleActions:[...box.querySelectorAll(".task-actions button")].length,
+          stage:(() => {
+            const heading=document.querySelector(".stable-heading, .stable-bald-top > .fly-top");
+            const h=heading?.querySelector(".pm-court-title, b");
+            return h ? {heading:rect(heading),title:rect(h),children:heading.children.length,
+              badges:document.querySelectorAll(".stable-heading .pm-level-label, .stable-heading .hot-badge").length} : null;
+          })(),
+          topLevel:document.querySelector('[data-testid="stable-bar-level"]')?.textContent.trim(),
           columns:getComputedStyle(box.querySelector(".task-actions")).gridTemplateColumns.split(" ").map(parseFloat),
           font:parseFloat(getComputedStyle(main).fontSize), align:getComputedStyle(main).textAlign,
           warningAlign:getComputedStyle(warning).textAlign,
@@ -130,6 +140,14 @@ test("task boxes center titles and fit text to the fixed area", async () => {
         const name = width + "x" + height + " " + game + " " + kind;
         const short = await measure(game, "一起喝一杯");
         assert.equal(short.titleText, expected, name);
+        assert.equal(short.swapText, "更換處罰 🔄", name);
+        assert.equal(short.placeholderHidden, true, name);
+        assert.equal(short.visibleActions, 1, name);
+        assert.ok(Math.abs(short.left.w-short.right.w)<=1, name+" equal action widths");
+        assert.ok(short.stage, name+" has stage title");
+        assert.equal(short.stage.badges, 0, name+" no stage level badge");
+        assert.ok(Math.abs(short.stage.title.cx-short.stage.heading.cx)<=1, name+" stage title centered "+JSON.stringify(short.stage));
+        assert.equal(short.topLevel, "更換等級 ⇅", name);
         assert.equal(short.gold, "rgb(255, 210, 122)", name);
         assert.ok(short.font >= 26 && short.font <= 28, name + " short font " + short.font);
         assert.ok(Math.abs(short.columns[0] - short.columns[2]) <= 1, name + " equal columns");

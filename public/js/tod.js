@@ -228,7 +228,7 @@
           + '</div>';
       return '<section class="screen pm-screen pm-play stable-play" data-stable-game="truth" data-keep="screen" data-state="' + (choosing ? 'choose' : 'card') + '" data-testid="tod-play">'
         + '<div class="pm-frame stable-frame" data-keep="frame" data-testid="stable-stage">'
-        + '<div class="stable-heading"><h1 class="pm-court-title">這一輪輪到</h1><p class="pm-level-label">' + esc(levelName) + '</p></div>'
+        + '<div class="stable-heading"><h1 class="pm-court-title">這一輪輪到</h1></div>'
         + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people"><div class="pm-court-grid"><span class="pm-person">' + avatar + '<span class="pm-person-name" data-testid="tod-current">' + esc(solo.current) + '</span></span></div></div></div>'
         + '<div class="stable-summary-slot"><p class="stable-summary">' + (card ? (solo.reshuffled ? '這一層抽完了，已經重新洗牌。' : (solo.card.kind === 'dare' ? '大冒險' : '真心話') + ' · ' + esc(levelName)) : '選一個：真心話或大冒險。') + '</p></div>'
         + '<div class="stable-dice stable-tod-area" data-keep="choices" data-testid="stable-choices">' + choices + '</div>'

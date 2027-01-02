@@ -137,7 +137,7 @@
 
   function pickerNote(c) {
     if (immediate && TaskActions.ready(c.game)) return "選擇等級後立即換題，保留這次的骰子結果。";
-    return "新等級從下一題開始使用；也可以直接按「換一題」。";
+    return "新等級從下一題開始使用；也可以直接按「更換處罰」。";
   }
 
   function openLevels(redrawNow) {
@@ -287,6 +287,7 @@
     if (action === "pm-gear-close") { closeGear(); return; }
     if (!c) return;
     if (action === "pm-level-picker") { openLevels(false); return; }
+    if (action === "pm-bar-level") { openLevels(true); return; }
     if (action === "pm-level-page") { return; }
     if (action === "pm-levels") {
       levelsOpen = !levelsOpen;
