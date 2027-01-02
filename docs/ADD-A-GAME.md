@@ -152,3 +152,7 @@ OBHotUI.register("your-game", () => {
 - **派對玩家設定頁**：`GameShell.setupHtml(id)`，人數 −/＋（範圍用 `players.min`／`players.max`）、等級格狀按鈕（OB熱門精選固定第一，上鎖等級會跳出「即將開放解鎖」）、每位玩家一列名字＋男／女，最後是「開始遊戲」。名字、性別、等級記在 `party-flow-prefs-v1`。
 - **遊戲中的極簡頁首與齒輪選單**：由 `public/js/play-flow.js` 負責。在該檔的 `ctx()` 加上新遊戲「正在單機遊玩」的判斷，回傳 `{ game, round, level, levels }`，就會出現「← 返回 · 第 N 回合 · 等級 · ⚙」，並隱藏網站導覽。齒輪選單固定有「調整等級」「遊戲說明」「離開遊戲」（會先問「確定要中斷遊戲？」）。等級名稱一律用 `GameShell.levelLabel(game, level)`，設定頁和遊戲中才會一致。
 - 遊戲畫面裡不要再放等級清單、編輯或批量編輯按鈕，也不要在頁首下方再放一個「返回」。
+
+## 會員遊戲時間
+
+新遊戲使用 app.mode = "<id>-play"，或在遊戲畫面的外層加上 data-playtime-game="<id>"，public/js/playtime.js 就會自動計算遊戲時間，後台「會員遊戲時間」也會依 GameRegistry 自動增加欄位。若同一畫面重新開始一局，呼叫 window.OBStats?.play("<id>") 會再計算一次遊玩次數。

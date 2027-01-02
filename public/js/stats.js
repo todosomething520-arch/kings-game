@@ -47,7 +47,11 @@
     if (e.persisted && !timer && document.visibilityState === "visible") beat();
   });
   window.OBStats = {
-    play(game) { post("/api/stats/play", { game }); },
+    visitor() { return visitor; },
+    play(game, options) {
+      post("/api/stats/play", { game });
+      try { if (!(options && options.existingSession)) window.OBPlaytime?.started(game); } catch {}
+    },
     // Send a heartbeat right away after login so the member is counted as active.
     refresh() {
       if (document.visibilityState === "visible") beat();

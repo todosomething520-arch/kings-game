@@ -24,6 +24,7 @@ import { defaultTodDeck } from "./lib/tod-deck.js";
 import { applySection, factoryDefaults, DECK_OFFICIAL_IDS, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
 import { createSupportStore } from "./lib/support-store.js";
 import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
+import { normalizePlaytime, PLAYTIME_RANGES } from "./lib/playtime.js";
 import { sendWebPush } from "./lib/webpush.js";
 import { createOfficialStore } from "./lib/official-store.js";
 import { VISIBILITY_GROUPS, VISIBILITY_IDS, LOCKABLE_IDS, cleanHidden, cleanLocked, levelLockKey, LOCKED_MESSAGE, flyVisibilityKeys, MESSAGE as PREPARING, preparingPage } from "./lib/visibility.js";
@@ -1223,6 +1224,70 @@ export function createServerApp(options = {}) {
       res.json(await stats.call({ op: "read", ...(options.statsNow ? { now: options.statsNow() } : {}) }));
     } catch {
       res.status(503).json({ ok: false, error: "數據暫時無法讀取，請稍後再試" });
+    }
+  });
+
+  const playtimeText = express.text({ type: "text/plain", limit: "16kb" });
+  app.post("/api/stats/playtime", refuseCrossSite, playtimeText, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    let b = req.body;
+    if (typeof b === "string") {
+      try { b = JSON.parse(b); } catch { b = null; }
+    }
+    const vid = b && b.visitor;
+    if (typeof vid !== "string" || !/^[a-f0-9]{32}$/.test(vid)) {
+      res.status(400).json({ ok: false, error: "bad visitor" });
+      return;
+    }
+    const origin = req.get("origin");
+    if (origin) {
+      let host = "";
+      try { host = new URL(origin).host; } catch {}
+      if (host !== req.get("host")) { res.status(403).json({ ok: false, error: "這個請求不是從本站送出的" }); return; }
+    }
+    if (!statsAllow("playtime-ip:" + req.ip, 180) || !statsAllow("playtime-v:" + vid, 30) || !statsAllow("playtime-global", 3000)) {
+      res.status(429).json({ ok: false, error: "too many requests" });
+      return;
+    }
+    const user = auth.userFromCookie(req.headers.cookie);
+    // The client hint only detects an account change in another tab; identity always comes from the session.
+    if (typeof b.account === "string" && b.account !== (user ? String(user.id) : "")) {
+      res.status(409).json({ ok: false, error: "account changed" });
+      return;
+    }
+    const now = options.statsNow ? options.statsNow() : Date.now();
+    const data = normalizePlaytime(b, OBHOT_GAMES.map((g) => g.id), now);
+    if (!data) { res.status(400).json({ ok: false, error: "bad playtime" }); return; }
+    if (!data.entries.length) { res.status(204).end(); return; }
+    try {
+      await stats.call({
+        op: "playtime_write", id: data.id, actor: user ? "u:" + user.id : "g:" + vid,
+        entries: data.entries, ...(options.statsNow ? { now } : {}),
+      });
+      res.status(204).end();
+    } catch {
+      res.status(503).json({ ok: false, error: "統計暫時無法記錄" });
+    }
+  });
+
+  app.get("/api/admin/playtime", requireAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const range = String(req.query.range || "7");
+    const actor = typeof req.query.actor === "string" ? req.query.actor : "";
+    if (!PLAYTIME_RANGES.includes(range) || (actor && actor !== "guests" && !/^[ug]:[A-Za-z0-9_-]{1,80}$/.test(actor))) {
+      res.status(400).json({ ok: false, error: "查詢條件不正確" });
+      return;
+    }
+    try {
+      const d = await stats.call({ op: "playtime_read", range, ...(actor ? { actor } : {}), ...(options.statsNow ? { now: options.statsNow() } : {}) });
+      const seconds = (r) => ({ ...r, seconds: Math.round(Number(r.ms || 0) / 1000) });
+      res.json({
+        ok: true, range, started: d.started, today: d.today, from: d.from,
+        games: OBHOT_GAMES.map((g) => ({ id: g.id, name: g.name })),
+        users: d.users, rows: d.rows.map(seconds), detail: d.detail.map(seconds),
+      });
+    } catch {
+      res.status(503).json({ ok: false, error: "會員遊戲時間暫時無法讀取，請稍後再試" });
     }
   });
 

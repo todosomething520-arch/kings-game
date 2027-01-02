@@ -473,6 +473,46 @@
     document.querySelectorAll(".hot-editor-card textarea").forEach(autoSizeTextarea);
   }
 
+  function playtimeScreen() {
+    const m = String(app.mode || "");
+    const account = app.user?.id ? String(app.user.id) : "";
+    const result = (game) => ({ game: game || "", account });
+    const pause = () => ({ pause: true, account });
+    if (!adultOk()) return result("");
+    const view = $("view");
+    if (view?.querySelector(':scope > [data-testid="hidden-game"]')) return result("");
+    const editor = m === "editor" || m === "tod-editor" || m === "fly-editor" || m === "mydeck"
+      || (window.DeckVersions && (
+        (["solo", "online"].includes(m) && DeckVersions.editing("kings"))
+        || (["tod-solo", "tod-online"].includes(m) && DeckVersions.editing("truth"))));
+    if (editor) return pause();
+
+    if (m === "solo" && window.Solo?.model && Solo.model.phase !== "setup" && Solo.active) return result("kings");
+    const onlineActive = (s) => Boolean(s && s.status && !["lobby", "closed", "ended"].includes(s.status));
+    if (m === "online" && window.Online && onlineActive(Online.state)) return result("kings");
+    if (m === "tod-solo" && window.Tod && Tod.mode === "solo" && Tod.solo) return result("truth");
+    if (m === "tod-online" && window.Tod && Tod.mode === "online" && onlineActive(Tod.state)) return result("truth");
+    if ((m === "fly-solo" || m === "fly-online") && window.Fly) {
+      if (m === "fly-online" && !onlineActive(Fly.state)) return result("");
+      const g = Fly.game();
+      if (!g || (m === "fly-solo" && Fly.mode !== "solo") || (m === "fly-online" && Fly.mode !== "online")) return result("");
+      if (Fly.wizardStep) return pause();
+      if (["won", "celebrate"].includes(g.status)) return result("");
+      return result("flychess");
+    }
+    if (m.startsWith("bald") && window.Bald && Bald.screen === "play") {
+      if (Bald.mode === "pool" && Bald.game && Bald.game.status === "over") return result("");
+      return result("balddice");
+    }
+    const marked = view?.querySelector("[data-playtime-game]");
+    const registered = window.GameRegistry ? GameRegistry.list() : [];
+    for (const g of registered) {
+      if (m === g.id + "-play" || (g.playModes && g.playModes.includes(m))) return result(g.id);
+      if (marked && marked.getAttribute("data-playtime-game") === g.id) return result(g.id);
+    }
+    return result("");
+  }
+
   function paint({ resetScroll = false } = {}) {
     const hotBody = document.querySelector(".hot-editor-body");
     const hotScroll = hotBody ? hotBody.scrollTop : 0;
@@ -554,6 +594,7 @@
     if (baldBulkPanel && !baldBulkPanel.hidden) autoSizeTextarea(document.getElementById("bald-q-bulk"));
     if (app.mode === "login") mountGoogle();
     if (window.ShareArea) ShareArea.mount();
+    try { window.OBPlaytime?.sync(); } catch {}
   }
 
   async function loadProviders() {
@@ -2534,6 +2575,7 @@
   }
 
   async function logout() {
+    try { await window.OBPlaytime?.beforeLogout(); } catch {}
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
     app.user = null;
     app.isAdmin = false;
@@ -2704,6 +2746,7 @@
   });
 
   window.App = {
+    playtimeScreen,
     showHome, enterOnline, roomLink, blip, nickname, joinCode, repaint, showTodOnline,
     user: () => app.user,
     showShellSetup(game) {

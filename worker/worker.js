@@ -205,6 +205,8 @@ async function users(request, env) {
   if (body.op === "delete") {
     const id = String(body.id || "");
     if (!id) return json({ ok: false, error: "bad id" }, 400);
+    const hasPlaytime = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'stats_playtime'").first();
+    if (hasPlaytime) await db.prepare("DELETE FROM stats_playtime WHERE actor = ?").bind("u:" + id).run();
     await db.batch([
       db.prepare("DELETE FROM app_identities WHERE user_id = ?").bind(id),
       db.prepare("DELETE FROM app_users WHERE id = ?").bind(id),
@@ -364,13 +366,83 @@ function ensureStats(db, now) {
   return statsReady.get(db);
 }
 
+const playtimeReady = new WeakMap();
+let playtimePrunedAt = 0;
+
+async function playtime(b, env, now) {
+  const db = env.DB;
+  if (!playtimeReady.has(db)) {
+    const p = db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS stats_playtime (actor TEXT NOT NULL, day TEXT NOT NULL, game TEXT NOT NULL, ms INTEGER NOT NULL DEFAULT 0, sessions INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL, PRIMARY KEY (actor, day, game)) WITHOUT ROWID"),
+      db.prepare("CREATE INDEX IF NOT EXISTS stats_playtime_day ON stats_playtime(day)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS stats_playtime_batches (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL) WITHOUT ROWID"),
+      db.prepare("CREATE INDEX IF NOT EXISTS stats_playtime_batches_created ON stats_playtime_batches(created_at)"),
+      db.prepare("INSERT OR IGNORE INTO stats_meta (key, value) VALUES ('playtime_started', ?)").bind(String(now)),
+    ]).catch((err) => { playtimeReady.delete(db); throw err; });
+    playtimeReady.set(db, p);
+  }
+  await playtimeReady.get(db);
+
+  if (b.op === "playtime_write") {
+    const actor = String(b.actor || "");
+    if (!/^[ug]:[A-Za-z0-9_-]{1,80}$/.test(actor) || typeof b.id !== "string" || !/^[a-f0-9]{32}$/.test(b.id) || !Array.isArray(b.entries) || b.entries.length > 20) {
+      return json({ ok: false, error: "bad playtime" }, 400);
+    }
+    const id = actor + ":" + b.id;
+    const stmts = b.entries.map((e) => db.prepare(
+      "INSERT INTO stats_playtime (actor, day, game, ms, sessions, last) SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM stats_playtime_batches WHERE id = ?) ON CONFLICT(actor, day, game) DO UPDATE SET ms = ms + excluded.ms, sessions = sessions + excluded.sessions, last = MAX(last, excluded.last)"
+    ).bind(actor, e.day, e.game, e.ms, e.sessions, e.last, id));
+    stmts.push(db.prepare("INSERT OR IGNORE INTO stats_playtime_batches (id, created_at) VALUES (?, ?)").bind(id, now));
+    if (Math.abs(now - playtimePrunedAt) > 3600000) {
+      playtimePrunedAt = now;
+      stmts.push(db.prepare("DELETE FROM stats_playtime_batches WHERE created_at < ?").bind(now - 8 * STATS_DAY));
+    }
+    await db.batch(stmts);
+    return json({ ok: true });
+  }
+  if (b.op === "playtime_remove_test") {
+    const actor = String(b.actor || "");
+    if (!/^g:[a-f0-9]{32}$/.test(actor)) return json({ ok: false, error: "bad actor" }, 400);
+    await db.batch([
+      db.prepare("DELETE FROM stats_playtime WHERE actor = ?").bind(actor),
+      db.prepare("DELETE FROM stats_playtime_batches WHERE id >= ? AND id < ?").bind(actor + ":", actor + ";"),
+    ]);
+    return json({ ok: true });
+  }
+  if (b.op !== "playtime_read") return json({ ok: false, error: "bad operation" }, 400);
+
+  const today = statsDay(now);
+  const from = b.range === "all" ? "0000-00-00" : statsAgo(today, b.range === "30" ? 29 : b.range === "7" ? 6 : 0);
+  const queries = [
+    db.prepare("SELECT actor, game, SUM(ms) AS ms, SUM(sessions) AS sessions, MAX(last) AS last FROM stats_playtime WHERE day >= ? AND day <= ? GROUP BY actor, game").bind(from, today).all(),
+    db.prepare("SELECT json FROM app_users").all(),
+    db.prepare("SELECT value FROM stats_meta WHERE key = 'playtime_started'").first(),
+  ];
+  if (b.actor === "guests") {
+    queries.push(db.prepare("SELECT actor, day, game, ms, sessions, last FROM stats_playtime WHERE actor >= 'g:' AND actor < 'g;' AND day >= ? AND day <= ? ORDER BY day DESC, game").bind(from, today).all());
+  } else if (b.actor) {
+    queries.push(db.prepare("SELECT actor, day, game, ms, sessions, last FROM stats_playtime WHERE actor = ? AND day >= ? AND day <= ? ORDER BY day DESC, game").bind(String(b.actor), from, today).all());
+  }
+  const [rows, userRows, meta, detail] = await Promise.all(queries);
+  const users = (userRows.results || []).map((r) => {
+    const u = JSON.parse(r.json);
+    const providers = [...new Set([
+      ...(Array.isArray(u.identities) ? u.identities.map((i) => i && i.provider) : []),
+      u.provider,
+    ].filter(Boolean))];
+    return { id: String(u.id), name: String(u.nickname || u.username || u.id), providers: providers.length ? providers : ["password"] };
+  });
+  return json({ ok: true, started: Number(meta && meta.value) || now, today, from, rows: rows.results || [], detail: detail ? detail.results || [] : [], users });
+}
+
 async function stats(request, env) {
   if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
   if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
   const text = await request.text();
-  if (text.length > 5000) return json({ ok: false, error: "too large" }, 413);
+  if (text.length > 16000) return json({ ok: false, error: "too large" }, 413);
   let b;
   try { b = JSON.parse(text); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  if (text.length > 5000 && !(b && b.op === "playtime_write")) return json({ ok: false, error: "too large" }, 413);
   if (!b || typeof b !== "object") return json({ ok: false, error: "bad json" }, 400);
   const db = env.DB;
   const now = Number.isFinite(b.now) ? b.now : Date.now();
@@ -384,6 +456,8 @@ async function stats(request, env) {
       db.prepare("DELETE FROM stats_visitors WHERE day < ?").bind(statsAgo(day, 29)),
     ]);
   };
+
+  if (typeof b.op === "string" && b.op.startsWith("playtime_")) return playtime(b, env, now);
 
   if (b.op === "heartbeat") {
     const vid = String(b.visitor || "");

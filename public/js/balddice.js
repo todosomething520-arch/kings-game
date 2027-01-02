@@ -101,7 +101,7 @@
       if (this.rolling) return;
       if (this.mode === "pool" && (!this.game || this.game.status !== "play")) return;
       const dice = BaldRules.rollAll();
-      if (this.mode !== "pool" && !this.freeStatsSent) { this.freeStatsSent = true; window.OBStats?.play("balddice"); }
+      if (this.mode !== "pool" && !this.freeStatsSent) { this.freeStatsSent = true; window.OBStats?.play("balddice", { existingSession: true }); }
       this.beginRoll(dice);
       setTimeout(() => {
         this.pendingDice = null;
