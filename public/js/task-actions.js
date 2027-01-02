@@ -57,8 +57,12 @@
 
   function controls(game, enabled) {
     const disabled = enabled ? "" : " disabled";
+    const title = game === "kings" ? "聖旨"
+      : game === "truth" ? (window.Tod?.solo?.card?.kind === "dare" ? "大冒險" : "真心話")
+      : "處罰";
     return '<div class="task-actions" data-keep="task-actions">'
       + '<button type="button" class="task-action task-swap" data-action="task-swap" data-game="' + game + '" data-testid="task-swap"' + disabled + '>換一題 🔄</button>'
+      + '<p class="pm-decree-kicker task-title" data-testid="task-title">' + title + '</p>'
       + '<button type="button" class="task-action task-level" data-action="task-level" data-game="' + game + '" data-testid="task-level" aria-haspopup="dialog"' + disabled + '>換等級 ⇅</button>'
       + '</div>';
   }
@@ -373,5 +377,82 @@
     }
   }, true);
 
-  window.TaskActions = { controls, ready, busy, level, context, applyLevel, redraw, swap, fade, hotState, showHistory, flySource, flyTexts };
+  const fitCache = new WeakMap();
+  const MIN_FONT = 15;
+  const MAX_FONT = 27;
+  let observed = new Set();
+
+  function fits(area) {
+    const children = [...area.children];
+    if (!children.length) return true;
+    const first = children[0].getBoundingClientRect();
+    const last = children[children.length - 1].getBoundingClientRect();
+    const contentHeight = last.bottom - first.top;
+    return contentHeight <= area.clientHeight + 0.5
+      && area.scrollHeight <= area.clientHeight + 1
+      && area.scrollWidth <= area.clientWidth + 1;
+  }
+
+  function fitArea(area, force = false) {
+    if (!area || !area.isConnected || area.clientHeight <= 0 || area.clientWidth <= 0) return;
+    const content = area.textContent;
+    const previous = fitCache.get(area);
+    const first = area.firstElementChild;
+    const height = area.clientHeight;
+    const width = area.clientWidth;
+    if (!force && previous && previous.content === content && previous.first === first
+        && previous.height === height && previous.width === width
+        && area.style.getPropertyValue("--task-font-size") === previous.size + "px") return;
+
+    const changed = !previous || previous.content !== content;
+    const setSize = (size) => area.style.setProperty("--task-font-size", size + "px");
+    let size = MAX_FONT;
+    setSize(size);
+    if (!fits(area)) {
+      let low = MIN_FONT;
+      let high = MAX_FONT - 1;
+      size = MIN_FONT;
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        setSize(mid);
+        if (fits(area)) {
+          size = mid;
+          low = mid + 1;
+        } else high = mid - 1;
+      }
+      setSize(size);
+    }
+    if (changed) area.scrollTop = 0;
+    fitCache.set(area, { content, first, height: area.clientHeight, width: area.clientWidth, size });
+  }
+
+  let resizeFrame = 0;
+  const pending = new Set();
+  const observer = window.ResizeObserver ? new ResizeObserver((entries) => {
+    for (const entry of entries) pending.add(entry.target);
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      for (const area of pending) if (area.isConnected) fitArea(area);
+      pending.clear();
+    });
+  }) : null;
+
+  function fitText(force = false) {
+    const areas = new Set(document.querySelectorAll(".stable-task > .task-actions + .stable-task-scroll"));
+    if (observer) {
+      for (const old of observed) {
+        if (!areas.has(old)) observer.unobserve(old);
+      }
+      for (const area of areas) {
+        if (!observed.has(area)) observer.observe(area);
+      }
+      observed = areas;
+    }
+    for (const area of areas) fitArea(area, force);
+  }
+
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitText(true));
+
+  window.TaskActions = { controls, fitText, ready, busy, level, context, applyLevel, redraw, swap, fade, hotState, showHistory, flySource, flyTexts };
 })();

@@ -273,3 +273,76 @@ html body #view > .fly-play:has(> .obhot-bar) .spiral-board { min-height: 0; }
   }
   html body .screen.stable-play .stable-bald-players { --stable-players: 60px; }
 }
+
+/* Three fixed columns with the game title centered between the actions. */
+html body .stable-task > .task-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+html body .stable-task .task-action {
+  width: 104px;
+  max-width: 100%;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+html body .stable-task .task-actions > .task-swap { grid-column: 1; justify-self: start; }
+html body .stable-task .task-actions > .task-level { grid-column: 3; justify-self: end; }
+html body .stable-task .task-actions > .task-title {
+  grid-column: 2;
+  box-sizing: border-box;
+  justify-self: center;
+  margin: 0;
+  padding: 0 0 0 .4em;
+  color: #ffd27a;
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.2;
+  letter-spacing: .4em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+html body .stable-task:has(> .task-actions) > .stable-task-scroll {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  font-size: var(--task-font-size, 27px);
+}
+html body .stable-task:has(> .task-actions) > .stable-task-scroll > * {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+html body .stable-task:has(> .task-actions) > .stable-task-scroll > :first-child { margin-top: auto; }
+html body .stable-task:has(> .task-actions) > .stable-task-scroll > :last-child { margin-bottom: auto; }
+
+html body .screen.stable-play .stable-task:has(> .task-actions) .stable-task-scroll .pm-decree-text,
+html body .screen.stable-play .stable-task:has(> .task-actions) .stable-task-scroll .bald-q-card-text,
+html body .stable-fly .stable-task:has(> .task-actions) .stable-task-scroll .pm-decree-text,
+html body .stable-fly .stable-task:has(> .task-actions) .stable-task-scroll .destiny-task,
+html body .stable-fly .stable-task:has(> .task-actions) .stable-task-scroll .command-text {
+  font-size: var(--task-font-size, 27px);
+  line-height: 1.3;
+  padding: 0;
+  text-align: center;
+}
+html body .stable-task > .partner-alt-note {
+  margin: 0;
+  width: 100%;
+  text-align: center;
+}
+@media (max-width: 360px) {
+  html body .stable-task .task-action { font-size: 12px; }
+  html body .stable-task .task-actions > .task-title {
+    font-size: 14px;
+    letter-spacing: .2em;
+    padding-left: .2em;
+  }
+}

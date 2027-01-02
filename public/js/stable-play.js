@@ -10,6 +10,7 @@
 
   function attrs(oldEl, nextEl) {
     const top = oldEl.style && oldEl.style.getPropertyValue("--stable-top");
+    const taskFont = oldEl.style && oldEl.style.getPropertyValue("--task-font-size");
     for (const attr of [...oldEl.attributes]) {
       if (!nextEl.hasAttribute(attr.name)) oldEl.removeAttribute(attr.name);
     }
@@ -17,6 +18,7 @@
       if (oldEl.getAttribute(attr.name) !== attr.value) oldEl.setAttribute(attr.name, attr.value);
     }
     if (top) oldEl.style.setProperty("--stable-top", top);
+    if (taskFont) oldEl.style.setProperty("--task-font-size", taskFont);
   }
 
   function hasKeptChildren(el) {
@@ -98,6 +100,9 @@
     if (screen.style.getPropertyValue("--stable-top") !== value) screen.style.setProperty("--stable-top", value);
   }
 
-  window.addEventListener("resize", fit);
+  window.addEventListener("resize", () => {
+    fit();
+    if (window.TaskActions) TaskActions.fitText();
+  });
   window.StablePlay = { render, fit };
 })();

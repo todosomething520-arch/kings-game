@@ -503,6 +503,7 @@
     updateChrome();
     if (window.PlayFlow) PlayFlow.sync();
     if (window.StablePlay) StablePlay.fit();
+    if (window.TaskActions) TaskActions.fitText();
     if (focusId) {
       const next = document.getElementById(focusId);
       if (next) {
