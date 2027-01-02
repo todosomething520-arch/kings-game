@@ -168,7 +168,7 @@ test("play screens keep the same layout throughout every round", async () => {
       await L("tod-truth").click();
       await L("tod-card").waitFor();
       await snap("card");
-      await L("tod-redraw").click();
+      await L("task-swap").click();
       await snap("redraw");
       await primary.click();
       await L("tod-truth").waitFor();

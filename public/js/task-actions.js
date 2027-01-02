@@ -26,7 +26,7 @@
     const s = context(game);
     if (!s) return false;
     if (game === "kings") return s.phase === "fate";
-    if (game === "truth") return Boolean(Tod.spinning);
+    if (game === "truth") return Boolean(Tod.spinning || s.status === "rolling");
     if (game === "flychess") return Boolean(Fly.spinning || Fly.hotSpin || Fly.partnerSpin);
     if (game === "balddice") return Boolean(Bald.qBusy());
     return false;
@@ -350,7 +350,7 @@
         '<li data-testid="history-swap"><span class="pm-history-round">' + (h.round ? "第 " + h.round + (game === "truth" ? " 題" : " 回合") + " · " : "") + esc(h.label) + '</span>'
         + (h.who ? '<span class="pm-history-pair">' + esc(h.who) + '</span>' : "")
         + '<span class="pm-history-task">「' + esc(h.before) + '」</span>'
-        + '<span class="pm-history-skip">換題：' + esc(h.after) + '</span></li>').join("") + '</ol>'
+        + (h.completed ? "" : '<span class="pm-history-skip">換題：' + esc(h.after) + '</span>') + '</li>').join("") + '</ol>'
         : '<p class="fine">還沒有換題紀錄。</p>')
       + '<button type="button" class="btn btn-primary" data-modal-close="1">關閉</button></div></div>');
   }

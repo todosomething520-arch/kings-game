@@ -126,7 +126,7 @@ test("playmingle flow: menu, setup, kings court decree, gear menu and back navig
     await L("shell-play-truth").click();
     await L("tod-truth").click();
     await L("tod-card").waitFor();
-    await L("tod-redraw").click();
+    await L("task-swap").click();
     await L("tod-card").waitFor();
     await L("tod-done").click();
     await L("tod-truth").waitFor();

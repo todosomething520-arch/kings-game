@@ -78,7 +78,7 @@ test("in-play task swaps and level changes preserve dice and layout", async () =
         }
         if (game === "truth") {
           const s = Tod.solo;
-          return { task: s.card?.text || null, kind: s.card?.kind, dice: copy([s.current, s.cursor, s.round]), level: s.level, hot: copy(s.obhot), history: copy(s.swapHistory) };
+          return { task: s.card?.text || null, kind: s.card?.kind, dice: copy([s.current, s.cursor, s.round, s.dare || null]), level: s.level, hot: copy(s.obhot), history: copy(s.swapHistory) };
         }
         if (game === "flychess") {
           const g = Fly.solo.game, t = g.task, r = t?.hotResult;

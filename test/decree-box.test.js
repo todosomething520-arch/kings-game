@@ -94,6 +94,7 @@ test("task boxes center titles and fit text to the fixed area", async () => {
           App.repaint();
         }, { game, kind });
         await L("task-title").waitFor();
+        if (game === "truth") await L("tod-card").waitFor();
       };
 
       const measure = async (game, text) => page.evaluate(({ game, text }) => {

@@ -85,6 +85,7 @@ test("unified flow closes locked dialogs in every game and plays saved and share
       assert.equal(await page.evaluate(() => Tod.solo.level), id);
       await page.evaluate(() => { Tod.nextSolo(); App.repaint(); });
       await page.locator('[data-testid="tod-dare"]').click();
+      await page.locator('[data-testid="tod-card"]').waitFor();
       assert.equal(await page.evaluate(() => Tod.solo.card.text), dare);
     };
 

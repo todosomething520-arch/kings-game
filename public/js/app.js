@@ -893,6 +893,12 @@
     if (action === "tod-truth") return todChoose("truth");
     if (action === "tod-dare") return todChoose("dare");
     if (action === "tod-random") return todChoose("random");
+    if (action === "tod-back-setup") {
+      Tod.solo = null;
+      Tod.mode = "";
+      GameShell.openSetup("truth");
+      return;
+    }
     if (action === "tod-redraw") return todAct("redraw");
     if (action === "tod-done") return todAct("done");
     if (action === "tod-skip") return todAct("skip");
@@ -2589,7 +2595,7 @@
   async function todAct(kind) {
     if (app.mode === "tod-solo") {
       if (kind === "redraw") { if (Tod.solo?.card) TaskActions.swap("truth"); else Tod.chooseSolo("random"); }
-      else Tod.nextSolo();
+      else Tod.finishSolo(kind === "skip");
       paint();
       return;
     }

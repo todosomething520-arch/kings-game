@@ -418,3 +418,89 @@ html body .stable-task .task-swap-icon {
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-weight: 400;
 }
+
+
+/* 真心話 choices and dice share the same two fixed boxes. */
+html body .stable-dice.stable-tod-area {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+html body .stable-tod-area > .stable-tod-choices {
+  grid-column: 1 / -1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid rgba(214,170,255,.45);
+  border-radius: 14px;
+  background: #1c132b;
+  color: #fff;
+  font-family: inherit;
+  container-type: size;
+}
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot.is-truth { border-color: #6aa8ff; }
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot.is-dare { border-color: #ff7ab8; }
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot.is-selected {
+  background: #35204a;
+  border-color: #ffd27a;
+  opacity: 1;
+}
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot.is-unselected { opacity: .4; }
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot.tod-slot-dice {
+  padding: 0;
+  border-color: rgba(255,255,255,.14);
+}
+html body .stable-play[data-stable-game="truth"] .stable-tod-choices > .tod-slot[aria-disabled="true"] { cursor: default; }
+html body .stable-tod-choices .tod-slot-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+html body .stable-tod-choices .tod-die-content { gap: 4px; }
+html body .stable-tod-choices .tod-die-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.2;
+  color: #d9cbe8;
+}
+html body .stable-tod-choices .tod-slot.tod-slot-dice .d3-die {
+  --s: min(58px, calc(100cqw * .5), calc(100cqh * .44));
+  margin: 0 auto;
+}
+html body .stable-play[data-stable-game="truth"] .pm-pair-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+html body .stable-play .stable-tod-choices .tod-slot .d3-face > .d3-text,
+html body .stable-play .stable-tod-choices .tod-slot .d3-face > .d3-text .d3-line {
+  color: #2c1c10;
+}
+html body .stable-play .stable-tod-choices .tod-slot .d3-face > .d3-text {
+  font-size: calc(var(--s) * var(--tf, .22));
+}
+html body .stable-play .stable-tod-choices .tod-slot .d3-face > .d3-text .d3-line {
+  font-size: inherit;
+}

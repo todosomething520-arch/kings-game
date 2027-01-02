@@ -26,7 +26,22 @@
   }
 
   function update(oldEl, nextEl) {
+    const previousSlotState = oldEl.getAttribute("data-slot-state");
     attrs(oldEl, nextEl);
+    if (oldEl.matches(".tod-slot")) {
+      if (oldEl.innerHTML === nextEl.innerHTML) return;
+      const nextState = nextEl.getAttribute("data-slot-state");
+      const a = oldEl.querySelector(".d3-die");
+      const b = nextEl.querySelector(".d3-die");
+      if (previousSlotState === nextState && a && b && a.classList.contains("is-rolling") && b.classList.contains("is-rolling")
+          && a.getAttribute("aria-label") === b.getAttribute("aria-label")) return;
+      oldEl.innerHTML = nextEl.innerHTML;
+      if (previousSlotState !== nextState && nextEl.getAttribute("data-slot-state") === "dice") {
+        const content = oldEl.firstElementChild;
+        if (content) fade(content);
+      }
+      return;
+    }
     if (oldEl.innerHTML === nextEl.innerHTML) return;
     if (oldEl.matches("button") && !oldEl.matches(".hot-die-card")) {
       oldEl.innerHTML = nextEl.innerHTML;

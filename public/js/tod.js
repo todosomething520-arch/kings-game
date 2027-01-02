@@ -53,6 +53,8 @@
     return { kind: card.kind, text: card.text, level: state.level };
   }
 
+  let dareTimer = null;
+
   const Tod = {
     socket: null,
     mode: null,
@@ -143,8 +145,63 @@
       this.nextSolo();
     },
 
+    diceSettings() {
+      return window.GameShell && GameShell.courtDice ? GameShell.courtDice("truth") : { target: true, duration: true };
+    },
+
+    durationPool() {
+      if (window.Solo && Solo.durationPool) return Solo.durationPool();
+      return ["10下", "15下", "15秒", "30秒"];
+    },
+
+    pickDareTarget(solo) {
+      const doer = solo.cursor;
+      const gender = (i) => solo.genders?.[i] === "F" ? "F" : "M";
+      const rules = window.GameShell && GameShell.pairingRules ? GameShell.pairingRules() : {};
+      const eligible = solo.names.map((_, i) => i).filter((i) => {
+        if (i === doer) return false;
+        const a = gender(doer), b = gender(i);
+        if (a === "M" && b === "M") return !rules.forbidMM;
+        if (a === "F" && b === "F") return !rules.forbidFF;
+        return !rules.forbidMF;
+      });
+      if (!eligible.length) return { indices: [], kind: "none", label: "沒有符合的對象" };
+      const options = eligible.map((i) => ({ kind: "one", indices: [i] }));
+      if (rules.multi && solo.names.length >= 3) {
+        if (eligible.length >= 2) options.push({ kind: "two" }, { kind: "all" });
+        if (eligible.length >= 3) options.push({ kind: "three" });
+      }
+      const pick = options[Math.floor(Math.random() * options.length)];
+      let indices = pick.indices;
+      if (!indices) {
+        const shuffled = eligible.slice();
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const count = pick.kind === "two" ? 2 : pick.kind === "three" ? 3 : shuffled.length;
+        indices = shuffled.slice(0, count).sort((a, b) => a - b);
+      }
+      const names = indices.map((i) => solo.names[i]).join("、");
+      const prefix = { two: "兩位", three: "三位", all: "所有人" }[pick.kind];
+      return { indices, kind: pick.kind, label: prefix ? prefix + "（" + names + "）" : names };
+    },
+
+    personalize(text, solo = this.solo) {
+      if (!solo) return String(text || "");
+      const a = String(solo.current || "");
+      const target = solo.dare?.target;
+      const b = target ? (target.kind === "one" ? target.label : target.indices.map((i) => solo.names[i]).join("、")) : "";
+      return String(text || "").replace(/{([abcd])}號?/g, (match, key) => {
+        if (key === "a" || key === "d") return a;
+        return b || match;
+      });
+    },
+
     nextSolo() {
       const solo = this.solo;
+      clearTimeout(dareTimer);
+      solo.dare = null;
       if (solo.pickMode === "sequential") solo.cursor = (solo.cursor + 1) % solo.names.length;
       else solo.cursor = Math.floor(Math.random() * solo.names.length);
       solo.current = solo.names[solo.cursor];
@@ -154,6 +211,7 @@
     },
 
     chooseSolo(kind) {
+      if (this.solo?.status !== "choose") return;
       const picked = kind === "random" ? (Math.random() < 0.5 ? "truth" : "dare") : kind;
       if (this.solo?.level === "obhot" && this.solo.obhot?.pending) {
         this.solo.obhotShow = true;
@@ -165,8 +223,52 @@
         KG.toast("這一層還沒有題目");
         return;
       }
-      this.solo.card = card;
-      this.solo.status = "card";
+      const solo = this.solo;
+      solo.card = card;
+      solo.status = "card";
+      solo.dare = null;
+      card.raw = card.text;
+      if (card.kind === "dare") {
+        const dice = this.diceSettings();
+        const pool = this.durationPool();
+        solo.dare = {
+          dice: { ...dice },
+          target: dice.target ? this.pickDareTarget(solo) : null,
+          duration: dice.duration ? pool[Math.floor(Math.random() * pool.length)] : "",
+        };
+        if (dice.target || dice.duration) {
+          solo.status = "rolling";
+          clearTimeout(dareTimer);
+          const round = solo.round;
+          dareTimer = setTimeout(() => {
+            if (this.solo !== solo || this.mode !== "solo" || solo.round !== round || solo.status !== "rolling") return;
+            solo.status = "card";
+            if (window.App && document.body.dataset.mode === "tod-solo") App.repaint();
+          }, window.Dice3D ? Dice3D.rollDuration() : 1000);
+        }
+      }
+      card.text = this.personalize(card.raw, solo);
+    },
+
+    dareSummary(solo = this.solo) {
+      const d = solo?.dare;
+      if (!d) return "";
+      const target = d.dice.target && d.target ? solo.current + " 對 " + d.target.label : solo.current;
+      return target + (d.dice.duration && d.duration ? " · " + d.duration : "");
+    },
+
+    finishSolo(skipped) {
+      const solo = this.solo;
+      if (!solo || solo.status !== "card" || !solo.card) return false;
+      if (!Array.isArray(solo.swapHistory)) solo.swapHistory = [];
+      solo.swapHistory.push({
+        round: solo.round, who: solo.dare ? this.dareSummary(solo) : solo.current,
+        before: solo.card.text, after: "",
+        label: (solo.card.kind === "dare" ? "大冒險" : "真心話") + "・" + (skipped ? "略過／罰喝" : "完成"),
+        level: solo.card.level || solo.level, completed: true,
+      });
+      this.nextSolo();
+      return true;
     },
 
 
@@ -178,7 +280,7 @@
       let next = null;
       if (solo.level === "obhot" && window.OBHotUI) {
         if (!solo.obhot) solo.obhot = OBHotCore.obhotCreate();
-        const drawn = OBHotUI.redraw("truth", solo.obhot, kind, old.text);
+        const drawn = OBHotUI.redraw("truth", solo.obhot, kind, old.text, (t) => this.personalize(t, solo));
         if (drawn) next = { kind, text: drawn.text, level: solo.level, tier: drawn.tier };
       } else {
         const mine = window.MyDeck && MyDeck.truthPool(solo.level, kind);
@@ -186,7 +288,7 @@
         const pool = mine || (DV && DV.isCustomId(solo.level) && (DV.find("truth", solo.level) || !(solo.level === "lv6" || solo.level === "lv7"))
           ? DV.truthPrompts(solo.level, kind)
           : TodDeck.todPrompts(solo.level, kind, solo.customDeck));
-        const available = (pool || []).filter((item) => item.text && item.text !== old.text);
+        const available = (pool || []).filter((item) => item.text && this.personalize(item.text, solo) !== old.text);
         const key = solo.level + ":" + kind;
         const used = solo.used[key] || [];
         let fresh = available.filter((item) => !used.includes(item.id));
@@ -202,6 +304,8 @@
         if (!silent) KG.toast("這個等級沒有其他可更換的題目");
         return false;
       }
+      next.raw = next.text;
+      next.text = this.personalize(next.raw, solo);
       solo.card = next;
       return true;
     },
@@ -211,37 +315,85 @@
       const esc = KG.esc;
       const names = solo.names;
       const genders = solo.genders || [];
-      const idx = Math.max(0, names.indexOf(solo.current));
+      const idx = solo.cursor >= 0 ? solo.cursor : Math.max(0, names.indexOf(solo.current));
       const gender = genders[idx] === 'F' ? 'F' : 'M';
-      const levelName = window.GameShell ? GameShell.levelLabel('truth', solo.level) : '';
       const choosing = solo.status === 'choose';
-      const card = !choosing && solo.card;
+      const rolling = solo.status === 'rolling';
+      const card = solo.status === 'card' && solo.card;
+      const dare = !choosing && solo.card?.kind === 'dare' ? solo.dare : null;
+      const dice = dare ? dare.dice : this.diceSettings();
       const avatar = '<span class="pm-avatar pm-avatar-lg is-' + (gender === 'F' ? 'f' : 'm') + '" data-testid="tod-avatar">' + esc([...String(solo.current || '').trim()][0] || '?') + '</span>';
-      const choices = choosing
-        ? '<div class="pm-choice-grid stable-tod-choices">'
-          + '<button type="button" class="pm-choice is-truth" data-action="tod-truth" data-testid="tod-truth"><b>真心話</b><span>誠實回答一個問題</span></button>'
-          + '<button type="button" class="pm-choice is-dare" data-action="tod-dare" data-testid="tod-dare"><b>大冒險</b><span>完成一個挑戰</span></button>'
-          + '</div>'
-        : '<div class="pm-choice-grid stable-tod-choices">'
-          + '<div class="pm-choice is-truth' + (card && solo.card.kind !== 'dare' ? ' is-selected' : ' is-unselected') + '"><b>真心話</b><span>誠實回答一個問題</span></div>'
-          + '<div class="pm-choice is-dare' + (card && solo.card.kind === 'dare' ? ' is-selected' : ' is-unselected') + '"><b>大冒險</b><span>完成一個挑戰</span></div>'
-          + '</div>';
-      return '<section class="screen pm-screen pm-play stable-play" data-stable-game="truth" data-keep="screen" data-state="' + (choosing ? 'choose' : 'card') + '" data-testid="tod-play">'
+      const slot = (side) => {
+        const left = side === 0;
+        const kind = left ? "truth" : "dare";
+        const label = left ? "對象骰" : "時數骰";
+        let classes = "pm-choice tod-slot is-" + kind;
+        let state = "choose";
+        let testid = left ? "tod-truth" : "tod-dare";
+        let content;
+        const choice = '<b>' + (left ? "真心話" : "大冒險") + '</b><span>' + (left ? "誠實回答一個問題" : "完成一個挑戰") + '</span>';
+        if (choosing) {
+          content = choice;
+        } else if (dare) {
+          const enabled = left ? dare.dice.target : dare.dice.duration;
+          testid = left ? "tod-die-target" : "tod-die-duration";
+          if (enabled) {
+            state = "dice";
+            classes += " tod-slot-dice d3-hot";
+            const value = (left ? dare.target?.label : dare.duration) || "？";
+            const options = left ? names.filter((_, i) => i !== idx) : this.durationPool();
+            content = '<div class="tod-slot-content tod-die-content">'
+              + '<b class="tod-die-label">' + label + '</b>'
+              + (window.Dice3D
+                ? Dice3D.dieHtml({ kind: "text", text: value, options, rolling, label: label + "：" + value })
+                : '<span>' + esc(value) + '</span>')
+              + '</div>';
+          } else {
+            state = "off";
+            classes += " is-unselected";
+            content = '<div class="tod-slot-content"><b>' + label + '</b><span>未使用</span></div>';
+          }
+        } else {
+          const selected = solo.card?.kind !== "dare" && left;
+          state = selected ? "selected" : "unselected";
+          classes += selected ? " is-selected" : " is-unselected";
+          testid = left ? "tod-selected-truth" : "tod-selected-dare";
+          content = '<div class="tod-slot-content">' + choice + '</div>';
+        }
+        if (choosing) content = '<div class="tod-slot-content">' + content + '</div>';
+        return '<button type="button" class="' + classes + '" data-keep="tod-slot-' + side + '" data-slot-state="' + state + '" data-testid="' + testid + '"'
+          + (choosing ? ' data-action="tod-' + kind + '"' : ' aria-disabled="true" tabindex="-1"')
+          + '>' + content + '</button>';
+      };
+      const area = '<div class="pm-choice-grid stable-tod-choices" data-keep="tod-choice-grid">' + slot(0) + slot(1) + '</div>';
+      let summary;
+      if (rolling) summary = '<p class="stable-summary">骰子決定中…</p>';
+      else if (card && dare && (dare.dice.target || dare.dice.duration)) {
+        const targetLine = dare.dice.target && dare.target ? solo.current + " 對 " + dare.target.label : solo.current;
+        summary = '<p class="stable-summary pm-pair-note" data-testid="tod-dare-summary" title="' + esc(this.dareSummary(solo)) + '"><span class="stable-summary-text">' + esc(targetLine) + '</span>'
+          + (dare.dice.duration && dare.duration ? '<span class="stable-summary-duration" data-testid="tod-duration"> · ' + esc(dare.duration) + '</span>' : '') + '</p>';
+      } else {
+        summary = '<p class="stable-summary">' + (card ? (solo.reshuffled ? '這一層抽完了，已經重新洗牌。' : solo.card.kind === 'dare' ? '大冒險' : '真心話') : '選一個：真心話或大冒險。') + '</p>';
+      }
+      const history = (solo.swapHistory || []).length > 0;
+      return '<section class="screen pm-screen pm-play stable-play" data-stable-game="truth" data-keep="screen" data-state="' + solo.status + '" data-testid="tod-play">'
         + '<div class="pm-frame stable-frame" data-keep="frame" data-testid="stable-stage">'
         + '<div class="stable-heading"><h1 class="pm-court-title">這一輪輪到</h1></div>'
         + '<div class="stable-players" data-keep="players" data-testid="stable-players"><div class="stable-content stable-people"><div class="pm-court-grid"><span class="pm-person">' + avatar + '<span class="pm-person-name" data-testid="tod-current">' + esc(solo.current) + '</span></span></div></div></div>'
-        + '<div class="stable-summary-slot"><p class="stable-summary">' + (card ? (solo.reshuffled ? '這一層抽完了，已經重新洗牌。' : (solo.card.kind === 'dare' ? '大冒險' : '真心話') + ' · ' + esc(levelName)) : '選一個：真心話或大冒險。') + '</p></div>'
-        + '<div class="stable-dice stable-tod-area" data-keep="choices" data-testid="stable-choices">' + choices + '</div>'
+        + '<div class="stable-summary-slot">' + summary + '</div>'
+        + '<div class="stable-dice stable-tod-area" data-keep="choices" data-testid="stable-choices">' + area + '</div>'
         + '<div class="stable-task pm-decree" data-keep="task" data-testid="' + (card ? 'tod-card' : 'stable-task') + '">' + TaskActions.controls("truth", Boolean(card) && !this.spinning) + '<div class="stable-task-scroll">'
-        + (card ? '<p class="pm-decree-text">「' + esc(solo.card.text) + '」</p>' : '<p class="pm-decree-text stable-placeholder">選擇真心話或大冒險抽題</p>')
+        + (card ? '<p class="pm-decree-text">「' + esc(solo.card.text) + '」</p>' : '<p class="pm-decree-text stable-placeholder">' + (rolling ? '骰子決定中…' : '選擇真心話或大冒險抽題') + '</p>')
         + '</div><p class="partner-alt-note"' + (card ? ' data-testid="partner-alt-note"' : ' aria-hidden="true" style="visibility:hidden"') + '>⚠️ 若無法配合內容，可改與伴侶執行</p></div>'
         + '</div>'
         + '<button type="button" class="pm-btn pm-btn-primary pm-start stable-primary" data-keep="primary" data-stable-primary '
-        + (card ? 'data-action="tod-done" data-testid="tod-done">下一輪' : 'data-action="tod-random" data-testid="tod-random"' + (choosing ? '' : ' disabled') + '>讓系統隨機幫我選') + '</button>'
-        + '<div class="stable-secondary" data-keep="secondary">'
-        + '<button type="button" data-action="pm-back">← 返回</button>'
-        + '<button type="button" data-action="tod-redraw" data-testid="tod-redraw"' + (card ? '' : ' disabled') + '>換一題</button>'
-        + '<button type="button" data-action="tod-skip" data-testid="tod-skip"' + (card ? '' : ' disabled') + '>略過／罰喝</button>'
+        + (card ? 'data-action="tod-done" data-testid="tod-done">下一輪'
+          : rolling ? 'disabled data-testid="tod-rolling">擲骰中…'
+          : 'data-action="tod-random" data-testid="tod-random"' + (choosing ? '' : ' disabled') + '>讓系統隨機幫我選') + '</button>'
+        + '<div class="pm-court-links stable-secondary" data-keep="secondary">'
+        + '<button type="button" class="pm-back-link pm-back-setup" data-action="tod-back-setup" data-testid="tod-back-setup">← 返回設定</button>'
+        + '<button type="button" class="pm-back-link pm-history-link" data-action="task-history" data-game="truth" data-testid="tod-history"' + (history ? '' : ' disabled') + '>典籍回顧</button>'
+        + '<button type="button" class="pm-back-link pm-skip-link" data-action="tod-skip" data-testid="tod-skip"' + (card ? '' : ' disabled') + '>略過／罰喝</button>'
         + '</div></section>';
     },
 
