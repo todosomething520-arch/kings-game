@@ -204,7 +204,18 @@
     return match ? match[0] + shown + html.slice(match[0].length) : shown + html;
   }
   function renderContent() {
-    if (!adultOk()) return app.mode === "underage" ? underageHtml() : ageGateHtml();
+    if (!adultOk()) {
+      if (app.mode === "underage") return underageHtml();
+      const gate = ageGateHtml();
+      const intro = window.OBSeo && !app.user && ["public-intro", "lobby", "boot"].includes(app.mode) ? window.OBSeo.intro() : "";
+      const end = gate.lastIndexOf("</section>");
+      return intro && end >= 0 ? gate.slice(0, end) + intro + gate.slice(end) : gate;
+    }
+    if (app.mode === "public-intro") {
+      const page = window.OBSeo && window.OBSeo.current(app.publicIntroPath);
+      if (page) return page.intro;
+      return lobbyHtml();
+    }
     if (window.DeckVersions) {
       const kingsModes = ["solo", "online", "kings", "create", "join"];
       if (kingsModes.includes(app.mode) && DeckVersions.editing("kings")) return DeckVersions.editorHtml("kings");
@@ -232,6 +243,8 @@
     if (app.mode === "kings") return homeHtml();
     if (app.mode === "share") return `<section class="screen share-screen" data-testid="share-page"></section>`;
     if (app.mode === "boot") {
+      const page = window.OBSeo && !app.user && !window.OBSeo.privateNow() ? window.OBSeo.current() : null;
+      if (page) return page.intro;
       return `<section class="screen boot"><p class="eyebrow">OB-PARTY GAME</p><h1>正在進來…</h1></section>`;
     }
     return lobbyHtml();
@@ -263,6 +276,7 @@
         <strong>6 顆單面骰・彩池搶分 / 自由搖骰碗</strong>
         <span class="fine">盲公骰，每顆只有一面有點數，光頭就是 0 點。</span>
       </button>`)}
+      ${!app.user && window.OBSeo ? window.OBSeo.links() : ""}
     </section>`;
   }
 
@@ -595,6 +609,7 @@
     if (app.mode === "login") mountGoogle();
     if (window.ShareArea) ShareArea.mount();
     try { window.OBPlaytime?.sync(); } catch {}
+    if (window.OBSeo) window.OBSeo.sync(app.mode);
   }
 
   async function loadProviders() {
@@ -1582,10 +1597,20 @@
   }
 
   async function boot() {
+    if (window.__OB_MIGRATING__) return;
     if (window.DeckVersions) DeckVersions.checkHashImport();
     await refreshMe();
     if (window.MyDeck && app.user) { (window.GameRegistry ? GameRegistry.list().map((g) => g.id) : ["kings", "truth", "flychess", "balddice"]).forEach((id) => MyDeck.load(id).then(() => repaint())); }
     const path = location.pathname;
+    const publicPage = window.OBSeo && window.OBSeo.current(path);
+    if (!app.user && publicPage && publicPage.id && !window.OBSeo.privateNow() && !location.hash.startsWith("#share=")) {
+      app.mode = "public-intro";
+      app.game = null;
+      app.publicIntroPath = window.OBSeo.currentPath();
+      history.replaceState({}, "", app.publicIntroPath + location.search + location.hash);
+      paint({ resetScroll: true });
+      return;
+    }
     if (path.startsWith("/login")) {
       app.mode = "login";
       app.nextPath = new URLSearchParams(location.search).get("next") || "/";

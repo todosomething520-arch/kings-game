@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -22,9 +22,12 @@
     <meta name="twitter:image" content="https://partygame.ob-taiwan.com/og-image.png?v=1" />
     <!-- social-meta:end -->
     <title>OB-PARTY GAME</title>
-    <link rel="icon" href="/favicon.ico?v=3" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
+    <link rel="icon" href="/favicon.ico?v=4" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=4" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=3" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
     <link rel="manifest" href="/manifest.webmanifest?v=3" />
     <meta name="apple-mobile-web-app-title" content="OB-PARTY GAME" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -45,7 +48,8 @@
 <link rel="stylesheet" href="/css/deck-editor.css" /><link rel="stylesheet" href="/css/playmingle-flow.css" /><link rel="stylesheet" href="/css/mobile-fit.css" /><link rel="stylesheet" href="/css/dice-fit.css" /><link rel="stylesheet" href="/css/stable-play.css" /><script src="/js/deck-editor.js"></script>
     <link rel="stylesheet" href="/css/wrap-tabs.css" />
     <link rel="stylesheet" href="/css/task-actions.css" />
-  </head>
+  <link rel="stylesheet" href="/css/seo.css" />
+    </head>
   <body>
     <div class="ambient" aria-hidden="true">
       <span class="orb orb-pink"></span>
@@ -84,6 +88,7 @@
     <div id="toast-root"></div>
     <div id="modal-root" hidden></div>
     <noscript><p class="noscript">請開啟 JavaScript，OB-PARTY GAME 才玩得動。</p></noscript>
+    <script src="/js/migrate-start.js"></script>
     <script src="/js/migrate-import.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/js/obhot.js"></script>
@@ -115,6 +120,7 @@
     <script src="/js/task-actions.js"></script>
     <script src="/js/play-flow.js"></script>
     <script src="/js/stable-play.js"></script>
+    <script src="/js/seo.js"></script>
     <script src="/js/app.js"></script>
     <script src="/js/support.js"></script>
     <script src="/js/stats.js"></script>

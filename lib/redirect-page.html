@@ -1,11 +1,16 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>OB-PARTY GAME 已搬到新網址</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#09060f;color:#f4eef8;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;text-align:center;padding:24px}a{color:#ffd166}</style>
+<link rel="icon" href="/favicon.ico?v=4" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=4" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
 </head>
 <body>
 <main>
@@ -17,13 +22,19 @@
   const TARGET = __TARGET_JSON__;
   const FLAG = "ob-party-origin-migrated";
   const MAX_URL = 8000;
-  const path = location.pathname + location.search;
+  let path = location.pathname + location.search;
+  if (location.pathname === "/migrate-export") {
+    const back = new URLSearchParams(location.search).get("return") || "/";
+    path = "/";
+    if (back.startsWith("/") && !back.startsWith("//") && !back.includes(String.fromCharCode(92)) && !Array.from(back).some(c => c.trim() === "")) path = back;
+  }
   const hash = location.hash || "";
   const link = document.getElementById("go");
   const plain = TARGET + path + hash;
   link.href = plain;
   const done = () => { try { return localStorage.getItem(FLAG) === "1"; } catch { return true; } };
-  const mark = () => { try { localStorage.setItem(FLAG, "1"); } catch {} };
+  const mark = () => { document.cookie = "ob-party-origin-migrated=1; Path=/; Max-Age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    try { localStorage.setItem(FLAG, "1"); } catch {} };
   window.addEventListener("pagehide", mark);
   if (done()) { location.replace(plain); return; }
 

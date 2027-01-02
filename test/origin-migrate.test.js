@@ -45,8 +45,8 @@ test("old origin migrates localStorage to the new origin and keeps share links",
   const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--host-resolver-rules=MAP kings-game.onrender.com 127.0.0.1, MAP partygame.ob-taiwan.com 127.0.0.1"] });
   try {
     assert.equal((await fetch(app.url + "/health")).status, 200);
-    assert.match((await getHost(app, "/kings", "kings-game.onrender.com")).body, /已搬到新網址/);
-    assert.match((await getHost(app, "/admin", "kings-game.onrender.com")).body, /已搬到新網址/);
+    assert.equal((await getHost(app, "/kings", "kings-game.onrender.com")).status, 301);
+    assert.equal((await getHost(app, "/admin", "kings-game.onrender.com")).status, 301);
     assert.equal((await getHost(app, "/js/app.js", "kings-game.onrender.com")).status, 200);
     assert.doesNotMatch((await getHost(app, "/", "partygame.ob-taiwan.com")).body, /已搬到新網址/);
 
@@ -59,10 +59,11 @@ test("old origin migrates localStorage to the new origin and keeps share links",
       localStorage.setItem("party-decks-v1", JSON.stringify({ v: 1, decks: [] }));
       localStorage.setItem("kg-sound", "off");
     });
-    const landed = page.waitForRequest((r) => r.url().startsWith(newer.url + "/truth"));
+    const landed = page.waitForRequest((r) => r.url() === newer.url + "/truth?x=1");
     await page.goto(older.url + "/truth?x=1");
     assert.equal(new URL((await landed).url()).search, "?x=1");
-    await page.waitForURL((u) => u.origin === newer.url);
+    await page.waitForURL((u) => u.origin === newer.url && u.pathname === "/truth");
+    await page.waitForFunction(() => localStorage.getItem("kings-game-adult-ok") === "yes");
     assert.equal(new URL(page.url()).hash, "");
     const imported = await page.evaluate(() => ({
       adult: localStorage.getItem("kings-game-adult-ok"),
@@ -144,7 +145,7 @@ test("redirect depends on host and env, and keeps excluded endpoints", async () 
   const disabled = await start();
   try {
     for (const p of ["/", "/kings", "/admin"]) {
-      assert.match((await getHost(enabled, p, "kings-game.onrender.com")).body, /已搬到新網址/);
+      assert.equal((await getHost(enabled, p, "kings-game.onrender.com")).status, 301);
       assert.doesNotMatch((await getHost(enabled, p, "partygame.ob-taiwan.com")).body, /已搬到新網址/);
       assert.doesNotMatch((await getHost(disabled, p, "kings-game.onrender.com")).body, /已搬到新網址/);
     }

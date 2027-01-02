@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import express from "express";
 import { addSocialMeta } from "./lib/social-meta.js";
+import { applySeo, robotsTxt, sitemapXml, verificationTokens } from "./lib/seo.js";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -79,6 +80,14 @@ export function createServerApp(options = {}) {
   const graceTimers = new Map();
 
   app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    const host = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
+    const p = req.path.toLowerCase();
+    if (host.endsWith(".onrender.com") || /^\/(admin|api|auth|login|rooms|account|migrate-import|migrate-export|socket\.io|share)(\/|$)/.test(p)) {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    }
+    next();
+  });
   app.use(async (req, res, next) => {
     if (!auth.remote || !req.headers.cookie || req.path === "/api/logout" || req.path === "/health" || req.path.startsWith("/socket.io/")) return next();
     if (req.path === "/og-image.png" || /^\/(js|css|img|images|assets|fonts|icons|sounds|audio|media)\//.test(req.path)) return next();
@@ -91,7 +100,7 @@ export function createServerApp(options = {}) {
       if (req.path.startsWith("/api/")) {
         res.status(503).json({ ok: false, error: USER_STORE_MESSAGE });
       } else {
-        res.status(503).type("html").send('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>請稍後再試</title><body style="font-family:sans-serif;padding:24px"><h1>請稍後再試</h1><p>' + USER_STORE_MESSAGE + '</p><p><a href="">重新載入</a></p></body></html>');
+        res.status(503).type("html").send('<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>請稍後再試</title><body style="font-family:sans-serif;padding:24px"><h1>請稍後再試</h1><p>' + USER_STORE_MESSAGE + '</p><p><a href="">重新載入</a></p></body></html>');
       }
       return;
     }
@@ -119,13 +128,30 @@ export function createServerApp(options = {}) {
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       const p = req.path;
+      if (p === "/migrate-export") return next();
       if (p === "/health" || p === "/og-image.png" || p === "/migrate-import" || p === "/manifest.webmanifest" || /^\/(api|auth|socket\.io|js|css|rooms|admin\/sw\.js|admin\/icon-|admin\/manifest)/.test(p)) return next();
-      if (/\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
+      if (p !== "/robots.txt" && p !== "/sitemap.xml" && /\.[a-z0-9]{2,5}$/i.test(p) && !/\.html$/i.test(p)) return next();
       const reqHost = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
       if (!OLD_HOSTS.has(reqHost)) return next();
       let targetHost = "";
       try { targetHost = new URL(redirectTo).host.toLowerCase(); } catch {}
       if (targetHost && targetHost === reqHost) return next();
+      res.setHeader("Cache-Control", "no-store");
+      const original = req.originalUrl.startsWith("/") ? req.originalUrl : "/";
+      let destination = redirectTo + original;
+      if (p !== "/robots.txt" && p !== "/sitemap.xml" && !/^\/google[A-Za-z0-9_-]+\.html$/.test(p)) {
+        const migrated = /(?:^|;)\s*ob-party-origin-migrated=1(?:;|$)/.test(String(req.headers.cookie || ""));
+        if (!migrated) {
+          const marker = "ob_from_old=1";
+          destination += original.includes("?") ? (original.endsWith("?") || original.endsWith("&") ? "" : "&") + marker : "?" + marker;
+        }
+      }
+      res.redirect(301, destination);
+    });
+
+    app.get("/migrate-export", (req, res, next) => {
+      const host = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
+      if (!OLD_HOSTS.has(host)) return next();
       res.setHeader("Cache-Control", "no-store");
       res.status(200).type("html").send(redirectPageHtml);
     });
@@ -1294,10 +1320,11 @@ export function createServerApp(options = {}) {
   app.get("/admin", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!adminAccount(req)) {
-      res.status(403).type("html").send("<!doctype html><html lang=\"zh-Hant\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>管理後台</title><body style=\"font-family:sans-serif;padding:24px\"><h1>沒有權限</h1><p>只有官方管理帳號可以進入管理後台。</p><p><a href=\"/\">回首頁</a></p></body></html>");
+      res.status(403).type("html").send("<!doctype html><html lang=\"zh-Hant-TW\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>管理後台</title><body style=\"font-family:sans-serif;padding:24px\"><h1>沒有權限</h1><p>只有官方管理帳號可以進入管理後台。</p><p><a href=\"/\">回首頁</a></p></body></html>");
       return;
     }
-    res.sendFile(path.join(__dirname, "admin", "admin.html"));
+    const adminHtml = fs.readFileSync(path.join(__dirname, "admin", "admin.html"), "utf8");
+    res.type("html").send(adminHtml.replace("</head>", migrationMeta(req) + "</head>"));
   });
 
 
@@ -1535,6 +1562,50 @@ export function createServerApp(options = {}) {
   });
 
   const publicDir = path.join(__dirname, "public");
+  const seoEnv = options.env || process.env;
+  const verification = seoEnv.GOOGLE_SITE_VERIFICATION || "";
+
+  function migrationMeta(req) {
+    if (!redirectTo) return "";
+    const host = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
+    if (OLD_HOSTS.has(host)) return "";
+    const target = new URL(redirectTo);
+    // Local tests use the same HTTP port on both hosts.
+    let oldOrigin = "https://kings-game.onrender.com";
+    if (target.protocol === "http:") oldOrigin = "http://kings-game.onrender.com" + (target.port ? ":" + target.port : "");
+    return '<meta name="ob-migration-origin" content="' + oldOrigin + '" />';
+  }
+
+  let seoLastmod = "2027-01-02";
+  try {
+    const stamp = execFileSync("git", ["log", "-1", "--format=%cs"], {
+      cwd: __dirname, encoding: "utf8", env: { ...process.env, TZ: "Asia/Taipei" }, stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(stamp) && stamp > seoLastmod) seoLastmod = stamp;
+  } catch { /* Keep the date of this public-content release. */ }
+
+  app.get("/robots.txt", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.type("text/plain").send(robotsTxt());
+  });
+  app.get("/sitemap.xml", async (_req, res) => {
+    const state = await visibilityState();
+    res.setHeader("Cache-Control", "no-cache");
+    res.type("application/xml").send(sitemapXml(state.hidden, seoLastmod));
+  });
+  app.get("/favicon.ico", (_req, res) => {
+    res.setHeader("Content-Type", "image/x-icon");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.sendFile(path.join(publicDir, "favicon.ico"));
+  });
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const match = /^\/google([A-Za-z0-9_-]+)\.html$/.exec(req.path);
+    if (!match || !verificationTokens(verification).includes(match[1])) return next();
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.type("html").send("google-site-verification: google" + match[1] + ".html");
+  });
   async function sendAppPage(req, res) {
     const state = await visibilityState();
     const admin = Boolean(adminAccount(req));
@@ -1553,6 +1624,7 @@ export function createServerApp(options = {}) {
     if ((game === "kings" || game === "truth") && typeof req.query.level === "string") required.push(game + ":level:" + req.query.level);
     res.setHeader("Cache-Control", "no-store");
     if (!admin && required.some((key) => state.hidden.includes(key))) {
+      res.setHeader("X-Robots-Tag", "noindex, follow");
       res.status(403).type("html").send(preparingPage());
       return;
     }
@@ -1561,9 +1633,11 @@ export function createServerApp(options = {}) {
     const initial = JSON.stringify({ hidden: state.hidden, locked: state.locked, unlocks: pageUnlocks, admin }).replace(/</g, "\\u003c");
     const build = options.buildId ? options.buildId() : appBuildId();
     const safeBuild = build.replace(/[&<>"']/g, "");
-    const html = addSocialMeta(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), req.path)
+    const seo = applySeo(addSocialMeta(fs.readFileSync(path.join(publicDir, "index.html"), "utf8"), req.path), req, { hidden: state.hidden, verification });
+    if (!seo.indexable) res.setHeader("X-Robots-Tag", "noindex, follow");
+    const html = seo.html
       .replace(/(<(?:script|link)\b[^>]*?\s(?:src|href)="\/(?:js|css)\/[^"?#]+)(?:\?([^"#]*))?(")/g, (_m, start, query, end) => start + "?build=" + encodeURIComponent(safeBuild) + end)
-      .replace("</head>", "<meta name=\"app-build\" content=\"" + safeBuild + "\"><script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
+      .replace("</head>", migrationMeta(req) + "<meta name=\"app-build\" content=\"" + safeBuild + "\"><script>window.__VISIBILITY__=" + initial + ";<\/script>\n</head>");
     res.type("html").send(html);
   }
   app.get("/version.json", (_req, res) => {
