@@ -25,6 +25,7 @@ import { defaultTodDeck } from "./lib/tod-deck.js";
 import { applySection, factoryDefaults, DECK_OFFICIAL_IDS, sanitizeOfficial, cleanSupportSettings, supportLinks } from "./lib/official-content.js";
 import { createSupportStore } from "./lib/support-store.js";
 import { createStatsStore, taipeiDay } from "./lib/stats-store.js";
+import { mountReviews } from "./lib/reviews.js";
 import { normalizePlaytime, PLAYTIME_RANGES } from "./lib/playtime.js";
 import { sendWebPush } from "./lib/webpush.js";
 import { createOfficialStore } from "./lib/official-store.js";
@@ -83,7 +84,7 @@ export function createServerApp(options = {}) {
   app.use((req, res, next) => {
     const host = String(req.get("host") || "").toLowerCase().replace(/:\d+$/, "");
     const p = req.path.toLowerCase();
-    if (host.endsWith(".onrender.com") || /^\/(admin|api|auth|login|rooms|account|migrate-import|migrate-export|socket\.io|share)(\/|$)/.test(p)) {
+    if (host.endsWith(".onrender.com") || /^\/(admin|api|auth|login|rooms|account|migrate-import|migrate-export|socket\.io|share|reviews)(\/|$)/.test(p)) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
     }
     next();
@@ -1315,6 +1316,14 @@ export function createServerApp(options = {}) {
     } catch {
       res.status(503).json({ ok: false, error: "會員遊戲時間暫時無法讀取，請稍後再試" });
     }
+  });
+
+  app.locals.reviewBuild = () => (options.buildId ? options.buildId() : appBuildId());
+  mountReviews(app, {
+    env: officialEnv, fetchImpl: options.storeFetchImpl || fetch, dataDir: statsDir,
+    auth, adminAccount, requireAdmin, refuseCrossSite,
+    secret: options.sessionSecret || officialEnv.SESSION_SECRET || officialEnv.OFFICIAL_STORE_SECRET,
+    store: options.reviewStore, ...(options.statsNow ? { now: options.statsNow } : {}),
   });
 
   app.get("/admin", (req, res) => {

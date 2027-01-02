@@ -276,6 +276,7 @@
         <strong>6 顆單面骰・彩池搶分 / 自由搖骰碗</strong>
         <span class="fine">盲公骰，每顆只有一面有點數，光頭就是 0 點。</span>
       </button>`)}
+      ${window.OBReviews ? window.OBReviews.entry("site") : ""}
       ${!app.user && window.OBSeo ? window.OBSeo.links() : ""}
     </section>`;
   }

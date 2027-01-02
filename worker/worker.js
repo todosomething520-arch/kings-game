@@ -677,9 +677,215 @@ async function unlocks(request, env) {
   return json({ ok: false, error: "bad operation" }, 400);
 }
 
+
+// ===== Player reviews =====
+const reviewsReady = new WeakMap();
+function ensureReviews(db) {
+  if (!reviewsReady.has(db)) {
+    reviewsReady.set(db, db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS player_reviews (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, game TEXT NOT NULL, stars INTEGER NOT NULL, nickname TEXT NOT NULL, text TEXT NOT NULL, improvement TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', page TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, image_store TEXT NOT NULL DEFAULT '', image_type TEXT NOT NULL DEFAULT '', thumb_type TEXT NOT NULL DEFAULT '', image_size INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS player_reviews_game ON player_reviews(game, hidden, created_at)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS player_review_images (id TEXT PRIMARY KEY, full TEXT NOT NULL, thumb TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS player_review_rates (id TEXT NOT NULL, key TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+      db.prepare("CREATE INDEX IF NOT EXISTS player_review_rates_key ON player_review_rates(key, created_at)"),
+    ]).catch((err) => { reviewsReady.delete(db); throw err; }));
+  }
+  return reviewsReady.get(db);
+}
+
+function reviewBytes(dataUrl) {
+  const m = /^data:(image\/(?:jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ""));
+  if (!m || m[2].length % 4 !== 0) return null;
+  let bin;
+  try { bin = atob(m[2]); } catch { return null; }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (m[1] === "image/jpeg") {
+    if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) return null;
+  } else {
+    if (bytes.length < 12 || bin.slice(0, 4) !== "RIFF" || bin.slice(8, 12) !== "WEBP") return null;
+  }
+  return { type: m[1], bytes, base64: m[2] };
+}
+
+function reviewBase64(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(out);
+}
+
+function reviewView(r, admin) {
+  const out = {
+    id: r.id, game: r.game, stars: r.stars, nickname: r.nickname, text: r.text,
+    hasImage: Boolean(r.image_store), createdAt: r.created_at,
+  };
+  if (admin) Object.assign(out, { improvement: r.improvement, device: r.device, page: r.page, hidden: Boolean(r.hidden), imageStorage: r.image_store });
+  return out;
+}
+
+async function reviews(request, env) {
+  if (!(await authorized(request, env))) return json({ ok: false, error: "forbidden" }, 403);
+  if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);
+  const raw = await request.text();
+  if (raw.length > 600000) return json({ ok: false, error: "截圖太大" }, 413);
+  let b;
+  try { b = JSON.parse(raw); } catch { return json({ ok: false, error: "bad json" }, 400); }
+  if (!b || typeof b !== "object") return json({ ok: false, error: "bad json" }, 400);
+  const db = env.DB;
+  await ensureReviews(db);
+  const games = ["site", "kings", "truth", "flychess", "balddice"];
+  const now = Date.now();
+
+  if (b.op === "create") {
+    const r = b.review || {};
+    if (!/^[a-f0-9]{32}$/.test(String(r.id || "")) || !games.includes(r.game) || !Number.isInteger(r.stars) || r.stars < 1 || r.stars > 5
+      || typeof r.text !== "string" || !r.text || [...r.text].length > 500
+      || typeof r.nickname !== "string" || !r.nickname || [...r.nickname].length > 20
+      || typeof r.improvement !== "string" || [...r.improvement].length > 500
+      || !Array.isArray(r.rateKeys) || r.rateKeys.length < 1 || r.rateKeys.length > 3) {
+      return json({ ok: false, error: "內容不正確" }, 400);
+    }
+    let full = null, thumb = null;
+    if (r.image) {
+      full = reviewBytes(r.image);
+      thumb = reviewBytes(r.thumb || r.image);
+      if (!full || !thumb || full.bytes.length > 300000 || thumb.bytes.length > 300000) return json({ ok: false, error: "截圖格式或大小不正確" }, 400);
+    }
+    const keys = [...new Set([r.rateKeys[0]])];
+    for (const k of r.rateKeys) if (!keys.includes(k)) keys.push(k);
+    const since = now - 10 * 60000;
+    const limited = async () => {
+      for (const k of keys) {
+        const n = await db.prepare("SELECT COUNT(*) AS n FROM player_review_rates WHERE key = ? AND created_at > ?").bind(String(k), since).first();
+        if (Number(n && n.n) >= 3) return true;
+      }
+      const all = await db.prepare("SELECT COUNT(*) AS n FROM player_review_rates WHERE key = 'global' AND created_at > ?").bind(since).first();
+      return Number(all && all.n) >= 100;
+    };
+    if (await limited()) return json({ ok: false, error: "送出次數太多，請 10 分鐘後再試" }, 429);
+
+    let storage = "";
+    const objectKey = (variant) => "reviews/" + r.id + "/" + variant;
+    if (full) {
+      storage = env.REVIEWS_BUCKET ? "r2" : "d1";
+      if (storage === "d1") {
+        const size = full.bytes.length + thumb.bytes.length;
+        if (full.bytes.length > 300000 || thumb.bytes.length > 300000) return json({ ok: false, error: "截圖太大，請重新選擇或縮小後再試" }, 413);
+        const total = await db.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM player_review_images").first();
+        if (Number(total && total.n) + size > 100000000) return json({ ok: false, error: "截圖儲存空間已滿，請先移除截圖再送出" }, 507);
+      } else {
+        try {
+          await env.REVIEWS_BUCKET.put(objectKey("full"), full.bytes, { httpMetadata: { contentType: full.type } });
+          await env.REVIEWS_BUCKET.put(objectKey("thumb"), thumb.bytes, { httpMetadata: { contentType: thumb.type } });
+        } catch (err) {
+          await env.REVIEWS_BUCKET.delete([objectKey("full"), objectKey("thumb")]).catch(() => {});
+          throw err;
+        }
+      }
+    }
+
+    const conditions = keys.map(() => "(SELECT COUNT(*) FROM player_review_rates WHERE key = ? AND created_at > ?) < 3");
+    conditions.push("(SELECT COUNT(*) FROM player_review_rates WHERE key = 'global' AND created_at > ?) < 100");
+    const conditionArgs = [];
+    for (const k of keys) conditionArgs.push(String(k), since);
+    conditionArgs.push(since);
+    const stmts = [
+      db.prepare("INSERT INTO player_reviews (id, game, stars, nickname, text, improvement, device, page, image_store, image_type, thumb_type, image_size, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE " + conditions.join(" AND "))
+        .bind(r.id, r.game, r.stars, r.nickname, r.text, r.improvement, String(r.device || "").slice(0, 500), String(r.page || "").slice(0, 200),
+          storage, full ? full.type : "", thumb ? thumb.type : "", full ? full.bytes.length : 0, now, ...conditionArgs),
+    ];
+    for (const k of [...keys, "global"]) {
+      stmts.push(db.prepare("INSERT INTO player_review_rates (id, key, created_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM player_reviews WHERE id = ?)").bind(r.id, String(k), now, r.id));
+    }
+    if (storage === "d1") {
+      stmts.push(db.prepare("INSERT INTO player_review_images (id, full, thumb, bytes) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM player_reviews WHERE id = ?)")
+        .bind(r.id, full.base64, thumb.base64, full.bytes.length + thumb.bytes.length, r.id));
+    }
+    stmts.push(db.prepare("DELETE FROM player_review_rates WHERE created_at <= ?").bind(since));
+    let inserted;
+    try {
+      await db.batch(stmts);
+      inserted = await db.prepare("SELECT * FROM player_reviews WHERE id = ?").bind(r.id).first();
+    } catch (err) {
+      const existing = await db.prepare("SELECT id FROM player_reviews WHERE id = ?").bind(r.id).first().catch(() => ({ id: "unknown" }));
+      if (!existing && storage === "r2") await env.REVIEWS_BUCKET.delete([objectKey("full"), objectKey("thumb")]).catch(() => {});
+      throw err;
+    }
+    if (!inserted) {
+      if (storage === "r2") await env.REVIEWS_BUCKET.delete([objectKey("full"), objectKey("thumb")]).catch(() => {});
+      return json({ ok: false, error: "送出次數太多，請 10 分鐘後再試" }, 429);
+    }
+    return json({ ok: true, review: reviewView(inserted, false) });
+  }
+
+  if (b.op === "list") {
+    const admin = b.admin === true;
+    const where = [], args = [];
+    if (!admin) where.push("hidden = 0");
+    else if (b.status === "hidden") where.push("hidden = 1");
+    else if (b.status === "visible") where.push("hidden = 0");
+    if (b.game && games.includes(b.game)) { where.push("game = ?"); args.push(b.game); }
+    if (admin && Number.isInteger(Number(b.stars)) && Number(b.stars) >= 1 && Number(b.stars) <= 5) { where.push("stars = ?"); args.push(Number(b.stars)); }
+    if (admin && b.suggestions) where.push("improvement <> ''");
+    const clause = where.length ? " WHERE " + where.join(" AND ") : "";
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(b.limit) || 20)));
+    const offset = Math.max(0, Math.floor(Number(b.offset) || 0));
+    const rows = await db.prepare("SELECT * FROM player_reviews" + clause + " ORDER BY created_at DESC, seq DESC LIMIT ? OFFSET ?").bind(...args, limit + 1, offset).all();
+    const count = await db.prepare("SELECT COUNT(*) AS n FROM player_reviews" + clause).bind(...args).first();
+    const summary = await db.prepare("SELECT game, COUNT(*) AS count, AVG(stars) AS average FROM player_reviews WHERE hidden = 0 GROUP BY game").all();
+    const list = rows.results || [];
+    return json({
+      ok: true, reviews: list.slice(0, limit).map((r) => reviewView(r, admin)), more: list.length > limit,
+      total: Number(count && count.n) || 0, summary: summary.results || [],
+    });
+  }
+
+  if (!/^[a-f0-9]{32}$/.test(String(b.id || ""))) return json({ ok: false, error: "找不到這篇心得" }, 404);
+  const row = await db.prepare("SELECT * FROM player_reviews WHERE id = ?").bind(b.id).first();
+  if (!row) return json({ ok: false, error: "找不到這篇心得" }, 404);
+
+  if (b.op === "image") {
+    if (!row.image_store || (row.hidden && b.admin !== true)) return json({ ok: false, error: "找不到截圖" }, 404);
+    const variant = b.variant === "thumb" ? "thumb" : "full";
+    const type = variant === "thumb" ? row.thumb_type : row.image_type;
+    let base64 = "";
+    if (row.image_store === "r2") {
+      if (!env.REVIEWS_BUCKET) return json({ ok: false, error: "截圖暫時無法讀取" }, 503);
+      const obj = await env.REVIEWS_BUCKET.get("reviews/" + row.id + "/" + variant);
+      if (!obj) return json({ ok: false, error: "找不到截圖" }, 404);
+      base64 = reviewBase64(await obj.arrayBuffer());
+    } else {
+      const img = await db.prepare("SELECT " + variant + " AS data FROM player_review_images WHERE id = ?").bind(row.id).first();
+      if (!img) return json({ ok: false, error: "找不到截圖" }, 404);
+      base64 = img.data;
+    }
+    return json({ ok: true, type, base64 });
+  }
+  if (b.op === "hide") {
+    await db.prepare("UPDATE player_reviews SET hidden = ? WHERE id = ?").bind(b.hidden ? 1 : 0, row.id).run();
+    return json({ ok: true });
+  }
+  if (b.op === "delete") {
+    if (row.image_store === "r2") {
+      if (!env.REVIEWS_BUCKET) return json({ ok: false, error: "截圖暫時無法刪除" }, 503);
+      await env.REVIEWS_BUCKET.delete(["reviews/" + row.id + "/full", "reviews/" + row.id + "/thumb"]);
+    }
+    await db.batch([
+      db.prepare("DELETE FROM player_review_images WHERE id = ?").bind(row.id),
+      db.prepare("DELETE FROM player_reviews WHERE id = ?").bind(row.id),
+    ]);
+    return json({ ok: true });
+  }
+  return json({ ok: false, error: "bad operation" }, 400);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/reviews") {
+      try { return await reviews(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
+    }
     if (url.pathname === "/stats") {
       try { return await stats(request, env); } catch (err) { return json({ ok: false, error: "store error" }, 500); }
     }

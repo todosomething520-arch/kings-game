@@ -518,6 +518,7 @@
           <span class="fly-menu-wrap">
             <button type="button" class="text-btn" data-action="fly-menu-toggle" data-testid="fly-settings">設定</button>
             ${this.settingsMenuOpen ? `<div class="fly-drop" data-testid="fly-settings-menu">
+              <button type="button" data-review-open="flychess" data-testid="fly-review">分享心得</button>
               <button type="button" data-action="fly-names" data-testid="fly-menu-players">玩家設定</button>
               ${mode.tasks && game.kind === "spiral" && game.mode !== "obhot" ? `<button type="button" data-action="fly-dice-toggle" data-testid="fly-menu-dice-toggle">四骰：${FlyRules.diceActive(game) ? "開" : "關"}</button>` : ""}
               ${FlyRules.diceActive(game) ? `<button type="button" data-action="fly-hot-editor" data-testid="fly-menu-dice">四骰設定</button>` : ""}

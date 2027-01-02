@@ -274,6 +274,7 @@
       + '<button type="button" class="pm-btn mydeck-entry" data-action="mydeck-open" data-game="' + esc(gameId) + '" data-testid="mydeck-entry-' + esc(gameId) + '">專屬題庫</button>'
       + '<button type="button" class="pm-btn" data-action="shell-rules" data-game="' + esc(gameId) + '" data-testid="shell-rules-' + esc(gameId) + '">遊戲說明</button>'
       + (onlineBtns.filter(Boolean).length ? '<div class="pm-online-row">' + onlineBtns.filter(Boolean).join("") + "</div>" : "")
+      + (window.OBReviews ? window.OBReviews.entry(gameId) : "")
       + '<button type="button" class="pm-back-link" data-action="go-lobby" data-testid="shell-home-' + esc(gameId) + '">← 返回首頁</button>'
       + "</div></div>"
       + extra

@@ -184,6 +184,7 @@
       + (c.levels && levelsOpen ? '<p class="inplay-picker-note">' + esc(pickerNote(c)) + '</p>' + levelListHtml(c, true) : "")
       + (c.game !== "kings" && c.levels ? '<button type="button" class="pm-gear-item" data-action="task-history" data-testid="pm-task-history">典籍回顧</button>' : "")
       + (kingsRedraw ? '<button type="button" class="pm-gear-item" data-action="pm-redraw" data-testid="pm-redraw">換一題</button>' : "")
+      + '<button type="button" class="pm-gear-item" data-review-open="' + esc(c.game) + '" data-testid="pm-review">分享心得</button>'
       + '<button type="button" class="pm-gear-item" data-action="pm-rules" data-testid="pm-rules">遊戲說明</button>'
       + '<button type="button" class="pm-gear-item is-danger" data-action="pm-leave" data-testid="pm-leave">離開遊戲</button>'
       + '<button type="button" class="pm-gear-item" data-action="pm-gear-close">關閉</button>'

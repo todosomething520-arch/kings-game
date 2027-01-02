@@ -1102,6 +1102,7 @@ stablePrimary(action, testid, label, disabled) {
         + '<span>'
         + '<span class="fly-menu-wrap"><button type="button" class="text-btn" data-action="bq-menu" data-testid="bald-q-settings">設定</button>'
         + (this.qMenuOpen ? '<div class="fly-drop" data-testid="bald-q-settings-menu">'
+          + '<button type="button" data-review-open="balddice" data-testid="bald-review">分享心得</button>'
           + '<button type="button" data-action="bq-open-players" data-testid="bald-q-menu-players">玩家設定</button>'
           + '<button type="button" data-action="bq-open-dice" data-testid="bald-q-menu-dice">四骰設定</button>'
           + '<button type="button" data-action="bq-open-cards" data-testid="bald-q-menu-cards">處罰卡片設定</button>'
